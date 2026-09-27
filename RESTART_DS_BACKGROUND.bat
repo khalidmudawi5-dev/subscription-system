@@ -2,6 +2,14 @@
 setlocal EnableExtensions EnableDelayedExpansion
 chcp 65001 >nul
 cd /d "%~dp0"
+
+REM v8: يحتاج صلاحيات مسؤول حتى يقدر يوقف سيرفر DS الذي تشغّله المهمة المجدولة (تعمل بصلاحيات مرتفعة)
+net session >nul 2>&1
+if errorlevel 1 (
+  echo Requesting Administrator permissions...
+  powershell -NoProfile -ExecutionPolicy Bypass -Command "Start-Process -FilePath '%~f0' -Verb RunAs"
+  exit /b
+)
 call "%~dp0settings.cmd"
 if not defined APP_PORT set "APP_PORT=5088"
 
@@ -9,7 +17,7 @@ if not exist "%~dp0data\logs" mkdir "%~dp0data\logs" >nul 2>&1
 set "LOG=%~dp0data\logs\ds_background.log"
 
 echo ==========================================================
-echo  DS - Restart background server v7.2
+echo  DS - Restart background server v8
 echo ==========================================================
 echo.
 echo Stopping old DS process on port %APP_PORT% ...
@@ -18,8 +26,21 @@ for /f "tokens=5" %%P in ('netstat -ano ^| findstr /R /C:":%APP_PORT% .*LISTENIN
 )
 timeout /t 2 /nobreak >nul
 
-echo Starting DS hidden in the background...
-start "" "%WINDIR%\System32\wscript.exe" "%~dp0start_ds_hidden.vbs"
+REM طريقة تشغيل واحدة: لو المهمة المجدولة DS_Production موجودة نشغّل منها فقط
+schtasks /Query /TN "DS_Production" >nul 2>&1
+if not errorlevel 1 (
+  echo Starting DS from scheduled task DS_Production...
+  schtasks /End /TN "DS_Production" >nul 2>&1
+  timeout /t 1 /nobreak >nul
+  schtasks /Run /TN "DS_Production" >nul 2>&1
+  if errorlevel 1 (
+    echo Task start failed - starting hidden instead...
+    start "" "%WINDIR%\System32\wscript.exe" "%~dp0start_ds_hidden.vbs"
+  )
+) else (
+  echo Starting DS hidden in the background...
+  start "" "%WINDIR%\System32\wscript.exe" "%~dp0start_ds_hidden.vbs"
+)
 
 echo Waiting for DS web server on port %APP_PORT% ...
 set "UP=0"
