@@ -1,0 +1,39 @@
+{% set contract_badge = {'نشط':'active','منتهي':'expired','موقوف':'muted'} %}
+{% set priority_badge = {'حرج':'expired','عالي':'warning','متوسط':'pending','منخفض':'muted'} %}
+{% if can('support.create') %}
+<div class="grid2">
+<div class="panel"><div class="panel-header"><div><h2>إضافة فترة دعم</h2><p>سجّل فترة دعم فني جديدة لأحد العملاء.</p></div></div><div class="panel-body">
+<form method="post" action="{{url_for('support_contract_add')}}" class="ajax-form no-page-loader">
+<div class="field"><label>العميل</label><select name="client_id" required>{% for c in clients %}<option value="{{c.id}}">{{c.company_name}}</option>{% endfor %}</select></div>
+<div class="grid2" style="margin-top:10px"><div class="field"><label>البداية</label><input type="date" name="start_date"></div><div class="field"><label>النهاية</label><input type="date" name="end_date"></div></div>
+<div class="grid2" style="margin-top:10px"><div class="field"><label>المسؤول</label><select name="owner"><option value="">بدون مسؤول</option>{% for owner_name in owner_options %}<option value="{{ owner_name }}">{{ owner_name }}</option>{% endfor %}</select></div><div class="field"><label>الحالة</label><select name="status"><option>نشط</option><option>منتهي</option><option>موقوف</option></select></div></div>
+<div class="field" style="margin-top:10px"><label>ملاحظات</label><input name="notes"></div><button class="btn btn-primary" style="margin-top:10px">إضافة</button></form>
+</div></div>
+<div class="panel"><div class="panel-header"><div><h2>فتح طلب دعم</h2><p>سجّل طلب دعم جديد وحدد أولويته والمسؤول عنه.</p></div></div><div class="panel-body">
+<form method="post" action="{{url_for('ticket_add')}}" class="ajax-form no-page-loader">
+<div class="field"><label>العميل</label><select name="client_id" required>{% for c in clients %}<option value="{{c.id}}">{{c.company_name}}</option>{% endfor %}</select></div>
+<div class="field" style="margin-top:10px"><label>الموضوع</label><input name="subject" required></div>
+<div class="grid2" style="margin-top:10px"><div class="field"><label>الأولوية</label><select name="priority"><option>منخفض</option><option selected>متوسط</option><option>عالي</option><option>حرج</option></select></div><div class="field"><label>المسؤول</label><select name="owner"><option value="">بدون مسؤول</option>{% for owner_name in owner_options %}<option value="{{ owner_name }}">{{ owner_name }}</option>{% endfor %}</select></div></div>
+<div class="field" style="margin-top:10px"><label>ملاحظات</label><input name="notes"></div><button class="btn btn-primary" style="margin-top:10px">فتح الطلب</button></form>
+</div></div>
+</div>{% endif %}
+<div class="panel">
+  <div class="panel-header"><div><h2>فترات الدعم</h2><p>كل فترات الدعم الفني المسجلة وحالتها.</p></div><span class="badge active">{{ contracts|length }}</span></div>
+  <div class="table-wrap"><table class="table"><thead><tr><th>العميل</th><th>البداية</th><th>النهاية</th><th>المتبقي</th><th>الحالة</th><th>المسؤول</th></tr></thead><tbody>
+  {% for r in contracts %}<tr class="{% if r.days_left is not none and r.days_left < 0 %}row-expired{% endif %}">
+    <td class="cell-main">{{r.company_name}}</td><td class="nowrap">{{ r.start_date|ar_date }}</td><td class="nowrap">{{ r.end_date|ar_date }}</td>
+    <td class="nowrap">{% if r.days_left is none %}<span class="muted">—</span>{% elif r.days_left<0 %}<span class="text-danger">منتهي منذ {{-r.days_left}} يوم</span>{% else %}<span class="text-success">{{r.days_left}} يوم</span>{% endif %}</td>
+    <td><span class="badge {{ contract_badge.get(r.status,'muted') }}">{{r.status}}</span></td><td>{{r.owner or '—'}}</td>
+  </tr>{% else %}<tr><td colspan="6"><div class="empty-state">لا توجد فترات دعم مسجلة.</div></td></tr>{% endfor %}
+  </tbody></table></div>
+</div>
+<div class="panel">
+  <div class="panel-header"><div><h2>طلبات الدعم</h2><p>تذاكر الدعم المفتوحة والمغلقة مع أولوياتها.</p></div><span class="badge active">{{ tickets|length }}</span></div>
+  <div class="table-wrap"><table class="table"><thead><tr><th>العميل</th><th>الموضوع</th><th>الأولوية</th><th>الحالة</th><th>المسؤول</th><th>تاريخ الفتح</th><th>إجراء</th></tr></thead><tbody>
+  {% for t in tickets %}<tr class="{% if t.priority=='حرج' and t.status=='مفتوح' %}row-expired{% endif %}">
+    <td class="cell-main">{{t.company_name}}</td><td>{{t.subject}}</td><td><span class="badge {{ priority_badge.get(t.priority,'muted') }}">{{t.priority}}</span></td>
+    <td><span class="badge {{'active' if t.status=='مفتوح' else 'muted'}}">{{t.status}}</span></td><td>{{t.owner or '—'}}</td><td class="nowrap">{{ t.opened_at|ar_date }}</td>
+    <td>{% if t.status=='مفتوح' and can('support.change_status') %}<form method="post" action="{{url_for('ticket_close',ticket_id=t.id)}}" class="ajax-form no-page-loader"><button class="btn btn-soft btn-sm">إغلاق</button></form>{% endif %}</td>
+  </tr>{% else %}<tr><td colspan="7"><div class="empty-state">لا توجد طلبات.</div></td></tr>{% endfor %}
+  </tbody></table></div>
+</div>

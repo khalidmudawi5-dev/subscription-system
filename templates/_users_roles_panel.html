@@ -1,0 +1,46 @@
+    <div class="panel"><div class="panel-body">
+      <h2>إنشاء دور مخصص</h2>
+      <form method="post" action="{{ url_for('role_create') }}" class="grid4 ajax-form no-page-loader">
+        <div class="field"><label>الاسم الظاهر</label><input name="label" placeholder="مثال: مندوب مبيعات" required></div>
+        <div class="field"><label>الاسم التقني (إنجليزي، بدون مسافات)</label><input name="name" placeholder="sales_rep" required pattern="[a-zA-Z0-9_]+"></div>
+        <div><button class="btn btn-primary">إنشاء الدور</button></div>
+      </form>
+    </div></div>
+
+    {% for role in roles %}
+    <div class="panel">
+      <div class="panel-header">
+        <div><h2>{{ role.label }}{% if role.is_system %} <span class="cell-sub">(دور أساسي)</span>{% endif %}</h2>
+          <p>{% if role.name=='admin' %}مدير النظام يملك كل الصلاحيات دائمًا بشكل تلقائي بغض النظر عن هذا الجدول، لضمان عدم قفل النظام بالخطأ.{% else %}حدد التبويبات والإجراءات المسموحة لهذا الدور.{% endif %}</p>
+        </div>
+      </div>
+      <div class="panel-body">
+        <form method="post" action="{{ url_for('role_permissions_save', role_name=role.name) }}" data-ajax-save data-confirm data-confirm-label="حفظ صلاحيات هذا الدور">
+          <div class="table-wrap">
+            <table class="table perm-matrix">
+              <thead><tr><th>الوحدة</th><th>الإجراءات</th></tr></thead>
+              <tbody>
+                {% for mkey, mlabel in modules.items() %}
+                <tr>
+                  <td><div class="cell-main">{{ mlabel }}</div></td>
+                  <td>
+                    <div class="perm-actions">
+                    {% for akey, alabel in module_actions[mkey] %}
+                    {% set pkey = mkey ~ '.' ~ akey %}
+                    <label class="perm-chip">
+                      <input type="checkbox" name="perm" value="{{ pkey }}" {% if pkey in role_perms.get(role.name, []) %}checked{% endif %}>
+                      <span>{{ alabel }}</span>
+                    </label>
+                    {% endfor %}
+                    </div>
+                  </td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+          <div class="actions" style="margin-top:12px"><button class="btn btn-primary" type="submit">حفظ صلاحيات {{ role.label }}</button></div>
+        </form>
+      </div>
+    </div>
+    {% endfor %}

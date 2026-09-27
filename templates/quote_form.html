@@ -1,0 +1,368 @@
+{% extends "base.html" %}{% block content %}
+<style>
+.qf-layout{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:15px;align-items:start}
+@media(max-width:1100px){.qf-layout{grid-template-columns:1fr}}
+.qf-side{position:sticky;top:12px;display:flex;flex-direction:column;gap:12px}
+.qf-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.qf-opt{position:relative;display:flex;gap:10px;align-items:center;border:1.5px solid var(--line);border-radius:12px;padding:12px;background:var(--surface-soft);cursor:pointer;transition:.15s}
+.qf-opt input{position:absolute;opacity:0;pointer-events:none}
+.qf-opt .ic{width:38px;height:38px;border-radius:10px;display:grid;place-items:center;background:#eef1f5;flex:0 0 auto}
+.qf-opt .ic svg{width:21px;height:21px;fill:none;stroke:#8a96a8;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.qf-opt b{display:block;font-size:12px}
+.qf-opt span{font-size:10px;color:var(--muted)}
+.qf-opt .chk{margin-inline-start:auto;width:20px;height:20px;border-radius:6px;border:1.5px solid var(--line);display:grid;place-items:center;background:#fff}
+.qf-opt:has(input:checked){border-color:var(--green-700);background:var(--green-100)}
+.qf-opt:has(input:checked) .ic{background:var(--green-700)}
+.qf-opt:has(input:checked) .ic svg{stroke:#fff}
+.qf-opt:has(input:checked) .chk{background:var(--green-700);border-color:var(--green-700)}
+.qf-opt:has(input:checked) .chk:after{content:"";width:9px;height:5px;border:2px solid #fff;border-top:0;border-right:0;transform:rotate(-45deg) translate(1px,-1px)}
+.qf-seg{display:inline-flex;background:var(--surface-soft);border:1px solid var(--line);border-radius:11px;padding:3px;gap:3px}
+.qf-seg label{position:relative;padding:8px 18px;border-radius:9px;font-size:11.5px;font-weight:700;cursor:pointer;color:var(--muted)}
+.qf-seg input{position:absolute;opacity:0;pointer-events:none}
+.qf-seg label:has(input:checked){background:var(--green-700);color:#fff;box-shadow:var(--shadow)}
+.qf-sum{border-radius:15px;overflow:hidden;border:1px solid var(--line);background:#fff;box-shadow:var(--shadow)}
+.qf-sum-head{padding:14px 15px;background:linear-gradient(135deg,var(--green-900),var(--green-700));color:#fff}
+.qf-sum-head small{opacity:.8;font-size:10px;display:block}
+.qf-sum .qf-sum-head .big{font-size:30px!important;font-weight:800;line-height:1.35;margin:2px 0}
+.qf-sum .qf-sum-head .big span+span{font-size:13px!important;font-weight:600;opacity:.85;margin-right:5px}
+.qf-sum-row{display:flex;justify-content:space-between;padding:9px 15px;border-bottom:1px solid var(--line-soft);font-size:11px}
+.qf-sum-row span{color:var(--muted)}
+.qf-sum-row b{font-weight:800}
+.qf-badge{display:inline-block;margin-top:6px;background:rgba(255,255,255,.18);border-radius:99px;padding:3px 10px;font-size:10px;font-weight:700}
+.qf-total-field{position:relative}
+.qf-total-field .reset{position:absolute;left:8px;top:29px;font-size:10px;border:0;background:var(--gold-soft);color:#7c6318;border-radius:6px;padding:3px 7px;cursor:pointer;display:none}
+.qf-total-field.manual .reset{display:block}
+.qf-total-field.manual input{border-color:#e0b64c;background:#fffbef}
+.qf-send details{border:1px solid var(--line);border-radius:12px;background:#fff;margin-bottom:8px;overflow:hidden}
+.qf-send summary{list-style:none;cursor:pointer;padding:11px 13px;font-weight:800;font-size:12px;display:flex;align-items:center;gap:8px}
+.qf-send summary::-webkit-details-marker{display:none}
+.qf-send summary svg{width:18px;height:18px;fill:none;stroke:var(--green-700);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.qf-send summary:after{content:"›";margin-inline-start:auto;transform:rotate(90deg);color:var(--muted);font-size:16px}
+.qf-send details[open] summary:after{transform:rotate(-90deg)}
+.qf-send .inner{padding:0 13px 13px;display:flex;flex-direction:column;gap:8px}
+.qf-send textarea{min-height:120px;font-size:11px}
+.qf-hint{font-size:10px;color:var(--muted);line-height:1.7}
+.qf-warn{font-size:10px;color:#8a5a00;background:#fff6df;border-radius:8px;padding:7px 9px;line-height:1.7}
+.qf-actions-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.qf-actions-grid .btn{justify-content:center}
+.qf-more{border:0!important;margin:0!important;background:transparent!important}
+.qf-more>summary{padding:4px 0!important;font-size:10.5px!important;font-weight:700!important;color:var(--muted)}
+.qf-more>summary svg{display:none}
+.qf-more form,.qf-more>button{margin-top:6px}
+.qf-status{font-size:11px;line-height:1.8;border-radius:10px;padding:10px 12px;background:var(--green-100);color:var(--green-900);border:1px solid var(--line)}
+.qf-status.err{background:var(--danger-soft);color:#a93b41}
+.qf-status kbd{background:#fff;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:0 5px;font-family:inherit;font-weight:800}
+.qf-meta{font-size:10px;color:var(--muted);line-height:1.9;padding:10px 13px;border:1px dashed var(--line);border-radius:12px;background:var(--surface-soft)}
+</style>
+
+<div class="topbar">
+  <div>
+    <h1>{% if quote %}عرض سعر {{ quote.number }}{% else %}عرض سعر جديد{% endif %}</h1>
+    <p>{% if quote %}{{ quote.company_name }} — عدّل البيانات ثم احفظ، وبعدها صدّر PDF أو أرسله للعميل.{% else %}أدخل بيانات العميل والباقة والسعر، ثم احفظ لتتمكن من التصدير والإرسال.{% endif %}</p>
+  </div>
+  <div class="actions">
+    <a class="btn btn-light" href="{{ url_for('quotes') }}">رجوع للقائمة</a>
+    {% if quote and v.client_id %}<a class="btn btn-soft" href="{{ url_for('client_details', client_id=v.client_id) }}">ملف العميل</a>{% endif %}
+  </div>
+</div>
+
+<div class="qf-layout">
+<form method="post" id="quoteForm" autocomplete="off">
+  <input type="hidden" name="client_id" value="{{ v.client_id or '' }}">
+  <input type="hidden" name="lead_id" value="{{ v.lead_id or '' }}">
+  <input type="hidden" name="total_mode" id="total_mode" value="{{ 'manual' if v.manual_total else 'auto' }}">
+
+  <section class="panel panel-allow-overflow"><div class="panel-body">
+    <h2>العميل</h2>
+    <div class="grid4" style="margin-top:10px">
+      <div class="field" style="grid-column:span 2"><label>اسم المنشأة *</label><input name="company_name" required value="{{ v.company_name or '' }}" placeholder="مثال: شركة خوارزم العلمية للنشر والتوزيع"></div>
+      <div class="field"><label>جهة الاتصال (عناية)</label><input name="contact_name" value="{{ v.contact_name or '' }}"></div>
+      <div class="field"><label>الحالة</label><select name="status">{% for s in quote_statuses %}<option value="{{ s }}" {% if (v.status or 'مسودة')==s %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></div>
+      <div class="field"><label>البريد الإلكتروني</label><input type="email" name="email" value="{{ v.email or '' }}" dir="ltr"></div>
+      <div class="field"><label>الجوال (واتساب)</label><input name="mobile" value="{{ v.mobile or '' }}" dir="ltr" placeholder="05xxxxxxxx"></div>
+      <div class="field"><label>اسم الباقة</label><input name="package_name" value="{{ v.package_name or '' }}"></div>
+      <div class="field"><label>صالح حتى</label><input type="date" name="valid_until" value="{{ v.valid_until or '' }}"></div>
+    </div>
+  </div></section>
+
+  <section class="panel panel-allow-overflow"><div class="panel-body">
+    <h2>التحقق من الهوية</h2>
+    <p class="qf-hint" style="margin:3px 0 10px">اختر التقنيات المشمولة في العرض — تظهر في ملف PDF كمشمولة / غير مشمولة.</p>
+    <div class="qf-options">
+      <label class="qf-opt">
+        <input type="checkbox" name="fingerprint" value="1" {% if v.fingerprint %}checked{% endif %}>
+        <span class="ic"><svg viewBox="0 0 24 24"><path d="M12 11c0 3.5-1 6.5-2.5 9"/><path d="M8.5 5.5A6 6 0 0 1 18 10c0 2-.2 4-.7 6"/><path d="M6 8.5A6 6 0 0 0 6 10c0 2.5-.5 4.5-1.5 6"/><path d="M15 11c0 3-.5 6-1.5 9"/><path d="M9 11a3 3 0 0 1 6 0"/></svg></span>
+        <span><b>بصمة الإصبع</b><span>التحقق ببصمة الإصبع من الجوال</span></span>
+        <span class="chk"></span>
+      </label>
+      <label class="qf-opt">
+        <input type="checkbox" name="face" value="1" {% if v.face %}checked{% endif %}>
+        <span class="ic"><svg viewBox="0 0 24 24"><path d="M4 8V6a2 2 0 0 1 2-2h2"/><path d="M16 4h2a2 2 0 0 1 2 2v2"/><path d="M20 16v2a2 2 0 0 1-2 2h-2"/><path d="M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M9 10h.01"/><path d="M15 10h.01"/><path d="M9.5 15a3.5 3.5 0 0 0 5 0"/></svg></span>
+        <span><b>بصمة الوجه</b><span>التعرّف على الوجه عند التسجيل</span></span>
+        <span class="chk"></span>
+      </label>
+    </div>
+  </div></section>
+
+  <section class="panel panel-allow-overflow"><div class="panel-body">
+    <h2>الاشتراك والتسعير</h2>
+    <div style="margin:12px 0 4px" class="qf-seg" role="radiogroup">
+      {% for key, label in billing_cycles.items() %}
+      <label><input type="radio" name="billing_cycle" value="{{ key }}" {% if (v.billing_cycle or 'annual')==key %}checked{% endif %}>{{ label }}</label>
+      {% endfor %}
+    </div>
+    <div class="grid4" style="margin-top:12px">
+      <div class="field"><label>عدد الموظفين *</label><input type="number" min="1" name="employee_count" id="employee_count" value="{{ v.employee_count or 1 }}" required></div>
+      <div class="field"><label>عدد المستخدمين</label><input type="number" min="0" name="users_count" value="{{ v.users_count or 0 }}"></div>
+      <div class="field"><label id="period_label">عدد السنوات</label><input type="number" min="1" max="120" name="period_count" id="period_count" value="{{ v.period_count or 1 }}"></div>
+      <div class="field"><label>شهور إضافية مجانًا (عرض)</label><input type="number" min="0" max="60" name="bonus_months" id="bonus_months" value="{{ v.bonus_months or 0 }}"></div>
+
+      <div class="field"><label id="price_label">سعر الموظف سنويًا (ر.س)</label><input type="number" step="0.01" min="0" name="price_per_employee" id="price" value="{{ v.price_per_employee }}"></div>
+      <div class="field"><label>نسبة الضريبة %</label><input type="number" step="0.01" min="0" max="100" name="vat_rate" id="vat_rate" value="{{ v.vat_rate }}"></div>
+      <div class="field"><label>طريقة السعر</label>
+        <select name="prices_include_vat" id="include_vat">
+          <option value="1" {% if v.prices_include_vat %}selected{% endif %}>سعر الموظف شامل الضريبة</option>
+          <option value="0" {% if not v.prices_include_vat %}selected{% endif %}>سعر الموظف قبل الضريبة</option>
+        </select>
+      </div>
+      <div class="field qf-total-field {% if v.manual_total %}manual{% endif %}" id="total_wrap">
+        <label>الإجمالي شامل الضريبة (ر.س)</label>
+        <input type="number" step="0.01" min="0" name="total" id="total" value="{{ v.total if v.total is not none else '' }}">
+        <button type="button" class="reset" id="total_reset">حساب تلقائي</button>
+      </div>
+    </div>
+    <p class="qf-hint" style="margin-top:8px">يُحسب الإجمالي تلقائيًا من (عدد الموظفين × سعر الموظف × المدة). ولو عدّلت الإجمالي يدويًا، يُعاد حساب سعر الموظف تلقائيًا حتى يبقى جدول العرض متطابقًا.</p>
+    <div class="field" style="margin-top:12px"><label>ملاحظة تظهر في العرض (اختياري)</label><textarea name="notes" placeholder="مثال: السعر يشمل التدريب والتهيئة الأولية.">{{ v.notes or '' }}</textarea></div>
+  </div></section>
+
+  <div class="actions" style="margin-bottom:20px">
+    {% if not quote or can('quotes.edit') %}
+    <button class="btn btn-primary" type="submit">{% if quote %}حفظ التعديلات{% else %}حفظ وإنشاء العرض{% endif %}</button>
+    {% endif %}
+    {% if quote %}
+      {% if can('quotes.create') %}<button class="btn btn-soft" type="submit" form="dupForm">نسخ كعرض جديد</button>{% endif %}
+      {% if can('quotes.delete') %}<button class="btn btn-danger" type="submit" form="delForm">حذف العرض</button>{% endif %}
+    {% endif %}
+  </div>
+</form>
+
+<aside class="qf-side">
+  <div class="qf-sum">
+    <div class="qf-sum-head">
+      <small>الإجمالي شامل الضريبة</small>
+      <div class="big"><span id="s_total">0</span><span>ر.س</span></div>
+      <span class="qf-badge" id="s_duration">—</span>
+    </div>
+    <div class="qf-sum-row"><span>عدد الموظفين</span><b id="s_emp">0</b></div>
+    <div class="qf-sum-row"><span>سعر الموظف</span><b id="s_price">0</b></div>
+    <div class="qf-sum-row"><span>قبل الضريبة</span><b id="s_sub">0</b></div>
+    <div class="qf-sum-row" style="border:0"><span>الضريبة</span><b id="s_vat">0</b></div>
+  </div>
+
+  {% if quote %}
+  <div class="qf-actions-grid">
+    <a class="btn btn-dark report-export-link" data-export-format="PDF" href="{{ url_for('quote_pdf', quote_id=quote.id, download=1) }}">تحميل PDF</a>
+    <a class="btn btn-light" target="_blank" href="{{ url_for('quote_pdf', quote_id=quote.id) }}">معاينة</a>
+  </div>
+
+  {% if can('quotes.send') %}
+  <div class="qf-send" id="qfSend"
+       data-email-url="{{ url_for('quote_local_email_draft', quote_id=quote.id) }}"
+       data-eml-url="{{ url_for('quote_email_eml', quote_id=quote.id) }}"
+       data-clip-url="{{ url_for('quote_local_clipboard', quote_id=quote.id) }}"
+       data-pdf-url="{{ url_for('quote_pdf', quote_id=quote.id, download=1) }}"
+       data-filename="{{ pdf_filename }}">
+    <div class="qf-hint" style="margin-bottom:6px">الإرسال يستخدم آخر نسخة <b>محفوظة</b> من العرض — من بريدك وواتساب المفتوحين على جهازك، بدون أي إعدادات.</div>
+
+    <details open>
+      <summary><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>إرسال من بريدي (Outlook)</summary>
+      <div class="inner">
+        <div class="field"><label>إلى</label><input type="email" id="em_to" dir="ltr" value="{{ quote.email or '' }}" placeholder="client@example.com"></div>
+        <div class="field"><label>الموضوع</label><input id="em_subject" value="{{ email_subject }}"></div>
+        <div class="field"><label>نص الرسالة</label><textarea id="em_message">{{ share_text|replace('\n\nلتحميل العرض: {رابط العرض}', '') }}</textarea></div>
+        <button class="btn btn-primary" type="button" id="btnOutlook">فتح رسالة في Outlook والملف مرفق</button>
+        <div class="qf-hint">تُفتح رسالة جاهزة في Outlook على جهازك وملف PDF مرفق بها — راجعها واضغط <b>إرسال</b>.</div>
+        {% if email_ready %}
+        <details class="qf-more"><summary>إرسال مباشر من النظام (SMTP)</summary>
+          <form method="post" action="{{ url_for('quote_send_email', quote_id=quote.id) }}" id="smtpForm">
+            <input type="hidden" name="recipient"><input type="hidden" name="subject"><input type="hidden" name="message">
+            <button class="btn btn-soft" type="submit" style="width:100%">إرسال فورًا بدون فتح Outlook</button>
+          </form>
+        </details>
+        {% endif %}
+      </div>
+    </details>
+
+    <details open>
+      <summary><svg viewBox="0 0 24 24"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>إرسال من واتسابي</summary>
+      <div class="inner">
+        <div class="field"><label>رقم جوال العميل</label><input id="wa_phone" dir="ltr" value="{{ quote.mobile or '' }}" placeholder="05xxxxxxxx"></div>
+        <div class="field"><label>نص الرسالة</label><textarea id="wa_message">{{ share_text|replace('\n\nلتحميل العرض: {رابط العرض}', '') }}</textarea></div>
+        <div class="qf-actions-grid">
+          <button class="btn btn-primary" type="button" data-wa="app">واتساب (التطبيق)</button>
+          <button class="btn btn-soft" type="button" data-wa="web">واتساب ويب</button>
+        </div>
+        <div class="qf-hint">تُفتح محادثة العميل والرسالة جاهزة، ويُنسخ ملف PDF وتُفتح نافذة المجلد والملف محدد — الصقه بـ <b>Ctrl + V</b> أو اسحبه للمحادثة ثم <b>Enter</b>.</div>
+        <button class="btn btn-light" type="button" id="btnShareWa" style="width:100%">مشاركة الملف إلى واتساب (قائمة مشاركة ويندوز)</button>
+        <details class="qf-more"><summary>خيارات أخرى</summary>
+          <form method="post" action="{{ url_for('quote_send_whatsapp', quote_id=quote.id) }}" target="_blank" id="waLinkForm" class="no-page-loader">
+            <input type="hidden" name="phone"><input type="hidden" name="message">
+            <button class="btn btn-light" type="submit" name="mode" value="link" style="width:100%">إرسال رابط تحميل بدل الملف</button>
+            {% if whatsapp_api_ready %}<button class="btn btn-light" type="submit" name="mode" value="api" formtarget="_self" style="width:100%;margin-top:6px">إرسال عبر WhatsApp Business API</button>{% endif %}
+          </form>
+          <button class="btn btn-light" type="button" id="btnShare" style="width:100%;margin-top:6px">مشاركة الملف (قائمة مشاركة ويندوز / الجوال)</button>
+        </details>
+      </div>
+    </details>
+    <div class="qf-status" id="qfStatus" hidden></div>
+  </div>
+  {% endif %}
+
+  <div class="qf-meta">
+    رقم العرض: <b>{{ quote.number }}</b><br>
+    أُنشئ بواسطة: {{ quote.created_by_name or '—' }} — {{ quote.created_at|ar_date }}<br>
+    {% if quote.last_sent_at %}آخر إرسال: {{ quote.last_sent_at|ar_date }} ({{ 'بريد' if quote.last_sent_channel=='email' else 'واتساب' }}){% else %}لم يُرسل بعد{% endif %}
+  </div>
+  {% else %}
+  <div class="qf-meta">بعد الحفظ تظهر هنا أزرار <b>تحميل PDF</b> و<b>المعاينة</b> و<b>الإرسال بالبريد أو واتساب</b>.</div>
+  {% endif %}
+</aside>
+</div>
+
+{% if quote %}
+<form id="dupForm" method="post" action="{{ url_for('quote_duplicate', quote_id=quote.id) }}"></form>
+<form id="delForm" method="post" action="{{ url_for('quote_delete', quote_id=quote.id) }}" data-confirm="حذف عرض السعر {{ quote.number }} نهائيًا؟" data-confirm-label="حذف"></form>
+{% endif %}
+
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+  const form = $('quoteForm');
+  const emp = $('employee_count'), periods = $('period_count'), bonus = $('bonus_months'),
+        price = $('price'), vat = $('vat_rate'), incl = $('include_vat'), total = $('total'),
+        mode = $('total_mode'), wrap = $('total_wrap');
+  const num = el => { const n = parseFloat(String(el.value || '').replace(/,/g,'')); return isNaN(n) ? 0 : n; };
+  const fmt = n => { const r = Math.round(n * 100) / 100; return r.toLocaleString('en-US', {minimumFractionDigits: r % 1 ? 2 : 0, maximumFractionDigits: 2}); };
+  const cycle = () => (form.querySelector('input[name="billing_cycle"]:checked') || {}).value || 'annual';
+  const monthsText = n => n === 1 ? 'شهر واحد' : n === 2 ? 'شهران' : (n >= 3 && n <= 10 ? n + ' أشهر' : n + ' شهرًا');
+
+  function labels(){
+    const annual = cycle() === 'annual';
+    $('period_label').textContent = annual ? 'عدد السنوات' : 'عدد الأشهر';
+    $('price_label').textContent = (annual ? 'سعر الموظف سنويًا' : 'سعر الموظف شهريًا') + ' (ر.س)';
+  }
+
+  function calc(fromTotal){
+    const units = Math.max(1, num(emp)) * Math.max(1, num(periods));
+    const rate = num(vat) / 100, inc = incl.value === '1';
+    let t, sub;
+    if (mode.value === 'manual') {
+      t = num(total); sub = rate ? t / (1 + rate) : t;
+      if (fromTotal) price.value = (Math.round(((inc ? t : sub) / units) * 100) / 100).toFixed(2).replace(/\.00$/, '');
+    } else {
+      const gross = units * num(price);
+      if (inc) { t = gross; sub = rate ? t / (1 + rate) : t; } else { sub = gross; t = sub * (1 + rate); }
+      total.value = (Math.round(t * 100) / 100).toString();
+    }
+    const annual = cycle() === 'annual';
+    const baseMonths = annual ? Math.max(1, num(periods)) * 12 : Math.max(1, num(periods));
+    const b = Math.max(0, Math.floor(num(bonus)));
+    $('s_total').textContent = fmt(t);
+    $('s_sub').textContent = fmt(sub) + ' ر.س';
+    $('s_vat').textContent = fmt(t - sub) + ' ر.س';
+    $('s_emp').textContent = fmt(Math.max(0, num(emp)));
+    $('s_price').textContent = fmt(num(price)) + ' ر.س' + (annual ? ' / سنة' : ' / شهر');
+    $('s_duration').textContent = (annual ? 'سنوي' : 'شهري') + ' • ' + monthsText(baseMonths) + (b ? ' + ' + monthsText(b) + ' مجانًا' : '');
+    wrap.classList.toggle('manual', mode.value === 'manual');
+  }
+
+  [emp, periods, price, vat, incl, bonus].forEach(el => el.addEventListener('input', () => {
+    if (el === price) mode.value = 'auto';
+    calc(mode.value === 'manual');
+  }));
+  incl.addEventListener('change', () => calc(false));
+  form.querySelectorAll('input[name="billing_cycle"]').forEach(r => r.addEventListener('change', () => { labels(); calc(false); }));
+  total.addEventListener('input', () => { mode.value = 'manual'; calc(true); });
+  $('total_reset').addEventListener('click', () => { mode.value = 'auto'; calc(false); });
+  labels(); calc(false);
+})();
+
+(function(){
+  const box = document.getElementById('qfSend');
+  if (!box) return;
+  const status = document.getElementById('qfStatus');
+  const val = id => (document.getElementById(id) || {}).value || '';
+  function say(html, err){ status.hidden = false; status.className = 'qf-status' + (err ? ' err' : ''); status.innerHTML = html; status.scrollIntoView({block:'nearest', behavior:'smooth'}); }
+  function busy(btn, on){ if(!btn) return; if(on){ btn.dataset.t = btn.textContent; btn.textContent = 'جاري التجهيز...'; btn.disabled = true; } else { btn.textContent = btn.dataset.t || btn.textContent; btn.disabled = false; } }
+  async function postForm(url, data){
+    const body = new URLSearchParams(data);
+    const r = await fetch(url, {method:'POST', credentials:'same-origin', body, headers:{'X-Requested-With':'XMLHttpRequest'}});
+    let j = {}; try { j = await r.json(); } catch(e) { j = {ok:false, message:'HTTP ' + r.status}; }
+    return j;
+  }
+  function saveBlob(blob, name){ const u = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); }
+  function digits(p){ let d = String(p||'').replace(/\D/g,''); if (d.startsWith('00')) d = d.slice(2); if (d.startsWith('05') && d.length === 10) d = '966' + d.slice(1); return d; }
+
+  // ---------- البريد ----------
+  const smtp = document.getElementById('smtpForm');
+  if (smtp) smtp.addEventListener('submit', () => { smtp.recipient.value = val('em_to'); smtp.subject.value = val('em_subject'); smtp.message.value = val('em_message'); });
+  document.getElementById('btnOutlook').addEventListener('click', async function(){
+    const btn = this; busy(btn, true);
+    const data = {to: val('em_to'), subject: val('em_subject'), message: val('em_message')};
+    try {
+      const j = await postForm(box.dataset.emailUrl, data);
+      if (j.ok) { say('تم فتح الرسالة في Outlook على جهازك والملف مرفق ✔ — راجعها واضغط <b>إرسال</b>.<br><span style="opacity:.8">لو ما ظهرت، تحقق من شريط المهام أسفل الشاشة.</span>'); }
+      else {
+        // بديل: تحميل الرسالة كملف .eml يفتح في برنامج البريد بضغطة
+        const r = await fetch(box.dataset.emlUrl + '?' + new URLSearchParams(data), {credentials:'same-origin'});
+        if (!r.ok) throw new Error(j.message || 'HTTP ' + r.status);
+        saveBlob(await r.blob(), 'رسالة عرض السعر.eml');
+        say('تم تحميل الرسالة جاهزة (ملف .eml) — افتحها من التنزيلات لتظهر في برنامج البريد والملف مرفق، ثم اضغط إرسال.');
+      }
+    } catch (e) { say('تعذر تجهيز الرسالة: ' + e.message, true); }
+    busy(btn, false);
+  });
+
+  // ---------- واتساب ----------
+  box.querySelectorAll('[data-wa]').forEach(btn => btn.addEventListener('click', async function(){
+    const phone = digits(val('wa_phone')), text = val('wa_message');
+    if (!phone) { say('أدخل رقم جوال العميل.', true); return; }
+    const target = this.dataset.wa === 'web'
+      ? 'https://web.whatsapp.com/send?phone=' + phone + '&text=' + encodeURIComponent(text)
+      : 'whatsapp://send?phone=' + phone + '&text=' + encodeURIComponent(text);
+    // نفتح واتساب فورًا (أثناء ضغطة المستخدم) حتى لا يمنعه المتصفح، ثم نجهّز الملف
+    if (this.dataset.wa === 'web') window.open(target, '_blank'); else window.location.href = target;
+    busy(this, true);
+    say('جاري تجهيز ملف PDF ونسخه...');
+    let copied = false, msg = '';
+    try {
+      const j = await postForm(box.dataset.clipUrl, {phone: val('wa_phone'), reveal: '1'});
+      copied = !!j.ok; msg = j.message || '';
+    } catch (e) { msg = e.message; }
+    if (!copied) {
+      try { const r = await fetch(box.dataset.pdfUrl, {credentials:'same-origin'}); if (r.ok) saveBlob(await r.blob(), box.dataset.filename); } catch (e) {}
+    }
+    say(copied
+      ? 'الملف جاهز ✔ — لإرفاقه في محادثة العميل استخدم إحدى الطريقتين:<br>① اضغط داخل خانة الكتابة في المحادثة ثم <kbd>Ctrl</kbd> + <kbd>V</kbd><br>② أو اسحب الملف من نافذة المجلد التي فُتحت (الملف محدد) إلى المحادثة<br>ثم <kbd>Enter</kbd> للإرسال.'
+      : 'تم تحميل ملف PDF إلى جهازك — اسحبه من التنزيلات إلى محادثة العميل ثم أرسله.' + (msg ? '<br><span style="opacity:.75">' + msg + '</span>' : ''));
+    busy(this, false);
+  }));
+
+  const wl = document.getElementById('waLinkForm');
+  if (wl) wl.addEventListener('submit', () => { wl.phone.value = val('wa_phone'); wl.message.value = val('wa_message') + '\n\nلتحميل العرض: {رابط العرض}'; });
+
+  const shareBtns = [document.getElementById('btnShare'), document.getElementById('btnShareWa')].filter(Boolean);
+  shareBtns.forEach(share => share.addEventListener('click', async function(){
+    busy(share, true);
+    try {
+      const r = await fetch(box.dataset.pdfUrl, {credentials:'same-origin'});
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const file = new File([await r.blob()], box.dataset.filename, {type:'application/pdf'});
+      if (navigator.canShare && navigator.canShare({files:[file]})) { await navigator.share({files:[file], text: val('wa_message')}); }
+      else { saveBlob(file, box.dataset.filename); say('المشاركة غير مدعومة في هذا المتصفح — تم تحميل الملف بدلًا منها.'); }
+    } catch (e) { if (e.name !== 'AbortError') say('تعذر المشاركة: ' + e.message, true); }
+    busy(share, false);
+  }));
+})();
+</script>
+{% endblock %}

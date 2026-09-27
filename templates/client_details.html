@@ -1,0 +1,71 @@
+{% extends "base.html" %}{% block content %}
+<div class="topbar">
+  <div><h1>ملف العميل 360°</h1><p>كل بيانات العميل، جهات اتصاله، اشتراكاته، فرصه، ونشاطه في مكان واحد.</p></div>
+  <div class="actions">
+    <a class="btn btn-light" href="{{ url_for('odoo_clients' if client.customer_type == 'ODOO' else 'subscriptions') }}">رجوع</a>
+    {% if can('clients.edit') %}<a class="btn btn-primary" href="{{ url_for('client_edit', client_id=client.id) }}">تعديل العميل</a>{% endif %}
+  </div>
+</div>
+
+<div class="client-summary">
+  <section class="client-hero">
+    <div class="eyebrow">{% if client.customer_type == 'ODOO' %}عميل أودو{% else %}عميل رصد{% endif %}</div>
+    <h2>{{ client.company_name }}</h2>
+    <div class="meta"><span>{{ client.account_owner or 'بدون مسؤول' }}</span>{% if contact_channels.mobile %}<span>• {{ contact_channels.mobile }}</span>{% endif %}{% if contact_channels.email %}<span>• {{ contact_channels.email }}</span>{% endif %}</div>
+    <div class="client-hero-actions">
+      {% if contact_channels.tel %}<a class="btn btn-soft btn-sm" href="{{ contact_channels.tel }}"><svg viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.362 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.338 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>اتصال</a>{% else %}<span class="btn btn-soft btn-sm disabled" title="لا يوجد رقم جوال مسجل">اتصال</span>{% endif %}
+      {% if contact_channels.wa %}<a class="btn btn-soft btn-sm" target="_blank" href="{{ contact_channels.wa }}"><svg viewBox="0 0 24 24"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>واتساب</a>{% else %}<span class="btn btn-soft btn-sm disabled" title="لا يوجد رقم جوال مفعّل لواتساب">واتساب</span>{% endif %}
+      {% if contact_channels.mail %}<a class="btn btn-soft btn-sm" href="{{ contact_channels.mail }}"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>إيميل</a>{% else %}<span class="btn btn-soft btn-sm disabled" title="لا يوجد بريد إلكتروني مسجل">إيميل</span>{% endif %}
+      {% if can('clients.edit') %}<a class="btn btn-soft btn-sm" href="{{ url_for('client_details', client_id=client.id, tab='notes') }}#note-composer">إضافة ملاحظة</a>{% endif %}
+      {% if can('clients.edit') %}<a class="btn btn-soft btn-sm" href="{{ url_for('client_details', client_id=client.id, tab='activities') }}#task-composer">متابعة / مهمة</a>{% endif %}
+      {% if can('quotes.create') %}<a class="btn btn-soft btn-sm" href="{{ url_for('quote_new', client_id=client.id) }}">عرض سعر</a>{% endif %}
+      {% if can('leads.create') %}<form method="post" action="{{ url_for('client_opportunity_create', client_id=client.id) }}" style="display:inline" data-confirm data-confirm-label="إنشاء فرصة جديدة لهذا العميل"><button type="submit" class="btn btn-soft btn-sm">إنشاء فرصة</button></form>{% endif %}
+    </div>
+  </section>
+  <div class="client-kpi"><div class="n">{{ subscriptions|length }}</div><div class="t">الاشتراكات</div></div>
+  <div class="client-kpi"><div class="n">{{ active_subscriptions }}</div><div class="t">النشطة</div></div>
+  <div class="client-kpi"><div class="n">{{ opportunities|length }}</div><div class="t">الفرص</div></div>
+  <div class="client-kpi"><div class="n">{{ open_tasks }}</div><div class="t">متابعات مفتوحة</div></div>
+</div>
+
+<div class="settings-shell">
+  <nav class="settings-nav" id="clientNav">
+    <button type="button" class="settings-nav-item" data-tab="overview"><span class="settings-nav-title">نظرة عامة</span><span class="settings-nav-sub">بيانات العميل وجهات الاتصال</span></button>
+    <button type="button" class="settings-nav-item" data-tab="subscriptions"><span class="settings-nav-title">الاشتراكات</span><span class="settings-nav-sub">{{ subscriptions|length }} اشتراك</span></button>
+    <button type="button" class="settings-nav-item" data-tab="opportunities"><span class="settings-nav-title">الفرص</span><span class="settings-nav-sub">{{ opportunities|length }} فرصة مرتبطة</span></button>
+    <button type="button" class="settings-nav-item" data-tab="activities"><span class="settings-nav-title">النشاطات</span><span class="settings-nav-sub">Timeline والمتابعات</span></button>
+    <button type="button" class="settings-nav-item" data-tab="communications"><span class="settings-nav-title">التواصل</span><span class="settings-nav-sub">{{ communications|length }} سجل</span></button>
+    <button type="button" class="settings-nav-item" data-tab="notes"><span class="settings-nav-title">الملاحظات</span><span class="settings-nav-sub">{{ notes|length }} ملاحظة</span></button>
+    {% if support_enabled %}<button type="button" class="settings-nav-item" data-tab="support"><span class="settings-nav-title">الدعم الفني</span><span class="settings-nav-sub">العقود والتذاكر</span></button>{% endif %}
+    {% if client.customer_type == 'ODOO' %}<button type="button" class="settings-nav-item" data-tab="files"><span class="settings-nav-title">الملفات</span><span class="settings-nav-sub">{{ attachments|length }} مرفق</span></button>{% endif %}
+  </nav>
+
+  <div class="settings-panels" id="client-panels-root" data-ajax-list>
+{% include "_client_panels.html" %}
+  </div>
+</div>
+
+<style>.btn.disabled{opacity:.45;cursor:not-allowed;pointer-events:none}</style>
+
+<script>
+(function(){
+  var root = document.getElementById('client-panels-root');
+  var currentTab = {{ (active_tab or 'overview')|tojson }};
+  function activate(tab){
+    var panels = Array.from(root.querySelectorAll('.settings-panel'));
+    var exists = panels.some(function(p){ return p.dataset.panel === tab; });
+    var target = exists ? tab : 'overview';
+    currentTab = target;
+    document.querySelectorAll('#clientNav .settings-nav-item').forEach(function(btn){ btn.classList.toggle('active', btn.dataset.tab === target); });
+    panels.forEach(function(p){ p.classList.toggle('active', p.dataset.panel === target); });
+  }
+  document.querySelectorAll('#clientNav .settings-nav-item').forEach(function(btn){
+    btn.addEventListener('click', function(){ activate(btn.dataset.tab); });
+  });
+  // بعد أي حفظ داخل الصفحة (إضافة ملاحظة/جهة اتصال/متابعة...) تُستبدل .settings-panels
+  // بمحتوى جديد من السيرفر دون إعادة تحميل الصفحة؛ نعيد تفعيل نفس التبويب النشط بعدها.
+  root.addEventListener('ds-ajax-list:updated', function(){ activate(currentTab); });
+  activate(currentTab);
+})();
+</script>
+{% endblock %}

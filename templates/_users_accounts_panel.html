@@ -1,0 +1,26 @@
+    <div class="panel"><div class="panel-body">
+      <h2>إضافة مستخدم</h2>
+      <form method="post" class="grid4 ajax-form no-page-loader">
+        <div class="field"><label>الاسم</label><input name="name" required></div>
+        <div class="field"><label>البريد</label><input type="email" name="email" required></div>
+        <div class="field"><label>كلمة المرور المؤقتة</label><input type="password" name="password" minlength="8" required></div>
+        <div class="field"><label>الدور</label>
+          <select name="role">{% for role in roles %}<option value="{{ role.name }}" {% if role.name=='staff' %}selected{% endif %}>{{ role.label }}</option>{% endfor %}</select>
+        </div>
+        <div><button class="btn btn-primary">إنشاء المستخدم</button></div>
+      </form>
+    </div></div>
+
+    <div class="panel"><div class="panel-header"><div><h2>الحسابات</h2></div></div><div class="table-wrap"><table class="table"><thead><tr><th>الاسم</th><th>البريد</th><th>الدور</th><th>الحالة</th><th>آخر دخول</th><th>إجراءات</th></tr></thead><tbody>
+    {% for u in users %}<tr>
+      <td>{{u.name}}</td><td>{{u.email}}</td><td>{{role_labels.get(u.role, u.role)}}{% if overrides_count.get(u.id) %} <span class="cell-sub">(+{{ overrides_count[u.id] }} استثناء)</span>{% endif %}</td>
+      <td><span class="badge {{'active' if u.active else 'expired'}}">{{'مفعل' if u.active else 'موقوف'}}</span></td>
+      <td>{{ u.last_login|ar_date }}</td>
+      <td><div class="actions">
+        <form method="post" action="{{url_for('user_toggle',user_id=u.id)}}" class="ajax-form no-page-loader" data-confirm data-confirm-label="{{ 'إيقاف الحساب' if u.active else 'تفعيل الحساب' }}"><button class="btn btn-soft btn-sm">{{'إيقاف' if u.active else 'تفعيل'}}</button></form>
+        <button type="button" class="btn btn-dark btn-sm edit-user-btn" data-id="{{u.id}}" data-name="{{u.name}}" data-email="{{u.email}}" data-role="{{u.role}}">تعديل</button>
+        {% if can('users.manage_permissions') %}
+        <button type="button" class="btn btn-soft btn-sm perm-user-btn" data-id="{{u.id}}" data-name="{{u.name}}">الصلاحيات الإضافية</button>
+        {% endif %}
+      </div></td>
+    </tr>{% endfor %}</tbody></table></div></div>

@@ -1,0 +1,41 @@
+<svg viewBox="0 0 600 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="DS Logo">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#063B4A"/>
+      <stop offset="100%" stop-color="#0B5A59"/>
+    </linearGradient>
+    <linearGradient id="sGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#20C07A"/>
+      <stop offset="100%" stop-color="#B23273"/>
+    </linearGradient>
+    <filter id="softShadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#041E24" flood-opacity="0.28"/>
+    </filter>
+  </defs>
+
+  <circle cx="300" cy="300" r="280" fill="url(#bgGrad)"/>
+  <circle cx="300" cy="300" r="279" fill="none" stroke="#1FBF78" stroke-width="4" opacity="0.55"/>
+  <circle cx="300" cy="300" r="236" fill="none" stroke="#F3F0E6" stroke-width="1.5" opacity="0.22" stroke-dasharray="4 10"/>
+
+  <g opacity="0.25">
+    <rect x="112" y="112" width="60" height="60" fill="none" stroke="#F3F0E6" stroke-width="6"/>
+    <rect x="126" y="126" width="10" height="10" fill="#F3F0E6"/>
+    <rect x="142" y="126" width="10" height="10" fill="#F3F0E6"/>
+    <rect x="126" y="142" width="10" height="10" fill="#F3F0E6"/>
+    <rect x="428" y="112" width="60" height="60" fill="none" stroke="#F3F0E6" stroke-width="6"/>
+    <rect x="464" y="126" width="10" height="10" fill="#F3F0E6"/>
+    <rect x="448" y="126" width="10" height="10" fill="#F3F0E6"/>
+    <rect x="464" y="142" width="10" height="10" fill="#F3F0E6"/>
+  </g>
+
+  <g filter="url(#softShadow)">
+    <path d="M 184 172 L 184 428 L 262 428 C 334 428 382 381 382 300 C 382 219 334 172 262 172 Z M 238 224 L 259 224 C 304 224 330 255 330 300 C 330 345 304 376 259 376 L 238 376 Z" fill="#F3F0E6"/>
+    <path d="M 472 230 C 462 201 432 181 391 181 C 346 181 311 205 311 246 C 311 281 338 297 381 307 C 412 314 426 321 426 339 C 426 358 406 368 385 368 C 359 368 344 358 339 339 L 299 344 C 308 385 346 412 389 412 C 436 412 473 388 473 344 C 473 308 446 292 403 282 C 373 275 358 268 358 252 C 358 236 373 227 390 227 C 408 227 420 235 427 252 Z" fill="url(#sGrad)"/>
+  </g>
+
+  <circle cx="474" cy="231" r="9" fill="#1FBF78"/>
+  <circle cx="490" cy="245" r="5" fill="#B23273" opacity="0.9"/>
+
+  <text x="300" y="455" text-anchor="middle" font-family="Arial, 'Segoe UI', sans-serif" font-size="28" font-weight="700" fill="#F3F0E6">إدارة الحلول الرقمية ونجاح العملاء</text>
+  <text x="300" y="489" text-anchor="middle" font-family="Arial, sans-serif" font-size="14" letter-spacing="1" fill="#22C783">DIGITAL SOLUTIONS &amp; CUSTOMER SUCCESS</text>
+</svg>

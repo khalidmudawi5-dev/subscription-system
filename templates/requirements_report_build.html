@@ -1,0 +1,322 @@
+{% extends "base.html" %}{% block content %}
+<div class="topbar">
+  <div><h1>توليد تقرير المتطلبات — {{ current_system }}</h1><p>اختر العناصر التي تريد تضمينها، وحدّد قسم كل عنصر في هذا التقرير تحديدًا (يمكن اختيار أقسام مختلفة في كل مرة تولّد فيها تقريرًا جديدًا).</p></div>
+  <div class="actions"><a class="btn btn-light" href="{{ url_for('requirements', system=current_system) }}">رجوع لسجل المتطلبات</a></div>
+</div>
+
+{# التقرير يُبنى لنظام واحد فقط — التابات هنا تبدّل النظام المعروض للاختيار. #}
+<div class="sys-tabs">
+  {% for sys in systems %}
+  <a class="sys-tab {% if sys == current_system %}active{% endif %}" href="{{ url_for('requirements_report_build', system=sys) }}">
+    {{ sys }}<span class="sys-tab-count">{{ system_counts.get(sys, 0) }}</span>
+  </a>
+  {% endfor %}
+</div>
+
+<form method="post" id="report-build-form">
+  <input type="hidden" name="system" value="{{ current_system }}">
+  <div class="panel">
+    <div class="panel-body setting-row">
+      <div class="field"><label>عنوان التقرير</label><input type="text" name="report_title" value="{{ default_title }}"></div>
+      <div class="field"><label>وصف/فترة التقرير (اختياري)</label><input type="text" name="report_subtitle" placeholder="مثال: التقرير الدوري - {{ today_ar }}"></div>
+    </div>
+    <div class="panel-body" style="padding-top:0">
+      <label style="display:inline-flex;align-items:center;gap:7px;cursor:pointer;font-size:11.5px;font-weight:700">
+        <input type="checkbox" name="show_req_numbers" value="1" checked style="width:16px;height:16px">
+        إظهار رقم تسلسلي لكل متطلب في التقرير (المعاينة وملف PDF)
+      </label>
+    </div>
+  </div>
+
+  <div class="panel" style="margin-bottom:14px">
+    <div class="panel-body setting-row">
+      <div class="field">
+        <label>تصفية حسب الأولوية</label>
+        <select id="filter-priority">
+          <option value="">-- كل الأولويات --</option>
+          {% for p in priority_options %}
+          <option value="{{ p }}">{{ p }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label>تصفية حسب نوع المتطلب</label>
+        <select id="filter-type">
+          <option value="">-- كل الأنواع --</option>
+          {% for t in type_options %}
+          <option value="{{ t }}">{{ t }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label>عدد الصفوف بالصفحة</label>
+        <select id="page-size">
+          <option value="25">25</option>
+          <option value="50" selected>50</option>
+          <option value="100">100</option>
+          <option value="200">200</option>
+          <option value="0">الكل</option>
+        </select>
+      </div>
+      <div class="field" style="align-self:flex-end">
+        <button type="button" class="btn btn-light" id="filter-clear">إلغاء التصفية</button>
+      </div>
+    </div>
+    <div class="panel-body" style="padding-top:0">
+      <span id="filter-count-note" class="muted" style="font-size:12.5px"></span>
+    </div>
+  </div>
+
+  <div class="table-wrap">
+    <table class="table" id="req-report-table">
+      <thead>
+        <tr>
+          <th><input type="checkbox" id="check-all"></th>
+          <th>#</th>
+          <th>العميل / الفريق</th>
+          <th>المتطلب</th>
+          <th>النوع</th>
+          <th>الأولوية</th>
+          <th>قسم التقرير</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in requirements %}
+        <tr data-priority="{{ r.priority or '' }}" data-type="{{ r.requirement_type or '' }}">
+          <td><input type="checkbox" name="include" value="{{ r.id }}" class="req-include-check"></td>
+          <td class="text-center nowrap">{{ loop.index }}</td>
+          <td>{{ r.client_or_team or '—' }}</td>
+          <td class="req-text-cell">{{ r.requirement_text }}</td>
+          <td>{{ r.requirement_type or '—' }}</td>
+          <td>{{ r.priority or '—' }}</td>
+          <td>
+            <select name="section__{{ r.id }}">
+              <option value="">-- لا يُدرج --</option>
+              {% for key, label in sections %}
+              <option value="{{ key }}" {% if (r.last_report_section or suggest_section(r.requirement_type))==key %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7"><div class="empty-state">لا توجد متطلبات مسجّلة بعد.</div></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="actions" id="req-pagination" style="justify-content:center;align-items:center;gap:12px;margin-top:10px">
+    <button type="button" class="btn btn-light" id="page-prev">‹ السابق</button>
+    <span id="page-indicator" class="muted" style="font-size:12.5px"></span>
+    <button type="button" class="btn btn-light" id="page-next">التالي ›</button>
+  </div>
+
+  <div class="callout" style="margin:10px 0 0">
+    التصفية والصفحات أعلاه تتحكم فقط بما تراه أمامك حاليًا لتسهيل الاستعراض — التحديد الفعلي للتقرير (✓) والمعاينة/الطباعة يعتمدان على الصناديق المحدَّدة فقط، سواء كانت ظاهرة في الصفحة الحالية أو في صفحة أخرى. زر "تحديد الكل" يحدّد كل الصفوف المطابقة للتصفية الحالية (حتى لو كانت موزّعة على أكثر من صفحة)، وليس فقط صفوف الصفحة الظاهرة.
+  </div>
+
+  <div class="actions" style="margin:16px 0">
+    <button type="submit" class="btn btn-primary" formaction="{{ url_for('requirements_report_preview') }}" formtarget="_blank">معاينة التقرير</button>
+    <button type="submit" class="btn btn-dark" id="req-report-pdf-btn" formaction="{{ url_for('requirements_report_pdf') }}">تنزيل PDF</button>
+  </div>
+</form>
+
+<style>.req-text-cell{max-width:320px;white-space:pre-wrap;word-break:break-word;font-size:13px;line-height:1.7}</style>
+<script>
+document.addEventListener('DOMContentLoaded', function(){
+  // ===== تصفية (أولوية/نوع) + ترقيم صفحات لجدول اختيار المتطلبات =====
+  // هذا الجزء يتحكم فقط بالعرض (أي صفوف تظهر أمام المستخدم الآن)، ولا يمس
+  // حالة صناديق الاختيار نفسها: صف مخفي بسبب تصفية أو ترقيم صفحات يبقى
+  // محتفظًا بحالة تحديده (محدد أو غير محدد) كما هي، فيدخل في التقرير عند
+  // توليده إذا كان محددًا، حتى لو لم يعد ظاهرًا حاليًا.
+  const table = document.getElementById('req-report-table');
+  const filterPriority = document.getElementById('filter-priority');
+  const filterType = document.getElementById('filter-type');
+  const pageSizeSelect = document.getElementById('page-size');
+  const filterClearBtn = document.getElementById('filter-clear');
+  const countNote = document.getElementById('filter-count-note');
+  const pageIndicator = document.getElementById('page-indicator');
+  const pagePrevBtn = document.getElementById('page-prev');
+  const pageNextBtn = document.getElementById('page-next');
+  const checkAll = document.getElementById('check-all');
+
+  if (table && filterPriority && filterType && pageSizeSelect) {
+    const allRows = Array.from(table.querySelectorAll('tbody tr[data-priority]'));
+    let currentPage = 1;
+
+    function matchesFilter(row){
+      const pr = filterPriority.value;
+      const ty = filterType.value;
+      if (pr && row.getAttribute('data-priority') !== pr) return false;
+      if (ty && row.getAttribute('data-type') !== ty) return false;
+      return true;
+    }
+
+    function getFiltered(){
+      return allRows.filter(matchesFilter);
+    }
+
+    function render(){
+      const filtered = getFiltered();
+      const pageSize = parseInt(pageSizeSelect.value, 10) || 0;
+      const totalPages = pageSize > 0 ? Math.max(1, Math.ceil(filtered.length / pageSize)) : 1;
+      if (currentPage > totalPages) currentPage = totalPages;
+      if (currentPage < 1) currentPage = 1;
+
+      const start = pageSize > 0 ? (currentPage - 1) * pageSize : 0;
+      const end = pageSize > 0 ? start + pageSize : filtered.length;
+      const visiblePage = filtered.slice(start, end);
+
+      allRows.forEach(function(row){ row.style.display = 'none'; });
+      visiblePage.forEach(function(row){ row.style.display = ''; });
+
+      if (filtered.length === 0) {
+        countNote.textContent = 'لا توجد متطلبات مطابقة للتصفية الحالية.';
+      } else {
+        countNote.textContent = `يطابق التصفية الحالية ${filtered.length} من أصل ${allRows.length} متطلب — المعروض الآن: ${visiblePage.length}.`;
+      }
+      pageIndicator.textContent = `صفحة ${currentPage} من ${totalPages}`;
+      pagePrevBtn.disabled = currentPage <= 1;
+      pageNextBtn.disabled = currentPage >= totalPages;
+
+      // زر "تحديد الكل" يعكس حالة كل الصفوف المطابقة للتصفية الحالية (وليس فقط صفحة العرض)
+      if (checkAll) {
+        const filteredChecks = filtered.map(function(row){ return row.querySelector('.req-include-check'); }).filter(Boolean);
+        checkAll.checked = filteredChecks.length > 0 && filteredChecks.every(function(cb){ return cb.checked; });
+      }
+    }
+
+    filterPriority.addEventListener('change', function(){ currentPage = 1; render(); });
+    filterType.addEventListener('change', function(){ currentPage = 1; render(); });
+    pageSizeSelect.addEventListener('change', function(){ currentPage = 1; render(); });
+    if (filterClearBtn) {
+      filterClearBtn.addEventListener('click', function(){
+        filterPriority.value = '';
+        filterType.value = '';
+        currentPage = 1;
+        render();
+      });
+    }
+    if (pagePrevBtn) pagePrevBtn.addEventListener('click', function(){ currentPage -= 1; render(); });
+    if (pageNextBtn) pageNextBtn.addEventListener('click', function(){ currentPage += 1; render(); });
+    if (checkAll) {
+      checkAll.addEventListener('change', function(){
+        getFiltered().forEach(function(row){
+          const cb = row.querySelector('.req-include-check');
+          if (cb) cb.checked = checkAll.checked;
+        });
+      });
+    }
+
+    render();
+  }
+});
+
+document.addEventListener('DOMContentLoaded', function(){
+  // يستخدم نفس دائرة/شريط التحميل الخاص بتصدير التقارير (report-export-overlay)
+  // المُعرَّفة مرة واحدة في base.html، بدل اختراع مؤشر تحميل جديد.
+  // ملاحظة مهمة: هذا العنصر يظهر في كود الصفحة بعد منطقة محتوى هذه الصفحة في
+  // base.html، لذلك لا يجوز البحث عنه في سكربت داخلي يعمل فورًا أثناء تحليل
+  // الصفحة (قبل وصول المتصفح لذلك الجزء من الـ HTML) — لازم الانتظار لحدث
+  // DOMContentLoaded حتى تكون الصفحة كاملة متاحة، وإلا يفشل getElementById
+  // بصمت ولا يُربط أي معالج نقر على الزر إطلاقًا.
+  const btn = document.getElementById('req-report-pdf-btn');
+  const form = document.getElementById('report-build-form');
+  const overlay = document.getElementById('report-export-overlay');
+  if (!btn || !form || !overlay) return;
+
+  const titleEl = document.getElementById('report-export-title');
+  const msgEl = document.getElementById('report-export-message');
+  const percentEl = document.getElementById('report-export-percent');
+  const spinnerEl = document.getElementById('report-export-spinner');
+  const barEl = document.getElementById('report-export-bar');
+  let active = false;
+  let progress = 0;
+  let timer = null;
+
+  function setProgress(value){
+    progress = Math.max(0, Math.min(100, Math.round(value)));
+    percentEl.textContent = progress + '%';
+    spinnerEl.style.setProperty('--progress', (progress * 3.6) + 'deg');
+    barEl.style.width = progress + '%';
+  }
+
+  function startOverlay(){
+    active = true;
+    setProgress(4);
+    titleEl.textContent = 'جاري تجهيز ملف PDF';
+    msgEl.textContent = 'يتم الآن إنشاء تقرير PDF وتحضيره للتحميل. الرجاء الانتظار قليلًا وعدم إغلاق الصفحة.';
+    overlay.classList.add('show');
+    overlay.setAttribute('aria-hidden','false');
+    clearInterval(timer);
+    timer = setInterval(() => {
+      if (progress < 85) {
+        const step = progress < 45 ? 6 : (progress < 70 ? 3 : 1);
+        setProgress(progress + step);
+      }
+    }, 450);
+  }
+
+  function stopOverlay(success){
+    clearInterval(timer);
+    timer = null;
+    setProgress(success ? 100 : 0);
+    setTimeout(() => {
+      overlay.classList.remove('show');
+      overlay.setAttribute('aria-hidden','true');
+      active = false;
+      if (!success) setProgress(0);
+    }, success ? 700 : 0);
+  }
+
+  function fileNameFromResponse(response){
+    const disposition = response.headers.get('Content-Disposition') || '';
+    const utf = disposition.match(/filename\*=UTF-8''([^;]+)/i);
+    if (utf && utf[1]) return decodeURIComponent(utf[1]);
+    const ascii = disposition.match(/filename="?([^";]+)"?/i);
+    if (ascii && ascii[1]) return ascii[1];
+    return 'requirements_report.pdf';
+  }
+
+  btn.addEventListener('click', function(ev){
+    if (active) { ev.preventDefault(); return; }
+    ev.preventDefault();
+    startOverlay();
+    const formData = new FormData(form);
+    fetch(btn.getAttribute('formaction'), {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {'X-Requested-With': 'XMLHttpRequest'},
+      body: formData,
+    }).then(async function(response){
+      const contentType = response.headers.get('Content-Type') || '';
+      if (!response.ok || !contentType.includes('application/pdf')) {
+        let serverMsg = null;
+        if (contentType.includes('application/json')) {
+          try { serverMsg = (await response.json()).message; } catch (e) {}
+        }
+        throw new Error(serverMsg || ('HTTP ' + response.status));
+      }
+      setProgress(92);
+      const blob = await response.blob();
+      setProgress(98);
+      const filename = fileNameFromResponse(response);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 3000);
+      stopOverlay(true);
+    }).catch(function(err){
+      console.error(err);
+      stopOverlay(false);
+      const known = err && err.message && !/^HTTP \d+$/.test(err.message);
+      alert(known ? err.message : 'تعذر إنشاء ملف PDF الآن. حاول مرة أخرى، أو تأكد من اختيار عناصر للتقرير.');
+    });
+  });
+});
+</script>
+{% endblock %}

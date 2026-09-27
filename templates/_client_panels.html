@@ -1,0 +1,208 @@
+
+  <div class="settings-panel" data-panel="overview">
+    <section class="client-info-panel">
+      <div class="client-info-grid">
+        <div class="client-info-item"><div class="k">اسم المنشأة</div><div class="v">{{ client.company_name }}</div></div>
+        <div class="client-info-item"><div class="k">الاسم الإنجليزي</div><div class="v">{{ client.company_name_en or '—' }}</div></div>
+        <div class="client-info-item"><div class="k">السجل التجاري</div><div class="v">{{ client.commercial_registration or '—' }}{% if client.commercial_registration %}<button type="button" class="copy-btn" data-copy="{{ client.commercial_registration }}" title="نسخ"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button>{% endif %}</div></div>
+        <div class="client-info-item"><div class="k">الرقم الضريبي</div><div class="v">{{ client.vat_number or '—' }}{% if client.vat_number %}<button type="button" class="copy-btn" data-copy="{{ client.vat_number }}" title="نسخ"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button>{% endif %}</div></div>
+        <div class="client-info-item"><div class="k">البريد الإلكتروني</div><div class="v">{{ client.email or '—' }}{% if client.email %}<button type="button" class="copy-btn" data-copy="{{ client.email }}" title="نسخ"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button>{% endif %}</div></div>
+        <div class="client-info-item"><div class="k">الجوال / واتساب</div><div class="v">{{ client.mobile or '—' }}{% if client.mobile %}<button type="button" class="copy-btn" data-copy="{{ client.mobile }}" title="نسخ"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button>{% endif %}</div></div>
+        <div class="client-info-item"><div class="k">مسؤول العميل</div><div class="v">{{ client.account_owner or 'غير محدد' }}</div></div>
+        <div class="client-info-item"><div class="k">تاريخ التسجيل</div><div class="v">{{ client.registration_date|ar_date }}</div></div>
+        <div class="client-info-item"><div class="k">المدينة</div><div class="v">{{ client.city_name or 'غير محددة' }}</div></div>
+        <div class="client-info-item"><div class="k">نشاط المنشأة</div><div class="v">{{ client.business_activity or 'غير محدد' }}</div></div>
+        <div class="client-info-item client-notes-row"><div class="k">ملاحظات عامة</div><div class="v">{{ client.notes or 'لا توجد ملاحظات' }}</div></div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header"><div><h2>جهات الاتصال</h2><p>أشخاص التواصل في المنشأة، وتحديد جهة الاتصال الرئيسية للتواصل السريع.</p></div><span class="badge active">{{ contacts|length }}</span></div>
+      <div class="panel-body">
+        {% if contacts %}
+        <div class="table-wrap"><table class="table"><thead><tr><th>الاسم</th><th>المسمى</th><th>الجوال</th><th>البريد</th><th>رئيسية</th>{% if can('clients.edit') %}<th>إجراءات</th>{% endif %}</tr></thead><tbody>
+          {% for c in contacts %}<tr>
+            <td class="cell-main">{{ c.name }}</td><td>{{ c.job_title or '—' }}</td>
+            <td>{% if c.mobile %}<a href="tel:{{ c.mobile }}">{{ c.mobile }}</a>{% else %}—{% endif %}</td>
+            <td>{% if c.email %}<a href="mailto:{{ c.email }}">{{ c.email }}</a>{% else %}—{% endif %}</td>
+            <td>{% if c.is_primary %}<span class="badge active">رئيسية</span>{% else %}—{% endif %}</td>
+            {% if can('clients.edit') %}<td><form method="post" action="{{ url_for('client_contact_delete', client_id=client.id, contact_id=c.id) }}" class="ajax-form no-page-loader" data-confirm data-confirm-label="حذف جهة الاتصال"><button class="btn btn-danger btn-sm" type="submit">حذف</button></form></td>{% endif %}
+          </tr>{% endfor %}
+        </tbody></table></div>
+        {% else %}<div class="empty-state">لا توجد جهات اتصال إضافية بعد.</div>{% endif %}
+
+        {% if can('clients.edit') %}
+        <form method="post" action="{{ url_for('client_contact_add', client_id=client.id) }}" class="grid4 ajax-form no-page-loader" style="margin-top:14px">
+          <div class="field"><label>الاسم</label><input name="name" required></div>
+          <div class="field"><label>المسمى الوظيفي</label><input name="job_title"></div>
+          <div class="field"><label>الجوال</label><input name="mobile"></div>
+          <div class="field"><label>البريد</label><input type="email" name="email"></div>
+          <div class="field" style="align-self:end"><label class="perm-chip" style="display:inline-flex"><input type="checkbox" name="is_primary" value="1"> اجعلها الجهة الرئيسية</label></div>
+          <div><button class="btn btn-primary" type="submit">إضافة جهة اتصال</button></div>
+        </form>
+        {% endif %}
+      </div>
+    </section>
+  </div>
+
+  <div class="settings-panel" data-panel="subscriptions">
+    <section class="panel">
+      <div class="panel-header"><div><h2>اشتراكات العميل</h2><p>الاشتراكات الحالية والسابقة بدون تنقل بين صفحات فرعية.</p></div><span class="badge active">{{ subscriptions|length }}</span></div>
+      <div class="table-wrap"><table class="table" style="min-width:850px"><thead><tr><th>النظام</th><th>الباقة</th><th>النوع</th><th>البداية</th><th>النهاية</th><th>المتبقي</th><th>الحالة</th><th>آخر تذكير</th></tr></thead><tbody>
+      {% for s in subscriptions %}<tr class="row-{{ s.state_class }}">
+        <td class="cell-main">{{ s.product }}</td><td>{{ s.plan or '—' }}</td><td>{{ s.subscription_type or '—' }}</td><td>{{ s.start_date|ar_date }}</td><td>{{ s.end_date|ar_date }}</td>
+        <td>{% if s.days_left is none %}—{% elif s.days_left < 0 %}<span class="text-danger">منذ {{ -s.days_left }} يوم</span>{% else %}{{ s.days_left }} يوم{% endif %}</td>
+        <td><span class="badge {{ s.state_class }}">{{ s.display_state }}</span></td><td>{% if s.last_reminder_at %}{{ s.last_reminder_at|ar_date }}{% if s.last_reminder_channel %} • {{ s.last_reminder_channel }}{% endif %}{% else %}لم يتم{% endif %}</td>
+      </tr>{% else %}<tr><td colspan="8"><div class="empty-state">لا توجد اشتراكات مسجلة.</div></td></tr>{% endfor %}
+      </tbody></table></div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header"><div><h2>الفواتير</h2><p>الفواتير الصادرة يدويًا وتلقائيًا عبر تكامل رصد التواجد.</p></div><span class="badge active">{{ invoices|length }}</span></div>
+      <div class="table-wrap"><table class="table"><thead><tr><th>رقم الفاتورة</th><th>الاشتراك</th><th>المبلغ</th><th>المصدر</th><th>مرجع الدفع</th><th>تاريخ الإصدار</th></tr></thead><tbody>
+      {% for inv in invoices %}<tr>
+        <td class="cell-main">{{ inv.invoice_number }}</td>
+        <td>{% for s in subscriptions %}{% if s.id == inv.subscription_id %}{{ s.product }}{% endif %}{% endfor %}</td>
+        <td class="nowrap">{{ '%.2f'|format(inv.amount) }} {{ inv.currency }}</td>
+        <td>{{ inv.source }}</td>
+        <td>{{ inv.payment_reference or '—' }}</td>
+        <td class="nowrap">{{ (inv.issued_at or inv.created_at)|ar_date }}</td>
+      </tr>{% else %}<tr><td colspan="6"><div class="empty-state">لا توجد فواتير مسجلة لهذا العميل بعد.</div></td></tr>{% endfor %}
+      </tbody></table></div>
+    </section>
+  </div>
+
+  <div class="settings-panel" data-panel="opportunities">
+    <section class="panel">
+      <div class="panel-header"><div><h2>الفرص المرتبطة بهذا العميل</h2><p>فرص أُنشئت من ملف العميل، أو تحوّلت لاحقًا إلى هذا العميل.</p></div><span class="badge active">{{ opportunities|length }}</span></div>
+      <div class="table-wrap"><table class="table"><thead><tr><th>اسم الفرصة</th><th>الاهتمام</th><th>الحالة</th><th>المصدر</th><th>المسؤول</th><th>تاريخ الإنشاء</th><th></th></tr></thead><tbody>
+      {% for o in opportunities %}<tr>
+        <td class="cell-main">{{ o.company_name }}</td><td>{{ o.interest or '—' }}</td>
+        <td><span class="badge {% if o.status=='محوّلة' %}active{% else %}muted{% endif %}">{{ o.status }}</span></td>
+        <td>{{ o.source }}</td><td>{{ o.owner or '—' }}</td><td class="nowrap">{{ o.created_at|ar_date }}</td>
+        <td>{% if can('leads.edit') %}<a class="btn btn-soft btn-sm" href="{{ url_for('lead_edit', lead_id=o.id) }}">فتح</a>{% endif %}</td>
+      </tr>{% else %}<tr><td colspan="7"><div class="empty-state">لا توجد فرص مرتبطة بهذا العميل بعد.</div></td></tr>{% endfor %}
+      </tbody></table></div>
+    </section>
+  </div>
+
+  <div class="settings-panel" data-panel="activities">
+    <section class="panel">
+      <div class="panel-header"><div><h2>المتابعات والمهام</h2><p>مهام ومتابعات مرتبطة بهذا العميل مع تاريخ استحقاق.</p></div><span class="badge active">{{ open_tasks }} مفتوحة</span></div>
+      <div class="panel-body">
+        <div class="table-wrap"><table class="table"><thead><tr><th>المهمة</th><th>الاستحقاق</th><th>المسؤول</th><th>الحالة</th><th></th></tr></thead><tbody>
+        {% for t in tasks %}<tr>
+          <td class="cell-main">{{ t.title }}{% if t.notes %}<div class="cell-sub">{{ t.notes }}</div>{% endif %}</td>
+          <td class="nowrap">{{ t.due_date or '—' }}</td><td>{{ t.assigned_to or '—' }}</td>
+          <td><span class="badge {% if t.status=='مفتوحة' %}warning{% else %}active{% endif %}">{{ t.status }}</span></td>
+          <td>{% if can('clients.edit') %}<form method="post" action="{{ url_for('client_task_toggle', client_id=client.id, task_id=t.id) }}" class="ajax-form no-page-loader"><button class="btn btn-soft btn-sm" type="submit">{{ 'إنجاز' if t.status=='مفتوحة' else 'إعادة فتح' }}</button></form>{% endif %}</td>
+        </tr>{% else %}<tr><td colspan="5"><div class="empty-state">لا توجد متابعات مسجلة.</div></td></tr>{% endfor %}
+        </tbody></table></div>
+
+        {% if can('clients.edit') %}
+        <form method="post" action="{{ url_for('client_task_add', client_id=client.id) }}" class="grid4 ajax-form no-page-loader" id="task-composer" style="margin-top:14px">
+          <div class="field"><label>عنوان المتابعة/المهمة</label><input name="title" required></div>
+          <div class="field"><label>تاريخ الاستحقاق</label><input type="date" name="due_date"></div>
+          <div class="field"><label>المسؤول</label><input name="assigned_to" placeholder="اسم الموظف"></div>
+          <div class="field"><label>ملاحظات</label><input name="notes"></div>
+          <div><button class="btn btn-primary" type="submit">إضافة متابعة</button></div>
+        </form>
+        {% endif %}
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header"><div><h2>Timeline النشاط</h2><p>كل الأحداث المرتبطة بالعميل مرتبة زمنيًا: ملاحظات، متابعات، تواصل، وفرص.</p></div></div>
+      <div class="panel-body">
+        <div class="lead-chatter-timeline" style="padding:0">
+          {% for e in timeline %}
+          <div class="lead-note">
+            <div class="lead-note-avatar">{{ e.icon }}</div>
+            <div class="lead-note-body">
+              <div class="lead-note-head"><b>{{ e.title }}</b><time>{{ e.at }}</time></div>
+              {% if e.body %}<div class="lead-note-text">{{ e.body }}</div>{% endif %}
+              {% if e.user %}<div class="cell-sub">بواسطة {{ e.user }}</div>{% endif %}
+            </div>
+          </div>
+          {% else %}<div class="empty-state">لا يوجد نشاط مسجل بعد لهذا العميل.</div>{% endfor %}
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="settings-panel" data-panel="communications">
+    <section class="panel">
+      <div class="panel-header"><div><h2>سجل التواصل</h2><p>كل مكالمة أو رسالة واتساب أو إيميل جرى تسجيلها يدويًا مع هذا العميل.</p></div><span class="badge active">{{ communications|length }}</span></div>
+      <div class="panel-body">
+        <div class="table-wrap"><table class="table"><thead><tr><th>القناة</th><th>الاتجاه</th><th>الملخص</th><th>بواسطة</th><th>التاريخ</th></tr></thead><tbody>
+        {% set channel_labels = {'call':'اتصال هاتفي','whatsapp':'واتساب','email':'إيميل','sms':'رسالة نصية'} %}
+        {% for c in communications %}<tr>
+          <td class="cell-main">{{ channel_labels.get(c.channel, c.channel) }}</td>
+          <td>{{ 'صادر' if c.direction=='outbound' else 'وارد' }}</td>
+          <td>{{ c.summary or '—' }}</td><td>{{ c.user_name or '—' }}</td><td class="nowrap">{{ c.created_at|ar_date }}</td>
+        </tr>{% else %}<tr><td colspan="5"><div class="empty-state">لا يوجد تواصل مسجل بعد.</div></td></tr>{% endfor %}
+        </tbody></table></div>
+
+        {% if can('clients.contact') %}
+        <form method="post" action="{{ url_for('client_communication_log', client_id=client.id) }}" class="grid4 ajax-form no-page-loader" style="margin-top:14px">
+          <div class="field"><label>القناة</label><select name="channel"><option value="call">اتصال هاتفي</option><option value="whatsapp">واتساب</option><option value="email">إيميل</option><option value="sms">رسالة نصية</option></select></div>
+          <div class="field" style="grid-column:span 2"><label>ملخص التواصل</label><input name="summary" placeholder="مثال: تم الاتفاق على موعد التجديد"></div>
+          <div><button class="btn btn-primary" type="submit">تسجيل التواصل</button></div>
+        </form>
+        {% endif %}
+      </div>
+    </section>
+  </div>
+
+  <div class="settings-panel" data-panel="notes">
+    <section class="panel">
+      <div class="panel-header"><div><h2>ملاحظات العميل</h2><p>ملاحظات داخلية للفريق حول هذا العميل.</p></div><span class="badge active">{{ notes|length }}</span></div>
+      <div class="panel-body">
+        {% if can('clients.edit') %}
+        <form method="post" action="{{ url_for('client_note_add', client_id=client.id) }}" id="note-composer" class="lead-chatter-composer ajax-form no-page-loader" style="padding:0 0 14px">
+          <textarea name="body" placeholder="أضف ملاحظة عن هذا العميل…" required></textarea>
+          <div class="actions"><button class="btn btn-primary btn-sm" type="submit">إضافة ملاحظة</button></div>
+        </form>
+        {% endif %}
+        <div class="lead-chatter-timeline" style="padding:0">
+          {% for n in notes %}
+          <div class="lead-note">
+            <div class="lead-note-avatar">{{ (n.user_name or '؟')[:2] }}</div>
+            <div class="lead-note-body">
+              <div class="lead-note-head"><b>{{ n.user_name or 'النظام' }}</b><time>{{ n.created_at|ar_date }}</time></div>
+              <div class="lead-note-text">{{ n.body }}</div>
+            </div>
+          </div>
+          {% else %}<div class="empty-state">لا توجد ملاحظات مسجلة بعد.</div>{% endfor %}
+        </div>
+      </div>
+    </section>
+  </div>
+
+  {% if support_enabled %}
+  <div class="settings-panel" data-panel="support">
+    <section class="panel">
+      <div class="panel-header"><div><h2>الدعم الفني</h2><p>فترات الدعم والتذاكر في قسم واحد.</p></div><a class="btn btn-light btn-sm" href="{{ url_for('support') }}">إدارة الدعم</a></div>
+      <div class="panel-body support-unified">
+        <div class="compact-section"><h3>فترات الدعم</h3><div class="compact-list">
+          {% for c in support_contracts %}<div class="compact-row"><span class="main">{{ c.status }}</span><span>{{ c.start_date|ar_date }}</span><span>{{ c.end_date|ar_date }}</span><span class="muted">{% if c.days_left is none %}—{% elif c.days_left < 0 %}منذ {{ -c.days_left }} يوم{% else %}{{ c.days_left }} يوم{% endif %}</span></div>{% else %}<div class="empty-state">لا توجد فترات دعم.</div>{% endfor %}
+        </div></div>
+        <div class="compact-section"><h3>تذاكر الدعم</h3><div class="compact-list">
+          {% for t in support_tickets %}<div class="compact-row ticket"><span class="main">{{ t.subject }}</span><span>{{ t.priority }}</span><span><span class="badge {% if t.status=='مفتوح' %}active{% else %}muted{% endif %}">{{ t.status }}</span></span><span class="muted">{{ t.owner or '—' }}</span></div>{% else %}<div class="empty-state">لا توجد تذاكر دعم.</div>{% endfor %}
+        </div></div>
+      </div>
+    </section>
+  </div>
+  {% endif %}
+
+  {% if client.customer_type == 'ODOO' %}
+  <div class="settings-panel" data-panel="files">
+    <section class="panel">
+      <div class="panel-header"><div><h2>المستندات والمرفقات</h2><p>ملفات العميل في نفس الصفحة.</p></div><span class="badge active">{{ attachments|length }} مرفق</span></div>
+      <div class="panel-body">
+        {% if can('clients.edit') %}<form class="upload-drop" method="post" enctype="multipart/form-data" action="{{ url_for('attachment_upload', client_id=client.id) }}"><div class="field"><label>إضافة مرفق</label><input type="file" name="attachment" accept=".pdf,.xlsx,.xls,.png,.jpg,.jpeg,.webp" required><div class="cell-sub">الحد الأعلى 25 MB</div></div><button class="btn btn-primary" type="submit">رفع المرفق</button></form>{% endif %}
+        {% if attachments %}<div class="attachment-grid">{% for a in attachments %}<article class="attachment-card"><div class="attachment-card-head"><div class="attachment-icon">{{ (a.file_extension or 'FILE')[:4]|upper }}</div><div style="min-width:0"><div class="attachment-name">{{ a.original_file_name }}</div><div class="attachment-meta">{{ a.file_size_label }} • {{ a.uploaded_at|ar_date }}{% if a.uploaded_by_name %} • {{ a.uploaded_by_name }}{% endif %}</div></div></div><div class="attachment-actions"><a class="btn btn-soft btn-sm" target="_blank" href="{{ url_for('attachment_view', attachment_id=a.id) }}">استعراض</a><a class="btn btn-light btn-sm no-page-loader" href="{{ url_for('attachment_download', attachment_id=a.id) }}">تحميل</a>{% if can('clients.delete') %}<form method="post" action="{{ url_for('attachment_delete', attachment_id=a.id) }}" data-confirm="حذف المرفق نهائيًا؟"><button class="btn btn-danger btn-sm" type="submit">حذف</button></form>{% endif %}</div></article>{% endfor %}</div>{% else %}<div class="empty-state">لا توجد مرفقات.</div>{% endif %}
+      </div>
+    </section>
+  </div>
+  {% endif %}

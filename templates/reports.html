@@ -1,0 +1,87 @@
+{% extends "base.html" %}{% block title %}التقارير{% endblock %}{% block content %}
+<div class="topbar">
+  <div><h1>التقارير والتحليلات</h1><p>تقارير شاملة حسب مسؤول العميل، النظام، حالة الاشتراك والفترة الزمنية.</p></div>
+  <div class="actions">
+    {% if system_settings.excel_export_enabled == '1' %}
+    <a class="btn btn-light report-export-link" data-export-format="Excel" href="{{ url_for('export_reports_excel', report_type=filters.report_type, customer_type=filters.customer_type, owner=filters.owner, product=filters.product, q=filters.q, from_date=filters.from_date, to_date=filters.to_date) }}">
+      <svg viewBox="0 0 24 24"><path d="M4 3h11l5 5v13H4z"/><path d="M15 3v6h6"/><path d="m8 13 6 6"/><path d="m14 13-6 6"/></svg>Excel
+    </a>
+    {% endif %}
+    {% if system_settings.pdf_export_enabled == '1' %}
+    <a class="btn btn-primary report-export-link" data-export-format="PDF" href="{{ url_for('export_reports_pdf', report_type=filters.report_type, customer_type=filters.customer_type, owner=filters.owner, product=filters.product, q=filters.q, from_date=filters.from_date, to_date=filters.to_date) }}">
+      <svg viewBox="0 0 24 24"><path d="M4 3h11l5 5v13H4z"/><path d="M15 3v6h6"/><path d="M8 14h8"/><path d="M8 18h5"/></svg>PDF
+    </a>
+    {% endif %}
+  </div>
+</div>
+
+<div class="report-stats">
+  <div class="report-stat"><span>النتائج</span><b>{{ metrics.rows }}</b></div>
+  <div class="report-stat"><span>العملاء</span><b>{{ metrics.clients }}</b></div>
+  <div class="report-stat active"><span>نشط</span><b>{{ metrics.active }}</b></div>
+  <div class="report-stat warning"><span>قريب الانتهاء</span><b>{{ metrics.expiring }}</b></div>
+  <div class="report-stat expired"><span>منتهي</span><b>{{ metrics.expired }}</b></div>
+</div>
+
+<section class="panel report-filter-panel">
+  <div class="panel-header"><div><h2>بناء التقرير</h2><p>اختر نوع التقرير والفلاتر المطلوبة ثم اضغط تطبيق.</p></div></div>
+  <div class="panel-body">
+    <form method="get" class="report-filters">
+      <div class="field report-wide"><label>نوع التقرير</label><select name="report_type">
+        {% for key,label in report_types.items() %}<option value="{{ key }}" {% if filters.report_type==key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select></div>
+      <div class="field"><label>نوع العميل</label><select name="customer_type">
+        <option value="RASD" {% if filters.customer_type=='RASD' %}selected{% endif %}>عملاء رصد</option>
+        <option value="ODOO" {% if filters.customer_type=='ODOO' %}selected{% endif %}>عملاء أودو</option>
+        <option value="ALL" {% if filters.customer_type=='ALL' %}selected{% endif %}>الكل</option>
+      </select></div>
+      <div class="field"><label>مسؤول العميل</label><select name="owner"><option value="">كل المسؤولين</option>{% for o in owner_options %}<option value="{{ o }}" {% if filters.owner==o %}selected{% endif %}>{{ o }}</option>{% endfor %}</select></div>
+      <div class="field"><label>النظام / الخدمة</label><select name="product"><option value="">كل الأنظمة</option>{% for p in product_options %}<option value="{{ p.product }}" {% if filters.product==p.product %}selected{% endif %}>{{ p.product }}</option>{% endfor %}</select></div>
+      <div class="field"><label>من تاريخ</label><input type="date" name="from_date" value="{{ filters.from_date }}"></div>
+      <div class="field"><label>إلى تاريخ</label><input type="date" name="to_date" value="{{ filters.to_date }}"></div>
+      <div class="field report-search"><label>بحث</label><input name="q" value="{{ filters.q }}" placeholder="اسم العميل، البريد، الجوال أو السجل"></div>
+      <div class="actions report-filter-actions"><button class="btn btn-dark" type="submit">تطبيق التقرير</button><a class="btn btn-light" href="{{ url_for('reports') }}">إعادة ضبط</a></div>
+    </form>
+    <div class="report-filter-summary">{{ filter_text }}</div>
+  </div>
+</section>
+
+<div class="report-breakdowns">
+  <section class="panel compact-panel">
+    <div class="panel-header"><div><h2>حسب مسؤول العميل</h2><p>توزيع النتائج الحالية على مسؤولي العملاء.</p></div></div>
+    <div class="mini-report-table">
+      <table><thead><tr><th>المسؤول</th><th>العملاء</th><th>الاشتراكات</th></tr></thead><tbody>
+      {% for x in by_owner[:8] %}<tr><td>{{ x.label }}</td><td>{{ x.clients_count }}</td><td>{{ x.subscriptions_count }}</td></tr>{% else %}<tr><td colspan="3">لا توجد بيانات</td></tr>{% endfor %}
+      </tbody></table>
+    </div>
+  </section>
+  <section class="panel compact-panel">
+    <div class="panel-header"><div><h2>حسب النظام / الخدمة</h2><p>توزيع النتائج الحالية حسب النظام.</p></div></div>
+    <div class="mini-report-table">
+      <table><thead><tr><th>النظام</th><th>العملاء</th><th>الاشتراكات</th></tr></thead><tbody>
+      {% for x in by_product[:8] %}<tr><td>{{ x.label }}</td><td>{{ x.clients_count }}</td><td>{{ x.subscriptions_count }}</td></tr>{% else %}<tr><td colspan="3">لا توجد بيانات</td></tr>{% endfor %}
+      </tbody></table>
+    </div>
+  </section>
+</div>
+
+<section class="panel report-export-panel">
+  <div class="panel-header">
+    <div><h2>تصدير التقرير التفصيلي</h2><p>صفحة التقارير تعرض الملخصات والتحليلات فقط. تفاصيل العملاء الكاملة تكون داخل ملف Excel أو PDF عند التصدير.</p></div>
+  </div>
+  <div class="panel-body report-export-body">
+    <div class="report-export-copy">
+      <div class="report-export-icon"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/><path d="M8 9h8M8 13h8M8 17h5"/></svg></div>
+      <div><b>{{ metrics.rows }} اشتراك مطابق للتقرير الحالي</b><span>{{ filter_text }}</span></div>
+    </div>
+    <div class="actions">
+      {% if system_settings.excel_export_enabled == '1' %}
+      <a class="btn btn-light report-export-link" data-export-format="Excel" href="{{ url_for('export_reports_excel', report_type=filters.report_type, customer_type=filters.customer_type, owner=filters.owner, product=filters.product, q=filters.q, from_date=filters.from_date, to_date=filters.to_date) }}">تصدير Excel التفصيلي</a>
+      {% endif %}
+      {% if system_settings.pdf_export_enabled == '1' %}
+      <a class="btn btn-primary report-export-link" data-export-format="PDF" href="{{ url_for('export_reports_pdf', report_type=filters.report_type, customer_type=filters.customer_type, owner=filters.owner, product=filters.product, q=filters.q, from_date=filters.from_date, to_date=filters.to_date) }}">تصدير PDF التفصيلي</a>
+      {% endif %}
+    </div>
+  </div>
+</section>
+{% endblock %}

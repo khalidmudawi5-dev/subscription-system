@@ -1,0 +1,49 @@
+          <div class="setting-row">
+            <div class="field">
+              <label>إضافة من مدن المملكة الرئيسية</label>
+              <form method="post" action="{{ url_for('city_add') }}" class="ajax-form no-page-loader">
+                <select name="name" data-confirm="إضافة مدينة &quot;{value}&quot; إلى القائمة؟" data-confirm-label="إضافة" data-confirm-tone="primary">
+                  <option value="">اختر مدينة لإضافتها مباشرة…</option>
+                  {% for name in ksa_cities %}{% if name not in cities|map(attribute='name')|list %}<option value="{{ name }}">{{ name }}</option>{% endif %}{% endfor %}
+                </select>
+              </form>
+              <div class="cell-sub">اختيار مدينة من القائمة يضيفها فورًا بدون خطوات إضافية.</div>
+            </div>
+            <div class="field">
+              <label>أو أضف مدينة غير موجودة بالقائمة</label>
+              <form method="post" action="{{ url_for('city_add') }}" class="owner-add-row ajax-form no-page-loader">
+                <input type="text" name="name" placeholder="اكتب اسم المدينة الجديدة" required maxlength="120">
+                <button class="btn btn-primary" type="submit">حفظ</button>
+              </form>
+            </div>
+          </div>
+
+          <div class="table-wrap" style="margin-top:12px">
+            <table class="table">
+              <thead><tr><th>المدينة</th><th>مرتبط بـ</th><th>الإجراءات</th></tr></thead>
+              <tbody>
+                {% for c in cities %}
+                <tr>
+                  <td><strong>{{ c.name }}</strong></td>
+                  <td>
+                    {% set n = city_usage.get(c.id, 0) %}
+                    {% if n and n > 0 %}<span class="badge warning">{{ n }} عنصر</span>{% else %}<span class="cell-sub">—</span>{% endif %}
+                  </td>
+                  <td>
+                    {% if city_usage.get(c.id, 0) > 0 %}
+                    <span class="icon-btn" title="لا يمكن الحذف — مرتبطة بعملاء أو فرص" style="opacity:.5;cursor:not-allowed">🔒</span>
+                    {% else %}
+                    <form method="post" action="{{ url_for('city_delete', city_id=c.id) }}" class="ajax-form no-page-loader" data-confirm="حذف مدينة &quot;{{ c.name }}&quot;؟" style="display:inline">
+                      <button type="submit" class="icon-btn" title="حذف">
+                        <svg viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>
+                      </button>
+                    </form>
+                    {% endif %}
+                  </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="3"><div class="empty-state">لا توجد مدن مضافة بعد.</div></td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>

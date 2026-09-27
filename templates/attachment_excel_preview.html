@@ -1,0 +1,21 @@
+{% extends "base.html" %}{% block content %}
+<div class="topbar">
+  <div><h1>معاينة ملف Excel</h1><p>{{ attachment.original_file_name }} — الورقة: {{ sheet_name }}</p></div>
+  <div class="actions">
+    <a class="btn btn-light" href="{{ url_for('client_details', client_id=attachment.client_id) }}">رجوع للعميل</a>
+    <a class="btn btn-primary no-page-loader" href="{{ url_for('attachment_download', attachment_id=attachment.id) }}">تحميل الملف</a>
+  </div>
+</div>
+<section class="panel">
+  <div class="panel-header"><div><h2>معاينة الورقة الأولى</h2><p>يتم عرض أول 60 صفًا و20 عمودًا فقط للمعاينة السريعة.</p></div></div>
+  <div class="panel-body excel-preview">
+    <table>
+      <tbody>
+      {% for row in rows %}
+        <tr>{% for value in row %}<td>{{ value }}</td>{% endfor %}</tr>
+      {% else %}<tr><td>الملف لا يحتوي بيانات قابلة للعرض.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

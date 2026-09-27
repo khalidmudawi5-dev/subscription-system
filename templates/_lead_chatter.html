@@ -1,0 +1,21 @@
+<div class="lead-chatter-head">
+  <h2>سجل النشاط</h2>
+  <span>{{ notes|length }} عنصر</span>
+</div>
+<form method="post" action="{{ url_for('lead_note_add', lead_id=lead.id) }}" class="lead-chatter-composer ajax-form no-page-loader">
+  <textarea name="body" placeholder="أضف ملاحظة عن هذه الفرصة…" required></textarea>
+  <div class="actions"><button class="btn btn-primary btn-sm" type="submit">إضافة ملاحظة</button></div>
+</form>
+<div class="lead-chatter-timeline">
+  {% for n in notes %}
+  <div class="lead-note {% if n.is_system %}is-system{% endif %}">
+    <div class="lead-note-avatar">{% if n.is_system %}<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v4l3 2"/></svg>{% else %}{{ (n.user_name or '؟')[:2] }}{% endif %}</div>
+    <div class="lead-note-body">
+      <div class="lead-note-head"><b>{{ n.user_name or 'النظام' }}</b><time>{{ n.created_at|ar_date }}</time></div>
+      <div class="lead-note-text">{{ n.body }}</div>
+    </div>
+  </div>
+  {% else %}
+  <div class="empty-state">لا توجد ملاحظات أو أحداث مسجلة بعد.</div>
+  {% endfor %}
+</div>

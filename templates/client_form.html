@@ -1,0 +1,158 @@
+{% extends "base.html" %}{% block content %}
+{% set is_odoo = (customer_type == 'ODOO') %}
+<div class="topbar">
+  <div><h1>{% if client %}تعديل {{ client.company_name }}{% else %}{% if is_odoo %}إضافة عميل أودو{% else %}إضافة عميل جديد{% endif %}{% endif %}</h1><p>بيانات المنشأة ووسائل التواصل والاشتراكات.</p></div>
+  <div class="actions">
+    {% if client and is_odoo %}<a class="btn btn-light" href="#client-attachments">المستندات والمرفقات</a>{% endif %}
+    {% if client %}<a class="btn btn-light" href="{{ url_for('client_details', client_id=client.id) }}">تفاصيل العميل</a>{% endif %}
+    <a class="btn btn-soft" href="{{ url_for('odoo_clients' if is_odoo else 'subscriptions') }}">رجوع</a>
+  </div>
+</div>
+
+<div class="panel"><div class="panel-body">
+<h2>بيانات المنشأة</h2>
+<form method="post">
+<input type="hidden" name="customer_type" value="{{ customer_type }}">
+<div class="grid4">
+  <div class="form-group-label">الهوية التجارية</div>
+  <div class="field"><label>اسم المنشأة *</label><input name="company_name" required value="{{ client.company_name if client else '' }}" placeholder="الاسم الكامل كما في السجل التجاري"></div>
+  <div class="field"><label>الاسم الإنجليزي</label><input name="company_name_en" value="{{ client.company_name_en if client and client.company_name_en else '' }}" placeholder="Company name in English"></div>
+  <div class="field"><label>السجل التجاري</label><input name="commercial_registration" value="{{ client.commercial_registration if client and client.commercial_registration else '' }}" placeholder="رقم السجل التجاري (10 أرقام)"></div>
+  <div class="field"><label>الرقم الضريبي</label><input name="vat_number" value="{{ client.vat_number if client and client.vat_number else '' }}" placeholder="الرقم الضريبي (15 رقمًا)"></div>
+
+  <div class="form-group-label">بيانات التواصل</div>
+  <div class="field"><label>البريد</label><input type="email" name="email" value="{{ client.email if client and client.email else '' }}" placeholder="name@company.com"></div>
+  <div class="field"><label>الجوال / واتساب</label><input name="mobile" value="{{ client.mobile if client and client.mobile else '' }}" placeholder="05xxxxxxxx"></div>
+  <div class="field"><label>النطاق الفرعي</label><input name="subdomain" value="{{ client.subdomain if client and client.subdomain else '' }}" placeholder="مثال: company.example.com"></div>
+
+  <div class="form-group-label">تفاصيل الحساب</div>
+  <div class="field"><label>تاريخ التسجيل</label><input type="date" name="registration_date" value="{{ client.registration_date if client and client.registration_date else '' }}"></div>
+  <div class="field"><label>عدد الموظفين</label><input type="number" min="0" name="employee_count" value="{{ client.employee_count if client else 0 }}"></div>
+  <div class="field"><label>مسؤول العميل</label><select name="account_owner"><option value="">{% if client %}بدون مسؤول{% else %}اختيار تلقائي{% endif %}</option>{% set selected_owner = client.account_owner if client and client.account_owner else (system_settings.default_owner_odoo if is_odoo else system_settings.default_owner) %}{% for owner_name in owner_options %}<option value="{{ owner_name }}" {% if selected_owner==owner_name %}selected{% endif %}>{{ owner_name }}</option>{% endfor %}</select></div>
+  <div class="field"><label>تصنيف العميل</label><input value="{% if is_odoo %}عميل أودو{% else %}عميل رصد{% endif %}" disabled></div>
+
+  <div class="form-group-label">الموقع والنشاط</div>
+  <div class="field"><label>المدينة</label><select name="city_id"><option value="">غير محددة</option>{% for c in cities %}<option value="{{ c.id }}" {% if client and client.city_id==c.id %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select>{% if not cities %}<div class="cell-sub">أضف المدن من إعدادات النظام.</div>{% endif %}</div>
+  <div class="field"><label>نشاط المنشأة</label><input name="business_activity" value="{{ client.business_activity if client and client.business_activity else '' }}" placeholder="مثال: تجارة تجزئة، مقاولات، تقنية معلومات"></div>
+</div>
+<div class="field" style="margin-top:12px"><label>ملاحظات</label><textarea name="notes">{{ client.notes if client and client.notes else '' }}</textarea></div>
+
+{% if not client %}
+<hr><h2>الاشتراك الأول (اختياري)</h2>
+<div class="grid4">
+  <div class="field"><label>النظام / الخدمة</label>
+    {% if is_odoo %}
+      <input name="product" value="Odoo ERP" placeholder="مثال: Odoo ERP أو دعم Odoo" required>
+    {% else %}
+      <select name="product"><option value="">بدون اشتراك</option><option>رصد الفوترة</option><option>رصد التواجد</option></select>
+    {% endif %}
+  </div>
+  <div class="field"><label>الباقة / المشروع</label><input name="plan" placeholder="اسم الباقة أو المشروع"></div>
+  <div class="field"><label>النوع</label><select name="subscription_type"><option>مدفوع</option><option>مجاني</option><option>مشروع تنفيذ</option><option>دعم فني</option></select></div>
+  <div class="field"><label>الحالة</label><select name="source_status"><option value="فعال">نشط</option><option value="منتهي">منتهي</option></select></div>
+  <div class="field"><label>بداية الاشتراك</label><input type="date" name="start_date"></div>
+  <div class="field"><label>نهاية الاشتراك</label><input type="date" name="end_date"></div>
+</div>
+{% endif %}
+<button class="btn btn-primary" style="margin-top:14px">حفظ</button>
+</form>
+</div></div>
+
+{% if client %}
+<div class="panel"><div class="panel-body">
+<h2>اشتراكات العميل</h2>
+{% for s in subscriptions %}
+<div class="sub-edit-label">اشتراك #{{ loop.index }} — {{ s.product or 'بدون نظام محدد' }}{% if s.plan %} • {{ s.plan }}{% endif %}</div>
+<form method="post" action="{{ url_for('subscription_update',sub_id=s.id) }}" class="grid4" style="padding:0 0 13px;border-bottom:1px solid var(--line);margin-bottom:13px">
+  <div class="field"><label>النظام / الخدمة</label>
+    {% if is_odoo %}<input name="product" value="{{ s.product or 'Odoo ERP' }}">
+    {% else %}<select name="product"><option {% if s.product=='رصد الفوترة' %}selected{% endif %}>رصد الفوترة</option><option {% if s.product=='رصد التواجد' %}selected{% endif %}>رصد التواجد</option></select>{% endif %}
+  </div>
+  <div class="field"><label>الباقة / المشروع</label><input name="plan" value="{{ s.plan or '' }}"></div>
+  <div class="field"><label>النوع</label><select name="subscription_type"><option {% if s.subscription_type=='مدفوع' %}selected{% endif %}>مدفوع</option><option {% if s.subscription_type in ['مجاني','مجانى'] %}selected{% endif %}>مجاني</option><option {% if s.subscription_type=='مشروع تنفيذ' %}selected{% endif %}>مشروع تنفيذ</option><option {% if s.subscription_type=='دعم فني' %}selected{% endif %}>دعم فني</option></select></div>
+  <div class="field"><label>الحالة</label><select name="source_status"><option value="فعال" {% if s.source_status!='منتهي' %}selected{% endif %}>نشط</option><option value="منتهي" {% if s.source_status=='منتهي' %}selected{% endif %}>منتهي</option></select></div>
+  <div class="field"><label>بداية الاشتراك</label><input type="date" name="start_date" value="{{ s.start_date or '' }}"></div>
+  <div class="field"><label>نهاية الاشتراك</label><input type="date" name="end_date" value="{{ s.end_date or '' }}"></div>
+  <div class="field" style="align-self:end"><button class="btn btn-soft">تحديث الاشتراك</button></div>
+</form>
+{% else %}
+<div class="empty-state">لا توجد اشتراكات مسجلة لهذا العميل بعد — أضف أول اشتراك من النموذج أدناه.</div>
+{% endfor %}
+{% set existing_products = subscriptions|map(attribute='product')|list %}
+<hr><h2>إضافة اشتراك آخر</h2>
+{% if not is_odoo and 'رصد الفوترة' in existing_products and 'رصد التواجد' in existing_products %}
+<div class="empty-state">هذا العميل لديه بالفعل اشتراك في كل الأنظمة المتاحة (رصد الفوترة ورصد التواجد) — لا يمكن إضافة أكثر من اشتراك واحد لنفس النظام.</div>
+{% else %}
+<form method="post" action="{{ url_for('subscription_add',client_id=client.id) }}" class="grid4">
+  <div class="field"><label>النظام / الخدمة</label>{% if is_odoo %}<input name="product" value="Odoo ERP">{% else %}<select name="product"><option {% if 'رصد الفوترة' in existing_products %}disabled{% endif %}>رصد الفوترة</option><option {% if 'رصد التواجد' in existing_products %}disabled{% endif %}>رصد التواجد</option></select>{% if existing_products %}<div class="cell-sub">الأنظمة المعطّلة لدى العميل اشتراك مسجل فيها بالفعل.</div>{% endif %}{% endif %}</div>
+  <div class="field"><label>الباقة / المشروع</label><input name="plan"></div>
+  <div class="field"><label>النوع</label><select name="subscription_type"><option>مدفوع</option><option>مجاني</option><option>مشروع تنفيذ</option><option>دعم فني</option></select></div>
+  <div class="field"><label>الحالة</label><select name="source_status"><option value="فعال">نشط</option><option value="منتهي">منتهي</option></select></div>
+  <div class="field"><label>بداية الاشتراك</label><input type="date" name="start_date"></div>
+  <div class="field"><label>نهاية الاشتراك</label><input type="date" name="end_date"></div>
+  <div class="field" style="align-self:end"><button class="btn btn-primary">إضافة الاشتراك</button></div>
+</form>
+{% endif %}
+</div></div>
+
+{% if is_odoo %}
+<section class="panel" id="client-attachments" style="margin-top:14px">
+  <div class="panel-header">
+    <div>
+      <h2>المستندات والمرفقات</h2>
+      <p>ارفع ملفات PDF أو Excel أو الصور الخاصة بالعميل، ثم استعرضها أو حمّلها من نفس الصفحة.</p>
+    </div>
+    <span class="badge active">{{ attachments|length }} مرفق</span>
+  </div>
+  <div class="panel-body">
+    {% if can('clients.edit') %}
+    <form class="upload-drop" method="post" enctype="multipart/form-data" action="{{ url_for('attachment_upload', client_id=client.id) }}">
+      <input type="hidden" name="return_to" value="edit">
+      <div class="field">
+        <label>إضافة مستند أو مرفق</label>
+        <input type="file" name="attachment" accept=".pdf,.xlsx,.xls,.png,.jpg,.jpeg,.webp" required>
+        <div class="cell-sub">PDF، Excel، PNG، JPG، WEBP — الحد الأعلى 25 MB</div>
+      </div>
+      <button class="btn btn-primary" type="submit">
+        <svg viewBox="0 0 24 24"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M5 20h14"/></svg>
+        رفع المرفق
+      </button>
+    </form>
+    {% endif %}
+
+    {% if attachments %}
+    <div class="attachment-grid">
+      {% for a in attachments %}
+      <article class="attachment-card">
+        <div class="attachment-card-head">
+          <div class="attachment-icon">{{ (a.file_extension or 'FILE')[:4]|upper }}</div>
+          <div style="min-width:0">
+            <div class="attachment-name">{{ a.original_file_name }}</div>
+            <div class="attachment-meta">
+              {{ a.file_size_label }} • {{ a.uploaded_at|ar_date }}
+              {% if a.uploaded_by_name %} • بواسطة {{ a.uploaded_by_name }}{% endif %}
+            </div>
+          </div>
+        </div>
+        <div class="attachment-actions">
+          <a class="btn btn-soft btn-sm" target="_blank" href="{{ url_for('attachment_view', attachment_id=a.id) }}">استعراض</a>
+          <a class="btn btn-light btn-sm no-page-loader" href="{{ url_for('attachment_download', attachment_id=a.id) }}">تحميل</a>
+          {% if can('clients.delete') %}
+          <form method="post" action="{{ url_for('attachment_delete', attachment_id=a.id) }}" data-confirm="حذف المرفق نهائيًا؟">
+            <input type="hidden" name="return_to" value="edit">
+            <button class="btn btn-danger btn-sm" type="submit">حذف</button>
+          </form>
+          {% endif %}
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty-state">لا توجد مرفقات لهذا العميل حتى الآن.</div>
+    {% endif %}
+  </div>
+</section>
+{% endif %}
+
+{% endif %}
+{% endblock %}

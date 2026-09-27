@@ -1,0 +1,24 @@
+{% extends "base.html" %}{% block auth %}
+<div class="login-shell">
+  <section class="login-identity">
+    <div class="login-national-mark"><span>93</span> اليوم الوطني السعودي</div>
+    <h2>بداية منظمة،<br>ومتابعة أوضح.</h2>
+    <p>أنشئ حساب مدير النظام لأول مرة، وبعدها يمكنك إضافة المستخدمين وتحديد صلاحياتهم من داخل النظام.</p>
+    <div class="login-features"><div class="login-feature"><i></i> قاعدة البيانات: Microsoft SQL Server</div><div class="login-feature"><i></i> صلاحيات دخول متعددة للمستخدمين</div><div class="login-feature"><i></i> متابعة العملاء والتجديدات والدعم الفني</div></div>
+  </section>
+  <section class="login-form-side">
+    <div class="login-card">
+      <div class="login-logo">W</div>
+      <h1>إعداد النظام لأول مرة</h1>
+      <p class="login-lead">أنشئ حساب مدير النظام. لا توجد كلمة مرور افتراضية.</p>
+      {% with messages=get_flashed_messages(with_categories=true) %}{% for cat,msg in messages %}<div class="notice {{cat}}">{{msg}}</div>{% endfor %}{% endwith %}
+      <form method="post">
+        <div class="field"><label>اسم المدير</label><input name="name" required></div>
+        <div class="field"><label>البريد الإلكتروني</label><input type="email" name="email" required></div>
+        <div class="field"><label>كلمة المرور (8 أحرف على الأقل)</label><input type="password" name="password" minlength="8" required></div>
+        <button class="btn btn-primary" style="width:100%;margin-top:6px">إنشاء حساب المدير</button>
+      </form>
+    </div>
+  </section>
+</div>
+{% endblock %}

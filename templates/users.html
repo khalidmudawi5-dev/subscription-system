@@ -1,0 +1,213 @@
+{% extends "base.html" %}{% block content %}
+<div class="topbar"><div><h1>المستخدمون والصلاحيات</h1><p>إنشاء حسابات الدخول، وتحديد الأدوار، وضبط الصلاحيات على مستوى كل تبويب وإجراء.</p></div></div>
+
+<div class="settings-shell">
+  <nav class="settings-nav" id="usersNav">
+    <button type="button" class="settings-nav-item" data-tab="users">
+      <span class="settings-nav-title">المستخدمون</span><span class="settings-nav-sub">الحسابات وكلمات المرور</span>
+    </button>
+    {% if can('users.manage_permissions') %}
+    <button type="button" class="settings-nav-item" data-tab="roles">
+      <span class="settings-nav-title">الأدوار والصلاحيات</span><span class="settings-nav-sub">تخصيص صلاحيات كل دور</span>
+    </button>
+    {% endif %}
+  </nav>
+
+  <div class="settings-panels">
+  <div class="settings-panel" data-panel="users">
+    <div id="users-accounts-root" data-ajax-list>
+{% include "_users_accounts_panel.html" %}
+    </div>
+  </div>
+
+  {% if can('users.manage_permissions') %}
+  <div class="settings-panel" data-panel="roles">
+    <div id="users-roles-root" data-ajax-list>
+{% include "_users_roles_panel.html" %}
+    </div>
+  </div>
+  {% endif %}
+  </div>
+</div>
+
+<div id="edit-user-overlay" class="edit-user-overlay" aria-hidden="true">
+  <div class="edit-user-panel">
+    <div class="edit-user-head">
+      <h2>تعديل المستخدم</h2>
+      <button type="button" class="edit-user-close" onclick="closeEditUser()" aria-label="إغلاق">&times;</button>
+    </div>
+    <form method="post" id="edit-user-form">
+      <div class="field"><label>الاسم</label><input name="name" id="edit-user-name" required></div>
+      <div class="field"><label>البريد</label><input type="email" name="email" id="edit-user-email" required></div>
+      <div class="field"><label>الدور</label>
+        <select name="role" id="edit-user-role">{% for role in roles %}<option value="{{ role.name }}">{{ role.label }}</option>{% endfor %}</select>
+      </div>
+      <div class="field"><label>كلمة مرور جديدة (اختياري)</label><input type="password" name="password" id="edit-user-password" minlength="8" placeholder="اتركها فارغة لعدم التغيير"></div>
+      <div class="actions" style="margin-top:16px">
+        <button type="submit" class="btn btn-primary">حفظ التعديلات</button>
+        <button type="button" class="btn btn-soft" onclick="closeEditUser()">إلغاء</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+{% if can('users.manage_permissions') %}
+<div id="perm-user-overlay" class="edit-user-overlay" aria-hidden="true">
+  <div class="edit-user-panel" style="width:min(640px,94vw)">
+    <div class="edit-user-head">
+      <h2>صلاحيات إضافية — <span id="perm-user-name"></span></h2>
+      <button type="button" class="edit-user-close" onclick="closePermUser()" aria-label="إغلاق">&times;</button>
+    </div>
+    <p class="cell-sub" style="margin:-6px 0 12px">هذه استثناءات فوق دور المستخدم: "افتراضي" = حسب الدور، "سماح" يمنح الصلاحية حتى لو لم يملكها الدور، و"منع" يسحبها حتى لو كانت ضمن الدور.</p>
+    <form method="post" id="perm-user-form" data-ajax-save>
+      <div class="table-wrap" style="max-height:50vh;overflow:auto">
+        <table class="table perm-matrix">
+          <thead><tr><th>الصلاحية</th><th>الحالة</th></tr></thead>
+          <tbody>
+          {% for mkey, mlabel in modules.items() %}
+            {% for akey, alabel in module_actions[mkey] %}
+            {% set pkey = mkey ~ '.' ~ akey %}
+            <tr>
+              <td><div class="cell-main">{{ mlabel }}</div><div class="cell-sub">{{ alabel }}</div></td>
+              <td>
+                <div class="perm-radio-group" data-perm="{{ pkey }}">
+                  <label><input type="radio" name="override__{{ pkey }}" value="default" checked> افتراضي</label>
+                  <label><input type="radio" name="override__{{ pkey }}" value="allow"> سماح</label>
+                  <label><input type="radio" name="override__{{ pkey }}" value="deny"> منع</label>
+                </div>
+              </td>
+            </tr>
+            {% endfor %}
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <div class="actions" style="margin-top:16px">
+        <button type="submit" class="btn btn-primary">حفظ الصلاحيات الإضافية</button>
+        <button type="button" class="btn btn-soft" onclick="closePermUser()">إلغاء</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endif %}
+
+<style>
+.edit-user-overlay{position:fixed;inset:0;background:rgba(8,18,25,.36);backdrop-filter:blur(4px);display:none;align-items:flex-start;justify-content:center;z-index:2500;padding:40px 20px;overflow:auto}
+.edit-user-overlay.show{display:flex}
+.edit-user-panel{width:min(480px,94vw);background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:0 25px 60px rgba(0,0,0,.18);padding:20px}
+.edit-user-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.edit-user-head h2{margin:0;font-size:18px}
+.edit-user-close{background:transparent;border:0;font-size:22px;line-height:1;cursor:pointer;color:var(--muted);padding:4px}
+.edit-user-close:hover{color:var(--ink)}
+.perm-matrix td{vertical-align:top}
+.perm-actions{display:flex;flex-wrap:wrap;gap:10px}
+.perm-chip{display:inline-flex;align-items:center;gap:5px;font-size:10.5px;background:var(--surface-soft);border:1px solid var(--line-soft);border-radius:999px;padding:5px 10px;cursor:pointer}
+.perm-radio-group{display:flex;gap:12px;font-size:10.5px}
+.perm-radio-group label{display:inline-flex;align-items:center;gap:4px;cursor:pointer}
+</style>
+
+<script>
+function openEditUser(id, name, email, role){
+  document.getElementById('edit-user-form').action = '/users/' + id + '/edit';
+  document.getElementById('edit-user-name').value = name;
+  document.getElementById('edit-user-email').value = email;
+  document.getElementById('edit-user-role').value = role;
+  document.getElementById('edit-user-password').value = '';
+  document.getElementById('edit-user-overlay').classList.add('show');
+}
+function closeEditUser(){
+  document.getElementById('edit-user-overlay').classList.remove('show');
+}
+document.getElementById('edit-user-overlay').addEventListener('click', function(ev){
+  if (ev.target === this) closeEditUser();
+});
+// تفويض الحدث (event delegation) على المستند بدل ربط كل زر عند التحميل —
+// ضروري لأن جدول الحسابات يُستبدل بمحتوى جديد بعد أي حفظ (إضافة/إيقاف مستخدم)
+// بدون إعادة تحميل الصفحة، فتُفقد أي مستمعات مربوطة مباشرة على الأزرار القديمة.
+document.addEventListener('click', function(ev){
+  var btn = ev.target.closest('.edit-user-btn');
+  if (btn) openEditUser(btn.dataset.id, btn.dataset.name, btn.dataset.email, btn.dataset.role);
+});
+document.getElementById('edit-user-form').addEventListener('submit', function(ev){
+  ev.preventDefault();
+  var form = ev.target;
+  fetch(form.action, {
+    method: 'POST',
+    headers: { 'X-Requested-With': 'XMLHttpRequest' },
+    body: new FormData(form),
+  }).then(function(resp){
+    if (!resp.ok) throw new Error('bad response');
+    return resp.json();
+  }).then(function(data){
+    if (data && data.message && window.DSToast) window.DSToast.show(data.message, data.category || 'success');
+    if (!data || data.category !== 'error') {
+      closeEditUser();
+      var accountsRoot = document.getElementById('users-accounts-root');
+      if (accountsRoot) {
+        fetch('/users/accounts-panel', { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+          .then(function(r){ return r.text(); })
+          .then(function(html){ accountsRoot.innerHTML = html; });
+      }
+    }
+  }).catch(function(){
+    // أي فشل غير متوقع يرجع للسلوك الأصلي المضمون: إرسال النموذج عاديًا.
+    form.submit();
+  });
+});
+
+(function(){
+  var initialTab = {{ (active_tab or 'users')|tojson }};
+  var navItems = Array.from(document.querySelectorAll('#usersNav .settings-nav-item'));
+  var panels = Array.from(document.querySelectorAll('.settings-panels .settings-panel'));
+  function activate(tab){
+    var exists = panels.some(function(p){ return p.dataset.panel === tab; });
+    var target = exists ? tab : 'users';
+    navItems.forEach(function(btn){ btn.classList.toggle('active', btn.dataset.tab === target); });
+    panels.forEach(function(p){ p.classList.toggle('active', p.dataset.panel === target); });
+  }
+  navItems.forEach(function(btn){ btn.addEventListener('click', function(){ activate(btn.dataset.tab); }); });
+  activate(initialTab);
+})();
+
+var USER_OVERRIDES = {{ (user_overrides or {})|tojson }};
+var permOverlay = document.getElementById('perm-user-overlay');
+function openPermUser(id, name){
+  document.getElementById('perm-user-form').action = '/users/' + id + '/permissions';
+  document.getElementById('perm-user-name').textContent = name;
+  var overrides = USER_OVERRIDES[id] || {};
+  document.querySelectorAll('.perm-radio-group').forEach(function(group){
+    var pkey = group.dataset.perm;
+    var value = overrides[pkey] || 'default';
+    var input = group.querySelector('input[value="' + value + '"]');
+    if (input) input.checked = true;
+  });
+  permOverlay.classList.add('show');
+}
+function closePermUser(){
+  permOverlay.classList.remove('show');
+}
+if (permOverlay) {
+  permOverlay.addEventListener('click', function(ev){ if (ev.target === this) closePermUser(); });
+  // تفويض حدث أيضًا لنفس سبب زر التعديل أعلاه.
+  document.addEventListener('click', function(ev){
+    var btn = ev.target.closest('.perm-user-btn');
+    if (btn) openPermUser(btn.dataset.id, btn.dataset.name);
+  });
+  document.getElementById('perm-user-form').addEventListener('ds-ajax-save:done', function(ev){
+    // نحدّث النسخة المخزّنة محليًا من الاستثناءات فورًا (بدل انتظار تحديث كامل
+    // للصفحة) حتى تظهر بشكل صحيح إن أعاد المدير فتح نافذة هذا المستخدم لاحقًا.
+    var idMatch = /\/users\/(\d+)\/permissions/.exec(document.getElementById('perm-user-form').action);
+    if (idMatch) {
+      var userId = idMatch[1];
+      var updated = {};
+      document.querySelectorAll('.perm-radio-group').forEach(function(group){
+        var checked = group.querySelector('input:checked');
+        if (checked && checked.value !== 'default') updated[group.dataset.perm] = checked.value;
+      });
+      USER_OVERRIDES[userId] = updated;
+    }
+    closePermUser();
+  });
+}
+</script>
+{% endblock %}

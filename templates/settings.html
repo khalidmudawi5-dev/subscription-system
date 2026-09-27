@@ -1,0 +1,476 @@
+{% extends "base.html" %}{% block content %}
+<div class="topbar">
+  <div><h1>إعدادات النظام</h1><p>تحكم مركزي في الهوية والتنبيهات والتصدير وخيارات العملاء.</p></div>
+</div>
+
+<div class="settings-shell">
+  <nav class="settings-nav" id="settingsNav">
+    <button type="button" class="settings-nav-item" data-tab="general">
+      <span class="settings-nav-title">الإعدادات العامة</span><span class="settings-nav-sub">اسم النظام وبيانات المنشأة</span>
+    </button>
+    <button type="button" class="settings-nav-item" data-tab="appearance">
+      <span class="settings-nav-title">المظهر والهوية</span><span class="settings-nav-sub">التصميم والألوان</span>
+    </button>
+    <button type="button" class="settings-nav-item" data-tab="owners">
+      <span class="settings-nav-title">مسؤولو العملاء</span><span class="settings-nav-sub">قوائم رصد وأودو</span>
+    </button>
+    <button type="button" class="settings-nav-item" data-tab="reminders">
+      <span class="settings-nav-title">التنبيهات والمتابعة</span><span class="settings-nav-sub">مدة ظهور التنبيه</span>
+    </button>
+    <button type="button" class="settings-nav-item" data-tab="auto_reminders">
+      <span class="settings-nav-title">التذكير التلقائي والقنوات</span><span class="settings-nav-sub">SMTP وWhatsApp Business</span>
+    </button>
+    <button type="button" class="settings-nav-item" data-tab="odoo_leads">
+      <span class="settings-nav-title">تكامل Odoo CRM</span><span class="settings-nav-sub">مزامنة الفرص (Leads)</span>
+    </button>
+    <button type="button" class="settings-nav-item" data-tab="webhook">
+      <span class="settings-nav-title">تكامل رصد التواجد</span><span class="settings-nav-sub">API الاشتراكات والفوترة</span>
+    </button>
+    <button type="button" class="settings-nav-item" data-tab="export">
+      <span class="settings-nav-title">التصدير والتقارير</span><span class="settings-nav-sub">Excel وPDF</span>
+    </button>
+    <button type="button" class="settings-nav-item" data-tab="quotes">
+      <span class="settings-nav-title">عروض الأسعار</span><span class="settings-nav-sub">بيانات الشركة والبنك والأسعار</span>
+    </button>
+    <button type="button" class="settings-nav-item" data-tab="modules">
+      <span class="settings-nav-title">الوحدات المفعّلة</span><span class="settings-nav-sub">إظهار/إخفاء وحدات كاملة</span>
+    </button>
+    <button type="button" class="settings-nav-item" data-tab="cities">
+      <span class="settings-nav-title">المدن</span><span class="settings-nav-sub">قائمة المدن للعملاء والفرص</span>
+    </button>
+    <button type="button" class="settings-nav-item" data-tab="maintenance">
+      <span class="settings-nav-title">التشغيل والصيانة</span><span class="settings-nav-sub">الإصدار والنسخ الاحتياطي</span>
+    </button>
+    <button type="button" class="settings-nav-item" data-tab="log">
+      <span class="settings-nav-title">سجل التذكيرات</span><span class="settings-nav-sub">آخر عمليات الإرسال</span>
+    </button>
+    <button type="button" class="settings-nav-item" data-tab="env">
+      <span class="settings-nav-title">قاعدة البيانات والبيئة</span><span class="settings-nav-sub">معلومات للقراءة فقط</span>
+    </button>
+    <button type="button" class="settings-nav-item" data-tab="security">
+      <span class="settings-nav-title">الأمان والصلاحيات</span><span class="settings-nav-sub">أدوار المستخدمين</span>
+    </button>
+  </nav>
+
+  <div class="settings-panels">
+
+    <section class="settings-panel" data-panel="general">
+      <form method="post">
+        <input type="hidden" name="section" value="general">
+        <div class="setting-card">
+          <div class="setting-head"><h3>الإعدادات العامة</h3><p>اسم النظام وبيانات المنشأة والقيم الافتراضية.</p></div>
+          <div class="setting-body">
+            <div class="setting-row">
+              <div class="field"><label>اسم النظام</label><input name="system_name" value="{{ settings.system_name }}"></div>
+              <div class="field"><label>اسم المنشأة</label><input name="organization_name" value="{{ settings.organization_name }}" placeholder="اختياري"></div>
+              <div class="field"><label>بريد الدعم</label><input type="email" name="support_email" value="{{ settings.support_email }}" placeholder="support@example.com"></div>
+              <div class="field"><label>رمز الدولة الافتراضي للواتساب</label><input name="default_country_code" value="{{ settings.default_country_code }}" placeholder="966"></div>
+              <div class="field"><label>عدد العملاء في الصفحة</label><input type="number" min="10" max="100" name="page_size" value="{{ settings.page_size }}"></div>
+            </div>
+            <div class="field" style="margin-top:10px"><label>نص سفلي / ملاحظة عامة</label><textarea name="footer_text" placeholder="اختياري">{{ settings.footer_text }}</textarea></div>
+          </div>
+        </div>
+        <div class="settings-actions"><button class="btn btn-primary" type="submit">حفظ هذا القسم</button></div>
+      </form>
+    </section>
+
+    <section class="settings-panel" data-panel="appearance">
+      <form method="post">
+        <input type="hidden" name="section" value="appearance">
+        <div class="setting-card">
+          <div class="setting-head"><h3>المظهر والهوية</h3><p>غيّر التصميم والألوان من الإعدادات بدون تعديل الكود.</p></div>
+          <div class="setting-body">
+            <div class="setting-row">
+              <div class="field"><label>التصميم</label>
+                <select name="ui_theme">
+                  <option value="saudi_beige" {% if settings.ui_theme=='saudi_beige' %}selected{% endif %}>السعودي البيج</option>
+                  <option value="emerald_clean" {% if settings.ui_theme=='emerald_clean' %}selected{% endif %}>زمردي عصري</option>
+                  <option value="executive_blue" {% if settings.ui_theme=='executive_blue' %}selected{% endif %}>أزرق تنفيذي</option>
+                  <option value="midnight" {% if settings.ui_theme=='midnight' %}selected{% endif %}>ليلي داكن</option>
+                  <option value="national_95" {% if settings.ui_theme=='national_95' %}selected{% endif %}>اليوم الوطني 95</option>
+                  <option value="stc_digital" {% if settings.ui_theme=='stc_digital' %}selected{% endif %}>بنفسجي رقمي — مستوحى من stc</option>
+                  <option value="ds_pro_2026" {% if settings.ui_theme=='ds_pro_2026' %}selected{% endif %}>DS Pro 2026 — هوية جديدة</option>
+                </select>
+              </div>
+              <div class="field"><label>اللون الرئيسي</label>
+                <select name="accent_color">
+                  <option value="green" {% if settings.accent_color=='green' %}selected{% endif %}>أخضر</option>
+                  <option value="gold" {% if settings.accent_color=='gold' %}selected{% endif %}>ذهبي</option>
+                  <option value="blue" {% if settings.accent_color=='blue' %}selected{% endif %}>أزرق</option>
+                  <option value="teal" {% if settings.accent_color=='teal' %}selected{% endif %}>فيروزي</option>
+                  <option value="purple" {% if settings.accent_color=='purple' %}selected{% endif %}>بنفسجي</option>
+                </select>
+              </div>
+            </div>
+            <div class="theme-preview-grid">
+              <div class="theme-preview"><div class="theme-swatch saudi"></div><div><b>السعودي البيج</b><span>الهوية الحالية الهادئة</span></div></div>
+              <div class="theme-preview"><div class="theme-swatch emerald"></div><div><b>زمردي عصري</b><span>أبيض وأخضر نظيف</span></div></div>
+              <div class="theme-preview"><div class="theme-swatch blue"></div><div><b>أزرق تنفيذي</b><span>مظهر شركات رسمي</span></div></div>
+              <div class="theme-preview"><div class="theme-swatch midnight"></div><div><b>ليلي داكن</b><span>واجهة داكنة حديثة</span></div></div>
+              <div class="theme-preview"><div class="theme-swatch national95"></div><div><b>اليوم الوطني 95</b><span>هوية مستوحاة من الألوان والزخارف الوطنية</span></div></div>
+              <div class="theme-preview"><div class="theme-swatch stcdigital"></div><div><b>بنفسجي رقمي</b><span>أبيض، بنفسجي ومرجاني بأسلوب رقمي سعودي حديث</span></div></div>
+              <div class="theme-preview"><div class="theme-swatch dspro2026"></div><div><b>DS Pro 2026</b><span>أزرق ملكي وسماوي بتصميم مؤسسي عصري وخط Tajawal</span></div></div>
+            </div>
+            <div class="toggle-row"><div class="toggle-copy"><b>هوية اليوم الوطني</b><span>تفعيل الشريط الموسمي أعلى النظام وصفحة الدخول.</span></div><label class="toggle"><input type="checkbox" name="national_theme_enabled" value="1" {% if settings.national_theme_enabled=='1' %}checked{% endif %}><span class="toggle-slider"></span></label></div>
+            <div class="toggle-row"><div class="toggle-copy"><b>رسالة اليوم الوطني</b><span>إظهار الشارة الترحيبية أعلى الصفحات.</span></div><label class="toggle"><input type="checkbox" name="national_chip_enabled" value="1" {% if settings.national_chip_enabled=='1' %}checked{% endif %}><span class="toggle-slider"></span></label></div>
+            <div class="toggle-row"><div class="toggle-copy"><b>قائمة عملاء أودو</b><span>إظهار قسم مستقل لعملاء Odoo في القائمة الجانبية.</span></div><label class="toggle"><input type="checkbox" name="odoo_enabled" value="1" {% if settings.odoo_enabled=='1' %}checked{% endif %}><span class="toggle-slider"></span></label></div>
+          </div>
+        </div>
+        <div class="settings-actions"><button class="btn btn-primary" type="submit">حفظ هذا القسم</button></div>
+      </form>
+    </section>
+
+    <section class="settings-panel" data-panel="owners">
+      <form method="post">
+        <input type="hidden" name="section" value="owners">
+        <div class="setting-card">
+          <div class="setting-head"><h3>مسؤولو عملاء رصد</h3><p>القائمة المستخدمة في تبويب "العملاء والاشتراكات".</p></div>
+          <div class="setting-body">
+            <div class="setting-row">
+              <div class="field"><label>المسؤول الافتراضي لعملاء رصد</label><select name="default_owner" id="default-owner-select"><option value="">بدون مسؤول افتراضي</option>{% for owner_name in owner_options %}<option value="{{ owner_name }}" {% if settings.default_owner==owner_name %}selected{% endif %}>{{ owner_name }}</option>{% endfor %}</select></div>
+              <div class="field owner-manager-field"><label>مسؤولو عملاء رصد</label><input type="hidden" name="account_owner_pool" id="account-owner-pool" value="{{ owner_options|join(',') }}"><div class="owner-add-row"><input type="text" id="new-owner-name" placeholder="اكتب اسم المسؤول الجديد"><button class="btn btn-soft" type="button" id="add-owner-btn">إضافة مسؤول</button></div><div id="owner-chips" class="owner-chips"></div><div class="cell-sub">إذا كان المسؤول مرتبطًا بعميل رصد فلن يسمح النظام بحذفه. غيّر مسؤول العملاء المرتبطين به أولًا، ثم ارجع للإعدادات واحذفه واحفظ.</div></div>
+            </div>
+          </div>
+        </div>
+        {% if settings.odoo_enabled == '1' %}
+        <div class="setting-card" style="margin-top:14px">
+          <div class="setting-head"><h3>مسؤولو عملاء أودو</h3><p>القائمة المستخدمة في تبويب "عملاء أودو".</p></div>
+          <div class="setting-body">
+            <div class="setting-row">
+              <div class="field"><label>المسؤول الافتراضي لعملاء أودو</label><select name="default_owner_odoo" id="default-owner-select-odoo"><option value="">بدون مسؤول افتراضي</option>{% for owner_name in owner_options_odoo %}<option value="{{ owner_name }}" {% if settings.default_owner_odoo==owner_name %}selected{% endif %}>{{ owner_name }}</option>{% endfor %}</select></div>
+              <div class="field owner-manager-field"><label>مسؤولو عملاء أودو</label><input type="hidden" name="account_owner_pool_odoo" id="account-owner-pool-odoo" value="{{ owner_options_odoo|join(',') }}"><div class="owner-add-row"><input type="text" id="new-owner-name-odoo" placeholder="اكتب اسم المسؤول الجديد"><button class="btn btn-soft" type="button" id="add-owner-btn-odoo">إضافة مسؤول</button></div><div id="owner-chips-odoo" class="owner-chips"></div><div class="cell-sub">إذا كان المسؤول مرتبطًا بعميل أودو فلن يسمح النظام بحذفه. غيّر مسؤول العملاء المرتبطين به أولًا، ثم ارجع للإعدادات واحذفه واحفظ.</div></div>
+            </div>
+          </div>
+        </div>
+        {% endif %}
+        <div class="settings-actions"><button class="btn btn-primary" type="submit">حفظ هذا القسم</button></div>
+      </form>
+    </section>
+
+    <section class="settings-panel" data-panel="reminders">
+      <form method="post">
+        <input type="hidden" name="section" value="reminders">
+        <div class="setting-card">
+          <div class="setting-head"><h3>التنبيهات والمتابعة</h3><p>حدد متى يظهر العميل ضمن قائمة التنبيهات.</p></div>
+          <div class="setting-body">
+            <div class="setting-row">
+              <div class="field"><label>تنبيه انتهاء الاشتراك قبل</label><input type="number" min="1" max="365" name="reminder_days" value="{{ settings.reminder_days }}"><div class="cell-sub">بالأيام</div></div>
+              <div class="field"><label>تنبيه انتهاء الدعم قبل</label><input type="number" min="1" max="365" name="support_reminder_days" value="{{ settings.support_reminder_days }}"><div class="cell-sub">بالأيام</div></div>
+            </div>
+            <div class="toggle-row"><div class="toggle-copy"><b>تذكيرات واتساب</b><span>إظهار خيار واتساب في زر التذكير.</span></div><label class="toggle"><input type="checkbox" name="whatsapp_enabled" value="1" {% if settings.whatsapp_enabled=='1' %}checked{% endif %}><span class="toggle-slider"></span></label></div>
+            <div class="toggle-row"><div class="toggle-copy"><b>تذكيرات البريد الإلكتروني</b><span>إظهار خيار الإيميل في زر التذكير.</span></div><label class="toggle"><input type="checkbox" name="email_enabled" value="1" {% if settings.email_enabled=='1' %}checked{% endif %}><span class="toggle-slider"></span></label></div>
+          </div>
+        </div>
+        <div class="settings-actions"><button class="btn btn-primary" type="submit">حفظ هذا القسم</button></div>
+      </form>
+    </section>
+
+    <section class="settings-panel" data-panel="auto_reminders">
+      <form method="post">
+        <input type="hidden" name="section" value="auto_reminders">
+        <div class="setting-card">
+          <div class="setting-head"><h3>تذكير العملاء — يدوي وتلقائي</h3><p>اترك التذكير اليدوي متاحًا للفريق، وفعل الإرسال التلقائي قبل انتهاء الاشتراك حسب المدة والوقت المحددين.</p></div>
+          <div class="setting-body">
+            <div class="toggle-row"><div class="toggle-copy"><b>التذكير التلقائي</b><span>يفحص DS الاشتراكات تلقائيًا أثناء تشغيل النظام ويرسل مرة واحدة فقط لكل قناة ونهاية اشتراك.</span></div><label class="toggle"><input type="checkbox" name="auto_reminders_enabled" value="1" {% if settings.auto_reminders_enabled=='1' %}checked{% endif %}><span class="toggle-slider"></span></label></div>
+            <div class="setting-row" style="margin-top:10px">
+              <div class="field"><label>الإرسال قبل الانتهاء بـ</label><input type="number" min="0" max="365" name="auto_reminder_days" value="{{ settings.auto_reminder_days }}"><div class="cell-sub">ضع 1 ليتم الإرسال عندما يتبقى يوم واحد.</div></div>
+              <div class="field"><label>ساعة بدء الإرسال</label><input type="number" min="0" max="23" name="auto_reminder_hour" value="{{ settings.auto_reminder_hour }}"><div class="cell-sub">مثال: 9 = التاسعة صباحًا بتوقيت جهاز السيرفر.</div></div>
+            </div>
+            <div class="toggle-row"><div class="toggle-copy"><b>واتساب تلقائي</b><span>يتطلب WhatsApp Business API وTemplate معتمد.</span></div><label class="toggle"><input type="checkbox" name="auto_whatsapp_enabled" value="1" {% if settings.auto_whatsapp_enabled=='1' %}checked{% endif %}><span class="toggle-slider"></span></label></div>
+            <div class="toggle-row"><div class="toggle-copy"><b>إيميل تلقائي</b><span>يرسل مباشرة من DS باستخدام إعدادات SMTP أدناه.</span></div><label class="toggle"><input type="checkbox" name="auto_email_enabled" value="1" {% if settings.auto_email_enabled=='1' %}checked{% endif %}><span class="toggle-slider"></span></label></div>
+
+            <div class="section-head" style="margin-top:15px"><div><h2>إعداد البريد الإلكتروني SMTP</h2><p>لن يتم إظهار كلمة المرور المحفوظة في الصفحة.</p></div></div>
+            <div class="setting-row">
+              <div class="field"><label>SMTP Host</label><input name="smtp_host" value="{{ settings.smtp_host }}" placeholder="smtp.office365.com"></div>
+              <div class="field"><label>SMTP Port</label><input type="number" min="1" max="65535" name="smtp_port" value="{{ settings.smtp_port }}"></div>
+              <div class="field"><label>اسم المستخدم</label><input name="smtp_username" value="{{ settings.smtp_username }}" autocomplete="off"></div>
+              <div class="field"><label>كلمة المرور / App Password</label><input type="password" name="smtp_password" value="" autocomplete="new-password" placeholder="{% if settings.smtp_password %}محفوظة — اتركها فارغة للإبقاء عليها{% else %}أدخل كلمة المرور{% endif %}"></div>
+              <div class="field"><label>بريد المرسل</label><input type="email" name="smtp_sender_email" value="{{ settings.smtp_sender_email }}"></div>
+              <div class="field"><label>اسم المرسل</label><input name="smtp_sender_name" value="{{ settings.smtp_sender_name }}"></div>
+              <div class="field"><label>نوع الحماية</label><select name="smtp_security"><option value="tls" {% if settings.smtp_security=='tls' %}selected{% endif %}>STARTTLS</option><option value="ssl" {% if settings.smtp_security=='ssl' %}selected{% endif %}>SSL</option><option value="none" {% if settings.smtp_security=='none' %}selected{% endif %}>بدون</option></select></div>
+            </div>
+
+            <div class="section-head" style="margin-top:15px"><div><h2>إعداد WhatsApp Business API</h2><p>التذكير اليدوي سيظل يعمل عبر زر واتساب حتى لو لم تضف بيانات API.</p></div></div>
+            <div class="setting-row">
+              <div class="field"><label>Phone Number ID</label><input name="whatsapp_phone_number_id" value="{{ settings.whatsapp_phone_number_id }}"></div>
+              <div class="field"><label>Access Token</label><input type="password" name="whatsapp_access_token" value="" autocomplete="new-password" placeholder="{% if settings.whatsapp_access_token %}محفوظ — اتركه فارغًا للإبقاء عليه{% else %}أدخل Access Token{% endif %}"></div>
+              <div class="field"><label>اسم Template المعتمد</label><input name="whatsapp_template_name" value="{{ settings.whatsapp_template_name }}" placeholder="subscription_expiry_reminder"></div>
+              <div class="field"><label>لغة Template</label><input name="whatsapp_template_language" value="{{ settings.whatsapp_template_language }}" placeholder="ar"></div>
+              <div class="field"><label>Graph API Version</label><input name="whatsapp_graph_version" value="{{ settings.whatsapp_graph_version }}" placeholder="v23.0"></div>
+            </div>
+            <div class="maintenance-note">Template واتساب المتوقع يحتوي 3 متغيرات بالترتيب: اسم العميل، اسم الخدمة، تاريخ انتهاء الاشتراك. لا يتم إرسال التذكير الناجح مرتين لنفس الاشتراك ونفس تاريخ الانتهاء.</div>
+            <div class="maintenance-actions">
+              <button class="btn btn-light" type="submit" formaction="{{ url_for('run_auto_reminders_now') }}" formmethod="post">تشغيل فحص التذكيرات الآن</button>
+            </div>
+          </div>
+        </div>
+        <div class="settings-actions"><button class="btn btn-primary" type="submit">حفظ هذا القسم</button></div>
+      </form>
+    </section>
+
+    <section class="settings-panel" data-panel="odoo_leads">
+      <form method="post">
+        <input type="hidden" name="section" value="odoo_leads">
+        <div class="setting-card">
+          <div class="setting-head"><h3>تكامل Odoo CRM — الفرص (Leads)</h3><p>مزامنة دورية تلقائية تسحب الفرص من Odoo CRM الخارجي وتضيفها لصفحة "الفرص" هنا.</p></div>
+          <div class="setting-body">
+            <div class="toggle-row"><div class="toggle-copy"><b>تفعيل المزامنة مع Odoo</b><span>يفحص DS فرص Odoo تلقائيًا كل فترة زمنية محددة أثناء تشغيل النظام.</span></div><label class="toggle"><input type="checkbox" name="odoo_leads_enabled" value="1" {% if settings.odoo_leads_enabled=='1' %}checked{% endif %}><span class="toggle-slider"></span></label></div>
+            <div class="setting-row" style="margin-top:10px">
+              <div class="field"><label>رابط Odoo</label><input name="odoo_leads_url" value="{{ settings.odoo_leads_url }}" placeholder="https://yourcompany.odoo.com" dir="ltr"></div>
+              <div class="field"><label>قاعدة البيانات</label><input name="odoo_leads_db" value="{{ settings.odoo_leads_db }}" dir="ltr"></div>
+              <div class="field"><label>اسم المستخدم / البريد</label><input name="odoo_leads_username" value="{{ settings.odoo_leads_username }}" autocomplete="off" dir="ltr"></div>
+              <div class="field"><label>API Key</label><input type="password" name="odoo_leads_api_key" value="" autocomplete="new-password" placeholder="{% if settings.odoo_leads_api_key %}محفوظ — اتركه فارغًا للإبقاء عليه{% else %}أدخل API Key{% endif %}"></div>
+              <div class="field"><label>فترة المزامنة (بالدقائق)</label><input type="number" min="5" max="1440" name="odoo_leads_sync_interval_minutes" value="{{ settings.odoo_leads_sync_interval_minutes }}"></div>
+              <div class="field"><label>المسؤول الافتراضي للفرص الواردة</label><select name="odoo_leads_default_owner"><option value="">بدون مسؤول افتراضي</option>{% for owner_name in owner_options_all %}<option value="{{ owner_name }}" {% if settings.odoo_leads_default_owner==owner_name %}selected{% endif %}>{{ owner_name }}</option>{% endfor %}</select></div>
+            </div>
+            <div class="maintenance-note">يستخدم DS واجهة Odoo الخارجية الرسمية (XML-RPC External API) لسحب الفرص (crm.lead) من نوع Lead/Opportunity فقط. API Key يُنشأ من إعدادات المستخدم في Odoo (My Profile → Account Security → API Keys).</div>
+            <div class="maintenance-actions">
+              <button class="btn btn-light" type="submit" formaction="{{ url_for('run_odoo_leads_sync_now') }}" formmethod="post">مزامنة الفرص الآن</button>
+            </div>
+          </div>
+        </div>
+        <div class="settings-actions"><button class="btn btn-primary" type="submit">حفظ هذا القسم</button></div>
+      </form>
+    </section>
+
+    <section class="settings-panel" data-panel="webhook">
+      <form method="post">
+        <input type="hidden" name="section" value="webhook">
+        <div class="setting-card">
+          <div class="setting-head"><h3>تكامل رصد التواجد — API الاشتراكات والفوترة</h3><p>يستقبل DS اشتراكات موقع رصد التواجد (جديدة وتجديدات) تلقائيًا مع إصدار فاتورة لكل عملية دفع.</p></div>
+          <div class="setting-body">
+            <div class="toggle-row"><div class="toggle-copy"><b>تفعيل استقبال الاشتراكات عبر API</b><span>عند التفعيل يقبل DS طلبات الاشتراك/التجديد الواردة من موقع رصد التواجد وينشئ العميل والفاتورة تلقائيًا.</span></div><label class="toggle"><input type="checkbox" name="webhook_api_enabled" value="1" {% if settings.webhook_api_enabled=='1' %}checked{% endif %}><span class="toggle-slider"></span></label></div>
+            <div class="setting-row" style="margin-top:10px">
+              <div class="field">
+                <label>مفتاح API (X-API-Key)</label>
+                <div class="readonly-box" style="display:flex;align-items:center;gap:8px;justify-content:space-between">
+                  <span dir="ltr" style="font-family:monospace;word-break:break-all">{{ settings.webhook_api_key or 'لم يتم توليد مفتاح بعد' }}</span>
+                  {% if settings.webhook_api_key %}<button type="button" class="copy-btn" data-copy="{{ settings.webhook_api_key }}" title="نسخ المفتاح">نسخ</button>{% endif %}
+                </div>
+              </div>
+              <div class="field" style="align-self:end">
+                <button class="btn btn-soft" type="submit" formaction="{{ url_for('webhook_key_regenerate') }}" formmethod="post" data-confirm="توليد مفتاح جديد يوقف عمل المفتاح الحالي فورًا. متابعة؟" data-confirm-label="توليد المفتاح">توليد مفتاح جديد</button>
+              </div>
+            </div>
+            <div class="maintenance-note">
+              نقطة الاتصال (Endpoint): <code dir="ltr">POST /api/v1/rasd-tawajud/subscriptions</code> مع ترويسة <code dir="ltr">X-API-Key</code>.
+              بيانات JSON المطلوبة: <code dir="ltr">company_name, email, mobile, start_date, end_date, employee_count, amount, currency, payment_reference</code>.
+              إذا كان للعميل اشتراك سابق بنفس النظام يتم تحديثه (تجديد) بدل رفضه كتكرار، ويُنشأ سجل فاتورة في كل مرة.
+            </div>
+          </div>
+        </div>
+        <div class="settings-actions"><button class="btn btn-primary" type="submit">حفظ هذا القسم</button></div>
+      </form>
+    </section>
+
+    <section class="settings-panel" data-panel="export">
+      <form method="post">
+        <input type="hidden" name="section" value="export">
+        <div class="setting-card">
+          <div class="setting-head"><h3>التصدير والتقارير</h3><p>حدد أنواع الملفات المتاحة لفريق العمل.</p></div>
+          <div class="setting-body">
+            <div class="toggle-row"><div class="toggle-copy"><b>تصدير Excel</b><span>السماح بتصدير العملاء والاشتراكات بصيغة XLSX.</span></div><label class="toggle"><input type="checkbox" name="excel_export_enabled" value="1" {% if settings.excel_export_enabled=='1' %}checked{% endif %}><span class="toggle-slider"></span></label></div>
+            <div class="toggle-row"><div class="toggle-copy"><b>تصدير PDF</b><span>السماح بإنشاء تقرير PDF من الفلاتر الحالية.</span></div><label class="toggle"><input type="checkbox" name="pdf_export_enabled" value="1" {% if settings.pdf_export_enabled=='1' %}checked{% endif %}><span class="toggle-slider"></span></label></div>
+          </div>
+        </div>
+        <div class="settings-actions"><button class="btn btn-primary" type="submit">حفظ هذا القسم</button></div>
+      </form>
+    </section>
+
+    <section class="settings-panel" data-panel="quotes">
+      <form method="post">
+        <input type="hidden" name="section" value="quotes">
+        <div class="setting-card">
+          <div class="setting-head"><h3>بيانات الشركة في عرض السعر</h3><p>تظهر في ترويسة وتذييل ملف PDF.</p></div>
+          <div class="setting-body">
+            <div class="setting-row">
+              <div class="field"><label>اسم الشركة</label><input name="quote_company_name" value="{{ settings.quote_company_name }}"></div>
+              <div class="field"><label>السجل التجاري</label><input name="quote_cr" dir="ltr" value="{{ settings.quote_cr }}"></div>
+              <div class="field"><label>الرقم الضريبي</label><input name="quote_vat_number" dir="ltr" value="{{ settings.quote_vat_number }}"></div>
+              <div class="field"><label>العنوان</label><input name="quote_address" dir="ltr" value="{{ settings.quote_address }}"></div>
+              <div class="field"><label>الهاتف</label><input name="quote_phone" dir="ltr" value="{{ settings.quote_phone }}"></div>
+              <div class="field"><label>البريد</label><input name="quote_email" dir="ltr" value="{{ settings.quote_email }}"></div>
+              <div class="field"><label>الموقع الإلكتروني</label><input name="quote_website" dir="ltr" value="{{ settings.quote_website }}"></div>
+            </div>
+          </div>
+        </div>
+        <div class="setting-card">
+          <div class="setting-head"><h3>حساب الدفع</h3><p>يظهر في جدول (حسابات الدفع) بآخر صفحة من العرض.</p></div>
+          <div class="setting-body">
+            <div class="setting-row">
+              <div class="field"><label>اسم البنك</label><input name="quote_bank_name" value="{{ settings.quote_bank_name }}"></div>
+              <div class="field"><label>اسم الحساب</label><input name="quote_bank_account_name" value="{{ settings.quote_bank_account_name }}"></div>
+              <div class="field"><label>رقم الحساب</label><input name="quote_bank_account_no" dir="ltr" value="{{ settings.quote_bank_account_no }}"></div>
+              <div class="field"><label>الآيبان (IBAN)</label><input name="quote_bank_iban" dir="ltr" value="{{ settings.quote_bank_iban }}"></div>
+            </div>
+          </div>
+        </div>
+        <div class="setting-card">
+          <div class="setting-head"><h3>القيم الافتراضية والشروط</h3><p>تُعبّأ تلقائيًا عند إنشاء عرض جديد، ويمكن تعديلها داخل كل عرض.</p></div>
+          <div class="setting-body">
+            <div class="setting-row">
+              <div class="field"><label>اسم الباقة الافتراضي</label><input name="quote_default_package" value="{{ settings.quote_default_package }}"></div>
+              <div class="field"><label>سعر الموظف الافتراضي (ر.س)</label><input name="quote_default_price" dir="ltr" value="{{ settings.quote_default_price }}"></div>
+              <div class="field"><label>نسبة الضريبة %</label><input type="number" min="0" max="100" name="quote_vat_rate" value="{{ settings.quote_vat_rate }}"></div>
+              <div class="field"><label>مدة صلاحية العرض (يوم)</label><input type="number" min="1" max="365" name="quote_validity_days" value="{{ settings.quote_validity_days }}"></div>
+              <div class="field"><label>الرابط العام للنظام (لروابط واتساب)</label><input name="quote_public_base_url" dir="ltr" value="{{ settings.quote_public_base_url }}" placeholder="https://khalid-osman.tail2726aa.ts.net"></div>
+            </div>
+            <div class="field" style="margin-top:10px"><label>شروط وأحكام الدفع (كل سطر = بند)</label><textarea name="quote_terms" rows="4">{{ settings.quote_terms }}</textarea></div>
+            <div class="cell-sub" style="margin-top:6px">تُضاف بنود الضريبة ومدة الاشتراك وتاريخ صلاحية العرض تلقائيًا. لو تُرك الرابط العام فارغًا يُستخدم رابط Tailscale Funnel تلقائيًا.</div>
+          </div>
+        </div>
+        <div class="settings-actions"><button class="btn btn-primary" type="submit">حفظ هذا القسم</button></div>
+      </form>
+    </section>
+
+    <section class="settings-panel" data-panel="modules">
+      <form method="post">
+        <input type="hidden" name="section" value="modules">
+        <div class="setting-card">
+          <div class="setting-head"><h3>الوحدات المفعّلة</h3><p>تحكم في إظهار أو إخفاء وحدات كاملة من النظام دون حذف بياناتها.</p></div>
+          <div class="setting-body">
+            <div class="toggle-row"><div class="toggle-copy"><b>وحدة الدعم الفني</b><span>عند التعطيل تختفي صفحة الدعم الفني وكل عناصرها من القوائم والتفاصيل، وتبقى بياناتها المسجّلة محفوظة ويمكن إظهارها مجددًا بتفعيل هذا الخيار.</span></div><label class="toggle"><input type="checkbox" name="support_module_enabled" value="1" {% if settings.support_module_enabled=='1' %}checked{% endif %}><span class="toggle-slider"></span></label></div>
+          </div>
+        </div>
+        <div class="settings-actions"><button class="btn btn-primary" type="submit">حفظ هذا القسم</button></div>
+      </form>
+    </section>
+
+    <section class="settings-panel" data-panel="cities">
+      <div class="setting-card">
+        <div class="setting-head"><h3>المدن</h3><p>القائمة المستخدمة عند إضافة عميل أو فرصة. لا يمكن حذف مدينة مرتبطة بعميل أو فرصة حاليًا.</p></div>
+        <div class="setting-body" id="cities-ajax-root" data-ajax-list>
+{% include "_cities_panel_body.html" %}
+        </div>
+      </div>
+    </section>
+
+    <section class="settings-panel" data-panel="maintenance">
+      <div class="setting-card">
+        <div class="setting-head"><h3>التشغيل والصيانة</h3><p>حالة DS والإصدار والنسخ الاحتياطي وإعادة التشغيل.</p></div>
+        <div class="setting-body">
+          <div class="setting-row">
+            <div class="field"><label>إصدار النظام</label><div class="readonly-box">v{{ app_version }}</div></div>
+            <div class="field"><label>منفذ DS</label><div class="readonly-box">{{ app_port }}</div></div>
+            <div class="field"><label>SQL Server</label><div class="readonly-box"><span class="status-dot {% if maintenance_status.database_ok %}ok{% else %}bad{% endif %}"></span>{{ maintenance_status.database_message }}</div></div>
+            <div class="field"><label>آخر نسخة احتياطية</label><div class="readonly-box">{{ maintenance_status.latest_backup }}</div></div>
+          </div>
+          <div class="maintenance-actions"><a class="btn btn-light" href="{{ url_for('system_status') }}">فتح مركز حالة النظام</a></div>
+          <div class="maintenance-note">التحديثات البرمجية لا تغيّر رابط Tailscale العام ما دام المنفذ {{ app_port }} وإعداد Funnel كما هما.</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="settings-panel" data-panel="log">
+      <div class="setting-card">
+        <div class="setting-head"><h3>سجل التذكيرات</h3><p>آخر محاولات الإرسال اليدوية والتلقائية ونتيجتها.</p></div>
+        <div class="table-wrap">
+          <table class="table" style="min-width:980px">
+            <thead><tr><th>العميل</th><th>الخدمة</th><th>القناة</th><th>النوع</th><th>الحالة</th><th>المستلم</th><th>آخر محاولة</th><th>المحاولات</th></tr></thead>
+            <tbody>
+              {% for r in reminder_logs %}
+              <tr>
+                <td><strong>{{ r.company_name }}</strong></td><td>{{ r.product }}</td><td>{{ r.channel }}</td>
+                <td>{% if r.trigger_type=='automatic' %}تلقائي{% else %}يدوي{% endif %}</td>
+                <td><span class="badge {% if r.status=='sent' %}active{% elif r.status=='failed' %}expired{% else %}muted{% endif %}">{% if r.status=='sent' %}تم الإرسال{% elif r.status=='failed' %}فشل{% else %}تم فتح القناة{% endif %}</span></td>
+                <td>{{ r.recipient or '—' }}</td><td>{{ r.last_attempt_at|ar_date }}</td><td>{{ r.attempt_count }}</td>
+              </tr>
+              {% else %}<tr><td colspan="8" class="empty-state">لا توجد عمليات تذكير مسجلة حتى الآن.</td></tr>{% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="settings-panel" data-panel="env">
+      <div class="setting-card">
+        <div class="setting-head"><h3>قاعدة البيانات والبيئة</h3><p>معلومات للقراءة فقط عن البيئة الحالية.</p></div>
+        <div class="setting-body">
+          <div class="field"><label>SQL Server</label><div class="readonly-box">{{ sql_server }}</div></div>
+          <div class="field" style="margin-top:10px"><label>قاعدة البيانات</label><div class="readonly-box">{{ db_name }}</div></div>
+          <div class="field" style="margin-top:10px"><label>آلية الاتصال</label><div class="readonly-box">Windows Authentication / ODBC</div></div>
+          <div class="cell-sub" style="margin-top:10px">إعدادات الاتصال نفسها تبقى في settings.cmd حفاظًا على أمان قاعدة البيانات.</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="settings-panel" data-panel="security">
+      <div class="setting-card">
+        <div class="setting-head"><h3>الأمان والصلاحيات</h3><p>إدارة الوصول تتم من صفحة المستخدمين والصلاحيات.</p></div>
+        <div class="setting-body">
+          <div class="toggle-row"><div class="toggle-copy"><b>مدير النظام</b><span>يملك الإعدادات وإدارة المستخدمين وكامل الصلاحيات.</span></div><span class="badge active">مفعّل</span></div>
+          <div class="toggle-row"><div class="toggle-copy"><b>مدير</b><span>إدارة العملاء والدعم دون إعدادات النظام.</span></div><span class="badge active">مفعّل</span></div>
+          <div class="toggle-row"><div class="toggle-copy"><b>موظف متابعة</b><span>إضافة وتعديل ومتابعة العملاء.</span></div><span class="badge active">مفعّل</span></div>
+          <div class="toggle-row"><div class="toggle-copy"><b>مشاهدة فقط</b><span>استعراض البيانات دون تعديل.</span></div><span class="badge muted">قراءة</span></div>
+          <a class="btn btn-light" style="margin-top:10px" href="{{ url_for('users') }}">فتح المستخدمين والصلاحيات</a>
+        </div>
+      </div>
+    </section>
+
+  </div>
+</div>
+
+<script>
+(function(){
+  const initialTab = {{ (active_tab or 'general')|tojson }};
+  const navItems = Array.from(document.querySelectorAll('.settings-nav-item'));
+  const panels = Array.from(document.querySelectorAll('.settings-panel'));
+  function activate(tab){
+    const exists = panels.some(p => p.dataset.panel === tab);
+    const target = exists ? tab : 'general';
+    navItems.forEach(btn => btn.classList.toggle('active', btn.dataset.tab === target));
+    panels.forEach(p => p.classList.toggle('active', p.dataset.panel === target));
+  }
+  navItems.forEach(btn => btn.addEventListener('click', function(){ activate(btn.dataset.tab); }));
+  activate(initialTab);
+
+  function setupOwnerManager(ids, usage){
+    const hidden=document.getElementById(ids.hidden);
+    const chips=document.getElementById(ids.chips);
+    const input=document.getElementById(ids.input);
+    const addBtn=document.getElementById(ids.addBtn);
+    const defaultSelect=document.getElementById(ids.defaultSelect);
+    if(!hidden||!chips) return;
+    let owners=(hidden.value||'').split(/[,،]/).map(x=>x.trim()).filter(Boolean);
+    const unique=()=>{const seen=new Set(); owners=owners.filter(x=>{const k=x.toLocaleLowerCase('ar');if(seen.has(k))return false;seen.add(k);return true;});};
+    function linkedCount(name){ return Number(usage[name]||0); }
+    function sync(){
+      unique(); hidden.value=owners.join(','); chips.innerHTML='';
+      owners.forEach((name,idx)=>{
+        const chip=document.createElement('span'); chip.className='owner-chip';
+        const txt=document.createElement('b'); txt.textContent=name; chip.appendChild(txt);
+        const count=linkedCount(name);
+        if(count>0){
+          chip.classList.add('locked');
+          const linked=document.createElement('span'); linked.className='owner-linked-count'; linked.textContent=count+' عميل'; chip.appendChild(linked);
+          const lock=document.createElement('button'); lock.type='button'; lock.disabled=true; lock.className='owner-lock-btn'; lock.title='لا يمكن حذف المسؤول لأنه مرتبط بـ '+count+' عميل'; lock.textContent='🔒'; chip.appendChild(lock);
+        }else{
+          const del=document.createElement('button'); del.type='button'; del.setAttribute('aria-label','حذف '+name); del.title='حذف المسؤول'; del.textContent='×';
+          del.onclick=()=>{owners.splice(idx,1); sync();}; chip.appendChild(del);
+        }
+        chips.appendChild(chip);
+      });
+      if(defaultSelect){
+        const current=defaultSelect.value;
+        defaultSelect.innerHTML='<option value="">بدون مسؤول افتراضي</option>';
+        owners.forEach(name=>{const o=document.createElement('option');o.value=name;o.textContent=name;if(name===current)o.selected=true;defaultSelect.appendChild(o);});
+      }
+    }
+    function addOwner(){const name=(input.value||'').trim(); if(!name)return; owners.push(name); input.value=''; sync(); input.focus();}
+    addBtn&&addBtn.addEventListener('click',addOwner);
+    input&&input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();addOwner();}});
+    sync();
+  }
+
+  setupOwnerManager({
+    hidden:'account-owner-pool', chips:'owner-chips', input:'new-owner-name',
+    addBtn:'add-owner-btn', defaultSelect:'default-owner-select'
+  }, {{ owner_usage|tojson }});
+
+  setupOwnerManager({
+    hidden:'account-owner-pool-odoo', chips:'owner-chips-odoo', input:'new-owner-name-odoo',
+    addBtn:'add-owner-btn-odoo', defaultSelect:'default-owner-select-odoo'
+  }, {{ owner_usage_odoo|tojson }});
+})();
+</script>
+{% endblock %}

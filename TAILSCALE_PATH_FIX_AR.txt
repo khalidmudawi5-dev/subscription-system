@@ -1,0 +1,14 @@
+إصلاح v6.6.1
+
+سبب المشكلة:
+Tailscale مثبت ويعمل، لكن نافذة CMD الجديدة لا ترى tailscale.exe في PATH.
+
+تم تعديل ملفات Tailscale لتبحث تلقائيًا في:
+C:\Program Files\Tailscale\tailscale.exe
+ثم المسارات البديلة، ثم PATH.
+
+لا تعِد تثبيت Tailscale.
+بعد نسخ الملفات شغّل:
+02_check_tailscale.bat
+ثم:
+03_enable_public_funnel.bat

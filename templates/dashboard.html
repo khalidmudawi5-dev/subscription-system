@@ -1,0 +1,71 @@
+{% extends "base.html" %}{% block content %}
+<div class="cards{% if not support_enabled %} cols-4{% endif %}">
+  <a class="card" href="{{ url_for('subscriptions') }}"><div class="label">إجمالي المنشآت</div><div class="value">{{ total_clients }}</div><div class="hint">من قاعدة البيانات</div></a>
+  <a class="card gold" href="{{ url_for('subscriptions', state='active') }}"><div class="label">الاشتراكات النشطة</div><div class="value">{{ active }}</div><div class="hint">سارية حاليًا</div></a>
+  <a class="card" href="{{ url_for('subscriptions', state='expiring') }}"><div class="label">تنتهي خلال {{ reminder_days }} يوم</div><div class="value">{{ expiring }}</div><div class="hint">تحتاج متابعة</div></a>
+  <a class="card red" href="{{ url_for('subscriptions', state='expired') }}"><div class="label">الاشتراكات المنتهية</div><div class="value">{{ expired }}</div><div class="hint">بانتظار التجديد</div></a>
+  {% if support_enabled %}
+  <a class="card" href="{{ url_for('support') }}"><div class="label">طلبات دعم مفتوحة</div><div class="value">{{ open_tickets }}</div><div class="hint">قيد المتابعة</div></a>
+  {% endif %}
+</div>
+
+<div class="{% if support_enabled %}grid3{% else %}grid2{% endif %}">
+  <section class="panel">
+    <div class="panel-header">
+      <div><h2>توزيع الاشتراكات</h2><p>نسبة النشطة والقريبة الانتهاء والمنتهية من إجمالي الاشتراكات.</p></div>
+    </div>
+    <div class="panel-body">
+      {% if chart_total > 0 %}
+      <div class="donut-chart-wrap">
+        <div class="donut-chart" style="background:conic-gradient(var(--green-600) 0% {{ chart_stop1 }}%, var(--warning) {{ chart_stop1 }}% {{ chart_stop2 }}%, var(--danger) {{ chart_stop2 }}% 100%)">
+          <div class="donut-chart-hole"><strong>{{ chart_total }}</strong><span>إجمالي</span></div>
+        </div>
+        <div class="donut-legend">
+          <a class="donut-legend-item" href="{{ url_for('subscriptions', state='active') }}"><i style="background:var(--green-600)"></i><span>نشطة</span><b>{{ active }} ({{ active_pct }}%)</b></a>
+          <a class="donut-legend-item" href="{{ url_for('subscriptions', state='expiring') }}"><i style="background:var(--warning)"></i><span>قريبة الانتهاء</span><b>{{ expiring }} ({{ expiring_pct }}%)</b></a>
+          <a class="donut-legend-item" href="{{ url_for('subscriptions', state='expired') }}"><i style="background:var(--danger)"></i><span>منتهية</span><b>{{ expired }} ({{ expired_pct }}%)</b></a>
+        </div>
+      </div>
+      {% else %}
+      <div class="empty-state">لا توجد اشتراكات مسجلة بعد.</div>
+      {% endif %}
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-header">
+      <div><h2>تنبيهات انتهاء الاشتراكات</h2><p>الاشتراكات التي تحتاج تذكيرًا قبل الانتهاء.</p></div>
+      <a class="btn btn-light btn-sm" href="{{ url_for('subscriptions', state='expiring') }}">عرض الكل</a>
+    </div>
+    <div class="expiry-list">
+      {% for r in reminders %}
+      <div class="expiry-item">
+        <div><strong>{{ r.company_name }}</strong><small>{{ r.product }} • ينتهي {{ r.end_date|ar_date }} • متبقي {{ r.days_left }} يوم</small></div>
+        <a class="btn btn-soft btn-sm" href="{{ url_for('client_details', client_id=r.client_id) }}">تفاصيل</a>
+      </div>
+      {% else %}
+      <div class="empty-state">لا توجد اشتراكات تنتهي خلال {{ reminder_days }} يومًا.</div>
+      {% endfor %}
+    </div>
+  </section>
+
+  {% if support_enabled %}
+  <section class="panel">
+    <div class="panel-header">
+      <div><h2>الدعم الفني القريب / المنتهي</h2><p>فترات الدعم المسجلة التي تحتاج متابعة.</p></div>
+      <a class="btn btn-light btn-sm" href="{{ url_for('support') }}">عرض الدعم</a>
+    </div>
+    <div class="expiry-list">
+      {% for r in support_due %}
+      <div class="expiry-item">
+        <div><strong>{{ r.company_name }}</strong><small>نهاية الدعم: {{ r.end_date|ar_date }}</small></div>
+        <a class="btn btn-soft btn-sm" href="{{ url_for('client_details', client_id=r.client_id) }}">تفاصيل</a>
+      </div>
+      {% else %}
+      <div class="empty-state">لا توجد فترات دعم قريبة أو منتهية مسجلة.</div>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,37 @@
+{% extends "base.html" %}{% block content %}
+<div class="topbar">
+  <div><h1>{{ page_title }}</h1><p>{{ page_subtitle }}</p></div>
+  <div class="actions">
+    {% if system_settings.excel_export_enabled == '1' or system_settings.pdf_export_enabled == '1' %}
+    <div class="export-menu">
+      <button class="btn btn-light" type="button">
+        <svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>تصدير البيانات ▾
+      </button>
+      <div class="export-menu-panel">
+        {% if system_settings.excel_export_enabled == '1' %}
+        <a class="report-export-link" data-export-format="Excel" href="{{ url_for('export_subscriptions_excel', q=q, product=product, state=state, owner=owner, customer_type=customer_type) }}">
+          <svg viewBox="0 0 24 24"><path d="M4 3h11l5 5v13H4z"/><path d="M15 3v6h6"/><path d="m8 13 6 6"/><path d="m14 13-6 6"/></svg>
+          تصدير Excel (.xlsx)
+        </a>
+        {% endif %}
+        {% if system_settings.pdf_export_enabled == '1' %}
+        <a class="report-export-link" data-export-format="PDF" href="{{ url_for('export_subscriptions_pdf', q=q, product=product, state=state, owner=owner, customer_type=customer_type) }}">
+          <svg viewBox="0 0 24 24"><path d="M4 3h11l5 5v13H4z"/><path d="M15 3v6h6"/><path d="M8 14h8"/><path d="M8 18h5"/></svg>
+          تصدير PDF
+        </a>
+        {% endif %}
+      </div>
+    </div>
+    {% endif %}
+    {% if can('clients.create') %}
+    <a class="btn btn-primary" href="{{ url_for('client_new', type=customer_type) }}">
+      <svg viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></svg>{% if is_odoo %}إضافة عميل أودو{% else %}إضافة عميل{% endif %}
+    </a>
+    {% endif %}
+  </div>
+</div>
+
+<div id="subs-ajax-root" class="ajax-list-root" data-ajax-list>
+{% include "_subscriptions_panel.html" %}
+</div>
+{% endblock %}

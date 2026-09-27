@@ -1,0 +1,59 @@
+{% extends "base.html" %}{% block content %}
+<div class="topbar">
+  <div><h1>{% if lead %}تعديل فرصة — {{ lead.company_name }}{% else %}إضافة فرصة جديدة{% endif %}</h1><p>بيانات الفرصة، مصدرها، وحالتها الحالية.</p></div>
+  <div class="actions">
+    <a class="btn btn-soft" href="{{ url_for('leads') }}">رجوع</a>
+  </div>
+</div>
+
+<div class="{% if lead %}lead-layout{% endif %}">
+<div class="panel panel-allow-overflow"><div class="panel-body">
+<h2>بيانات الفرصة</h2>
+<form method="post">
+<div class="grid4">
+  <div class="form-group-label">بيانات الاتصال</div>
+  <div class="field"><label>اسم المنشأة / الفرصة *</label><input name="company_name" required value="{{ lead.company_name if lead else '' }}"></div>
+  <div class="field"><label>جهة الاتصال</label><input name="contact_name" value="{{ lead.contact_name if lead and lead.contact_name else '' }}"></div>
+  <div class="field"><label>البريد</label><input type="email" name="email" value="{{ lead.email if lead and lead.email else '' }}"></div>
+  <div class="field"><label>الجوال</label><input name="mobile" value="{{ lead.mobile if lead and lead.mobile else '' }}"></div>
+
+  <div class="form-group-label">الموقع والاهتمام</div>
+  <div class="field"><label>المدينة</label><select name="city_id"><option value="">غير محددة</option>{% for c in cities %}<option value="{{ c.id }}" {% if lead and lead.city_id==c.id %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select>{% if not cities %}<div class="cell-sub">أضف المدن من إعدادات النظام.</div>{% endif %}</div>
+  <div class="field"><label>الاهتمام / الخدمة المطلوبة</label><input name="interest" placeholder="مثال: رصد الفوترة" value="{{ lead.interest if lead and lead.interest else '' }}"></div>
+  <div class="field"><label>المصدر</label><select name="source">{% for s in lead_sources %}<option value="{{ s }}" {% if (lead.source if lead else 'يدوي')==s %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></div>
+  <div class="field"><label>المسؤول</label><select name="owner"><option value="">بدون مسؤول</option>{% for o in owner_options %}<option value="{{ o }}" {% if lead and lead.owner==o %}selected{% endif %}>{{ o }}</option>{% endfor %}</select></div>
+
+  <div class="form-group-label">فترة الاشتراك المطلوبة</div>
+  <div class="field"><label>نوع الفترة</label><select name="subscription_period"><option value="">غير محددة</option>{% for p in lead_periods %}<option value="{{ p }}" {% if lead and lead.subscription_period==p %}selected{% endif %}>{{ p }}</option>{% endfor %}</select></div>
+  <div class="field"><label>تاريخ البداية المطلوب</label><input type="date" name="preferred_start_date" value="{{ lead.preferred_start_date if lead and lead.preferred_start_date else '' }}"></div>
+  <div class="field"><label>تاريخ النهاية المطلوب</label><input type="date" name="preferred_end_date" value="{{ lead.preferred_end_date if lead and lead.preferred_end_date else '' }}"></div>
+  <div class="field"><label>الحالة</label><select name="status">{% for s in lead_statuses %}<option value="{{ s }}" {% if (lead.status if lead else 'جديدة')==s %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></div>
+</div>
+<div class="cell-sub" style="margin-top:6px">تاريخا البداية والنهاية مفتوحان دائمًا بغض النظر عن نوع الفترة المختار، لتحديد ما يناسب العميل بدقة.</div>
+<div class="field" style="margin-top:12px"><label>ملاحظات عامة</label><textarea name="notes">{{ lead.notes if lead and lead.notes else '' }}</textarea></div>
+{% if lead and lead.source_reference %}<div class="cell-sub" style="margin-top:8px">مصدر خارجي: {{ lead.source_reference }}</div>{% endif %}
+<div class="actions" style="margin-top:16px">
+  <button class="btn btn-primary" type="submit">{% if lead %}حفظ التعديلات{% else %}إضافة الفرصة{% endif %}</button>
+  {% if lead and can('quotes.create') %}<a class="btn btn-soft" href="{{ url_for('quote_new', lead_id=lead.id) }}">إنشاء عرض سعر</a>{% endif %}
+  {% if lead and not lead.converted_client_id %}
+  <div class="reminder">
+    <button class="btn btn-soft" type="button">تحويل لعميل</button>
+    <div class="reminder-menu">
+      <form method="post" action="{{ url_for('lead_convert', lead_id=lead.id) }}"><input type="hidden" name="customer_type" value="RASD"><button type="submit">عميل رصد</button></form>
+      <form method="post" action="{{ url_for('lead_convert', lead_id=lead.id) }}"><input type="hidden" name="customer_type" value="ODOO"><button type="submit">عميل أودو</button></form>
+    </div>
+  </div>
+  {% elif lead and lead.converted_client_id %}
+  <a class="btn btn-light" href="{{ url_for('client_details', client_id=lead.converted_client_id) }}">عرض العميل المحوّل إليه</a>
+  {% endif %}
+</div>
+</form>
+</div></div>
+
+{% if lead %}
+<div class="lead-chatter ajax-list-root" id="lead-chatter-root" data-ajax-list>
+{% include "_lead_chatter.html" %}
+</div>
+{% endif %}
+</div>
+{% endblock %}

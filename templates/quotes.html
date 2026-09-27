@@ -1,0 +1,77 @@
+{% extends "base.html" %}{% block content %}
+<div class="topbar">
+  <div><h1>عروض الأسعار</h1><p>إنشاء عروض أسعار رصد التواجد، تصديرها PDF بتصميم الشركة، وإرسالها للعملاء بالبريد أو واتساب.</p></div>
+  <div class="actions">
+    {% if can('quotes.create') %}
+    <a class="btn btn-primary" href="{{ url_for('quote_new') }}">
+      <svg viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></svg>عرض سعر جديد
+    </a>
+    {% endif %}
+  </div>
+</div>
+
+<div class="stats-5">
+  <div class="stat-mini"><div class="n">{{ counts.total or 0 }}</div><div class="t">إجمالي العروض</div></div>
+  <div class="stat-mini"><div class="n">{{ counts.draft or 0 }}</div><div class="t">مسودة</div></div>
+  <div class="stat-mini"><div class="n">{{ counts.sent or 0 }}</div><div class="t">مرسلة</div></div>
+  <div class="stat-mini"><div class="n">{{ counts.accepted or 0 }}</div><div class="t">مقبولة</div></div>
+  <div class="stat-mini"><div class="n">{{ counts.accepted_value_text }}</div><div class="t">قيمة المقبول (ر.س)</div></div>
+</div>
+
+<section class="panel">
+  <div class="panel-header">
+    <div><h2>قائمة العروض</h2><p>ابحث باسم المنشأة أو رقم العرض أو الجوال.</p></div>
+  </div>
+  <div class="panel-body">
+    <form class="filters" method="get">
+      <div class="field"><label>بحث</label><input name="q" value="{{ q }}" placeholder="اسم المنشأة، رقم العرض، جهة الاتصال أو الجوال"></div>
+      <div class="field"><label>الحالة</label><select name="status"><option value="">كل الحالات</option>{% for s in quote_statuses %}<option value="{{ s }}" {% if status==s %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></div>
+      <button class="btn btn-dark">بحث</button>
+      <a class="btn btn-light" href="{{ url_for('quotes') }}">مسح</a>
+    </form>
+  </div>
+
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>رقم العرض</th>
+          <th>المنشأة</th>
+          <th>الموظفون</th>
+          <th>الاشتراك</th>
+          <th>الإجمالي شامل الضريبة</th>
+          <th>التاريخ</th>
+          <th>الحالة</th>
+          <th>الإجراءات</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for r in items %}
+        <tr>
+          <td class="nowrap"><div class="cell-main"><a href="{{ url_for('quote_edit', quote_id=r.id) }}">{{ r.number }}</a></div><div class="cell-sub">{{ r.created_by_name or '' }}</div></td>
+          <td>
+            <div class="client-cell">
+              <div class="avatar">{{ r.company_name[:2] }}</div>
+              <div><div class="client-name">{{ r.company_name }}</div><div class="client-sub">{{ r.contact_name or r.mobile or r.email or '—' }}</div></div>
+            </div>
+          </td>
+          <td><div class="cell-main">{{ r.employee_count }} موظف</div><div class="cell-sub">{{ r.users_count }} مستخدم</div></td>
+          <td><div class="cell-main">{{ r.cycle_label }}{% if r.bonus_months %} <span class="cell-sub">+ {{ r.bonus_months }} شهر مجانًا</span>{% endif %}</div><div class="cell-sub">{% if r.fingerprint %}بصمة الإصبع{% endif %}{% if r.fingerprint and r.face %} • {% endif %}{% if r.face %}بصمة الوجه{% endif %}</div></td>
+          <td class="nowrap"><div class="cell-main"><b>{{ r.total_text }}</b> ر.س</div></td>
+          <td class="nowrap"><div class="cell-main">{{ r.quote_date|ar_date }}</div>{% if r.last_sent_at %}<div class="cell-sub">أُرسل {{ 'بريد' if r.last_sent_channel=='email' else 'واتساب' }}</div>{% endif %}</td>
+          <td><span class="badge {% if r.status=='مقبول' %}active{% elif r.status=='مرفوض' or r.status=='منتهي' %}expired{% elif r.status=='مرسل' %}pending{% else %}muted{% endif %}">{{ r.status }}</span></td>
+          <td>
+            <div class="actions">
+              <a class="icon-btn" title="فتح / تعديل" href="{{ url_for('quote_edit', quote_id=r.id) }}"><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></a>
+              <a class="icon-btn report-export-link" data-export-format="PDF" title="تحميل PDF" href="{{ url_for('quote_pdf', quote_id=r.id, download=1) }}"><svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg></a>
+            </div>
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="8"><div class="empty-state">لا توجد عروض أسعار بعد.{% if can('quotes.create') %} <a href="{{ url_for('quote_new') }}">أنشئ أول عرض</a>{% endif %}</div></td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

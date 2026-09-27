@@ -1,0 +1,85 @@
+import os
+import threading
+import time
+import traceback
+from datetime import datetime
+from pathlib import Path
+
+from waitress import serve
+from app import app
+from db import initialize_all, DB_NAME, SQL_SERVER
+from notification_service import scheduler_loop
+from odoo_leads_sync import scheduler_loop as odoo_leads_scheduler_loop
+
+HOST = os.getenv("APP_HOST", "0.0.0.0")
+PORT = int(os.getenv("APP_PORT", "5088"))
+THREADS = int(os.getenv("APP_THREADS", "8"))
+BASE_DIR = Path(__file__).resolve().parent
+LOG_DIR = BASE_DIR / "data" / "logs"
+LOG_DIR.mkdir(parents=True, exist_ok=True)
+STARTUP_LOG = LOG_DIR / "ds_startup.log"
+
+
+def _log(message):
+    line = f"[{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] {message}"
+    print(line, flush=True)
+    try:
+        with STARTUP_LOG.open("a", encoding="utf-8") as f:
+            f.write(line + "\n")
+    except Exception:
+        pass
+
+
+def _background_bootstrap():
+    # Do not block the HTTP listener while SQL schema checks run.
+    _log("Background database initialization started.")
+    try:
+        initialize_all()
+        _log("Database initialization completed successfully.")
+    except Exception as exc:
+        _log(f"Database initialization warning: {type(exc).__name__}: {exc}")
+        try:
+            with STARTUP_LOG.open("a", encoding="utf-8") as f:
+                traceback.print_exc(file=f)
+        except Exception:
+            pass
+
+    _log("Automatic reminder scheduler started.")
+    try:
+        scheduler_loop()
+    except Exception as exc:
+        _log(f"Reminder scheduler stopped unexpectedly: {type(exc).__name__}: {exc}")
+
+
+def _odoo_leads_bootstrap():
+    _log("Odoo CRM leads sync scheduler started.")
+    try:
+        odoo_leads_scheduler_loop()
+    except Exception as exc:
+        _log(f"Odoo leads scheduler stopped unexpectedly: {type(exc).__name__}: {exc}")
+
+
+if __name__ == "__main__":
+    print("=" * 58, flush=True)
+    print(" DS Subscriptions - Production Server", flush=True)
+    print("=" * 58, flush=True)
+    print(f"SQL Server : {SQL_SERVER}", flush=True)
+    print(f"Database   : {DB_NAME}", flush=True)
+    print(f"Local/LAN  : http://0.0.0.0:{PORT}", flush=True)
+    print("Public     : Use Tailscale Funnel", flush=True)
+    print("=" * 58, flush=True)
+    _log("Starting HTTP listener immediately; database checks will continue in background.")
+    threading.Thread(target=_background_bootstrap, name="DS-Bootstrap", daemon=True).start()
+    threading.Thread(target=_odoo_leads_bootstrap, name="DS-OdooLeadsSync", daemon=True).start()
+    try:
+        serve(
+            app,
+            host=HOST,
+            port=PORT,
+            threads=THREADS,
+            channel_timeout=120,
+            cleanup_interval=30,
+        )
+    except Exception as exc:
+        _log(f"Waitress server stopped: {type(exc).__name__}: {exc}")
+        raise

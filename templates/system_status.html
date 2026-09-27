@@ -1,0 +1,57 @@
+{% extends "base.html" %}{% block content %}
+<div class="topbar">
+  <div><h1>حالة النظام والصيانة</h1><p>مركز واحد لمتابعة DS وSQL Server وTailscale والنسخ الاحتياطية.</p></div>
+  <a class="btn btn-light" href="{{ url_for('settings') }}">العودة للإعدادات</a>
+</div>
+
+<div class="status-grid">
+  <div class="status-card"><div class="k">إصدار DS</div><div class="v">v{{ status.version }}</div></div>
+  <div class="status-card"><div class="k">خادم التطبيق</div><div class="v"><span class="status-dot ok"></span>يعمل</div><div class="maintenance-note">Waitress • Port {{ status.port }}</div></div>
+  <div class="status-card"><div class="k">SQL Server</div><div class="v"><span class="status-dot {% if status.database_ok %}ok{% else %}bad{% endif %}"></span>{{ status.database_message }}</div><div class="maintenance-note">{{ db_name }}</div></div>
+  <div class="status-card"><div class="k">Tailscale</div><div class="v"><span class="status-dot {% if status.tailscale.connected %}ok{% else %}bad{% endif %}"></span>{% if status.tailscale.connected %}متصل{% else %}غير متصل{% endif %}</div></div>
+</div>
+
+<div class="grid2">
+  <section class="panel">
+    <div class="panel-header"><div><h2>الوصول العام</h2><p>الرابط العام يبقى ثابتًا عند تحديث النظام.</p></div></div>
+    <div class="panel-body">
+      <div class="field"><label>رابط Tailscale Funnel</label>
+        {% if status.tailscale.public_url %}
+        <div class="code-box">{{ status.tailscale.public_url }}</div>
+        <div class="maintenance-actions"><a class="btn btn-primary" target="_blank" href="{{ status.tailscale.public_url }}">فتح الرابط العام</a></div>
+        {% else %}
+        <div class="readonly-box">لم يتم اكتشاف رابط Funnel تلقائيًا. شغّل DS_Status.bat أو tailscale funnel status.</div>
+        {% endif %}
+      </div>
+      <div class="field" style="margin-top:10px"><label>الخدمة المحلية</label><div class="code-box">http://127.0.0.1:{{ status.port }}</div></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-header"><div><h2>النسخ الاحتياطي</h2><p>نسخة كود للتراجع، ومحاولة Backup لقاعدة SQL Server.</p></div></div>
+    <div class="panel-body">
+      <div class="field"><label>آخر نسخة تطبيق</label><div class="readonly-box">{{ status.latest_backup }}</div></div>
+      {% if status.latest_backup_time %}<div class="maintenance-note">{{ status.latest_backup_time }}</div>{% endif %}
+      <form method="post" action="{{ url_for('system_backup') }}" style="margin-top:12px"><button class="btn btn-light" type="submit">إنشاء نسخة احتياطية الآن</button></form>
+    </div>
+  </section>
+</div>
+
+<section class="panel">
+  <div class="panel-header"><div><h2>إدارة التشغيل</h2><p>بعد تثبيت مهمة Windows لن تحتاج إلى إبقاء نافذة CMD مفتوحة.</p></div></div>
+  <div class="panel-body">
+    <div class="maintenance-actions">
+      <form method="post" action="{{ url_for('system_restart') }}" data-confirm="إعادة تشغيل نظام DS الآن؟" data-confirm-label="إعادة التشغيل" data-confirm-tone="primary"><button class="btn btn-primary" type="submit">إعادة تشغيل DS</button></form>
+    </div>
+    <div class="maintenance-note">للتشغيل التلقائي استخدم مرة واحدة: <b>09_install_DS_background_task_ADMIN.bat</b>. التحديثات المستقبلية تتم من <b>DS_Update.bat</b>، والرجوع لآخر نسخة من <b>DS_Rollback.bat</b>.</div>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="panel-header"><div><h2>آلية التحديث الجديدة</h2><p>مصممة حتى لا تغيّر رابط النظام العام.</p></div></div>
+  <div class="panel-body">
+    <div class="readonly-box">1) Backup → 2) Stop DS → 3) Apply Update → 4) Validate → 5) Start DS → 6) Health Check → Rollback تلقائي عند الفشل</div>
+    <div class="maintenance-note">مجلد <b>data</b> وملف <b>settings.cmd</b> لا يتم استبدالهما أثناء التحديث، لذلك تبقى المرفقات وإعداد المنفذ والبيانات المحلية محفوظة.</div>
+  </div>
+</section>
+{% endblock %}
