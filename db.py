@@ -628,6 +628,18 @@ BEGIN
     CREATE INDEX IX_Quotations_Status ON dbo.Quotations(Status,CreatedAt DESC);
     CREATE UNIQUE INDEX UX_Quotations_PublicToken ON dbo.Quotations(PublicToken) WHERE PublicToken IS NOT NULL;
 END;
+
+-- عروض الأسعار: خيار بصمة الصوت + ربط العرض بالاشتراك الذي تحوّل إليه (أعمدة إضافية فقط)
+IF COL_LENGTH('dbo.Quotations','VoiceEnabled') IS NULL
+    ALTER TABLE dbo.Quotations ADD VoiceEnabled BIT NOT NULL CONSTRAINT DF_Quotations_Voice DEFAULT 0;
+IF COL_LENGTH('dbo.Quotations','ConvertedSubscriptionId') IS NULL
+    ALTER TABLE dbo.Quotations ADD ConvertedSubscriptionId INT NULL;
+IF COL_LENGTH('dbo.Quotations','ConvertedAt') IS NULL
+    ALTER TABLE dbo.Quotations ADD ConvertedAt DATETIME2 NULL;
+IF COL_LENGTH('dbo.Quotations','SubscriptionStart') IS NULL
+    ALTER TABLE dbo.Quotations ADD SubscriptionStart DATE NULL;
+IF COL_LENGTH('dbo.Quotations','SubscriptionEnd') IS NULL
+    ALTER TABLE dbo.Quotations ADD SubscriptionEnd DATE NULL;
 """
     with connect() as con:
         cur = con.cursor()

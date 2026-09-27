@@ -28,7 +28,16 @@ from notification_service import _settings as channel_settings, _int, normalize_
 BASE_DIR = Path(__file__).resolve().parent
 QUOTE_STATIC_DIR = BASE_DIR / "static" / "quote"
 
-QUOTE_STATUSES = ["مسودة", "مرسل", "مقبول", "مرفوض", "منتهي"]
+QUOTE_STATUSES = ["مسودة", "مرسل", "مقبول", "تم الاشتراك", "مرفوض", "منتهي"]
+# معنى كل حالة (يظهر في القوائم والنموذج) + لون الشارة
+QUOTE_STATUS_INFO = {
+    "مسودة": {"label": "مسودة", "desc": "العرض محفوظ ولم يُرسل للعميل بعد.", "badge": "muted"},
+    "مرسل": {"label": "مُرسل — بانتظار الرد", "desc": "أُرسل للعميل (بريد أو واتساب) وننتظر رده.", "badge": "pending"},
+    "مقبول": {"label": "مقبول — بانتظار الاشتراك", "desc": "العميل وافق على العرض، ولم يُفعَّل اشتراكه بعد (بانتظار السداد/التفعيل).", "badge": "warning"},
+    "تم الاشتراك": {"label": "تم الاشتراك", "desc": "تم تحويل العرض لاشتراك فعلي في النظام (يُضبط تلقائيًا عند التحويل).", "badge": "active"},
+    "مرفوض": {"label": "مرفوض", "desc": "العميل اعتذر أو رفض العرض.", "badge": "expired"},
+    "منتهي": {"label": "منتهي الصلاحية", "desc": "انتهت مدة صلاحية العرض دون رد (يُضبط تلقائيًا).", "badge": "expired"},
+}
 BILLING_CYCLES = {"annual": "سنوي", "monthly": "شهري"}
 
 TWO_PLACES = Decimal("0.01")

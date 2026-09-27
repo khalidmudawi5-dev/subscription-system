@@ -14,18 +14,29 @@
   <div class="stat-mini"><div class="n">{{ counts.total or 0 }}</div><div class="t">إجمالي العروض</div></div>
   <div class="stat-mini"><div class="n">{{ counts.draft or 0 }}</div><div class="t">مسودة</div></div>
   <div class="stat-mini"><div class="n">{{ counts.sent or 0 }}</div><div class="t">مرسلة</div></div>
-  <div class="stat-mini"><div class="n">{{ counts.accepted or 0 }}</div><div class="t">مقبولة</div></div>
-  <div class="stat-mini"><div class="n">{{ counts.accepted_value_text }}</div><div class="t">قيمة المقبول (ر.س)</div></div>
+  <div class="stat-mini"><div class="n">{{ counts.accepted or 0 }}</div><div class="t">مقبولة — بانتظار الاشتراك</div></div>
+  <div class="stat-mini"><div class="n">{{ counts.converted or 0 }}</div><div class="t">تم الاشتراك ({{ counts.converted_value_text }} ر.س)</div></div>
+</div>
+
+<div class="sys-tabs">
+  <a class="sys-tab {% if tab=='all' %}active{% endif %}" href="{{ url_for('quotes') }}">كل العروض <span class="sys-tab-count">{{ counts.total or 0 }}</span></a>
+  <a class="sys-tab {% if tab=='converted' %}active{% endif %}" href="{{ url_for('quotes', tab='converted') }}">المشتركون المحوّلون <span class="sys-tab-count">{{ counts.converted or 0 }}</span></a>
 </div>
 
 <section class="panel">
   <div class="panel-header">
-    <div><h2>قائمة العروض</h2><p>ابحث باسم المنشأة أو رقم العرض أو الجوال.</p></div>
+    <div><h2>{% if tab=='converted' %}العروض التي تحوّلت لاشتراك{% else %}قائمة العروض{% endif %}</h2><p>{% if tab=='converted' %}عملاء اعتمدوا العرض وتم تفعيل اشتراكهم — افتح ملف المشترك مباشرة.{% else %}ابحث باسم المنشأة أو رقم العرض أو الجوال.{% endif %}</p></div>
   </div>
+  <details class="panel-body" style="padding-bottom:0">
+    <summary class="cell-sub" style="cursor:pointer;font-weight:700">ما معنى كل حالة؟</summary>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px;margin:10px 0 4px">
+      {% for s in quote_statuses %}<div style="display:flex;gap:8px;align-items:flex-start"><span class="badge {{ status_info[s].badge }}" style="white-space:nowrap">{{ status_info[s].label }}</span><span class="cell-sub">{{ status_info[s].desc }}</span></div>{% endfor %}
+    </div>
+  </details>
   <div class="panel-body">
-    <form class="filters" method="get">
+    <form class="filters" method="get">{% if tab=='converted' %}<input type="hidden" name="tab" value="converted">{% endif %}
       <div class="field"><label>بحث</label><input name="q" value="{{ q }}" placeholder="اسم المنشأة، رقم العرض، جهة الاتصال أو الجوال"></div>
-      <div class="field"><label>الحالة</label><select name="status"><option value="">كل الحالات</option>{% for s in quote_statuses %}<option value="{{ s }}" {% if status==s %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></div>
+      <div class="field"><label>الحالة</label><select name="status"><option value="">كل الحالات</option>{% for s in quote_statuses %}<option value="{{ s }}" {% if status==s %}selected{% endif %}>{{ status_info[s].label }}</option>{% endfor %}</select></div>
       <button class="btn btn-dark">بحث</button>
       <a class="btn btn-light" href="{{ url_for('quotes') }}">مسح</a>
     </form>
@@ -40,7 +51,7 @@
           <th>الموظفون</th>
           <th>الاشتراك</th>
           <th>الإجمالي شامل الضريبة</th>
-          <th>التاريخ</th>
+          <th>{% if tab=='converted' %}فترة الاشتراك{% else %}التاريخ{% endif %}</th>
           <th>الحالة</th>
           <th>الإجراءات</th>
         </tr>
@@ -56,19 +67,20 @@
             </div>
           </td>
           <td><div class="cell-main">{{ r.employee_count }} موظف</div><div class="cell-sub">{{ r.users_count }} مستخدم</div></td>
-          <td><div class="cell-main">{{ r.cycle_label }}{% if r.bonus_months %} <span class="cell-sub">+ {{ r.bonus_months }} شهر مجانًا</span>{% endif %}</div><div class="cell-sub">{% if r.fingerprint %}بصمة الإصبع{% endif %}{% if r.fingerprint and r.face %} • {% endif %}{% if r.face %}بصمة الوجه{% endif %}</div></td>
+          <td><div class="cell-main">{{ r.cycle_label }}{% if r.bonus_months %} <span class="cell-sub">+ {{ r.bonus_months }} شهر مجانًا</span>{% endif %}</div><div class="cell-sub">{{ [('بصمة الإصبع' if r.fingerprint else ''), ('بصمة الوجه' if r.face else ''), ('بصمة الصوت' if r.voice else '')]|select|join(' • ') }}</div></td>
           <td class="nowrap"><div class="cell-main"><b>{{ r.total_text }}</b> ر.س</div></td>
-          <td class="nowrap"><div class="cell-main">{{ r.quote_date|ar_date }}</div>{% if r.last_sent_at %}<div class="cell-sub">أُرسل {{ 'بريد' if r.last_sent_channel=='email' else 'واتساب' }}</div>{% endif %}</td>
-          <td><span class="badge {% if r.status=='مقبول' %}active{% elif r.status=='مرفوض' or r.status=='منتهي' %}expired{% elif r.status=='مرسل' %}pending{% else %}muted{% endif %}">{{ r.status }}</span></td>
+          <td class="nowrap">{% if r.converted_subscription_id %}<div class="cell-main">حتى {{ r.subscription_end|ar_date if r.subscription_end else '—' }}</div><div class="cell-sub">من {{ r.subscription_start|ar_date if r.subscription_start else '—' }}</div>{% else %}<div class="cell-main">{{ r.quote_date|ar_date }}</div>{% if r.last_sent_at %}<div class="cell-sub">أُرسل {{ 'بريد' if r.last_sent_channel=='email' else 'واتساب' }}</div>{% endif %}{% endif %}</td>
+          <td>{% set si = status_info.get(r.status, {'label': r.status, 'badge': 'muted', 'desc': ''}) %}<span class="badge {{ si.badge }}" title="{{ si.desc }}">{{ si.label }}</span></td>
           <td>
             <div class="actions">
               <a class="icon-btn" title="فتح / تعديل" href="{{ url_for('quote_edit', quote_id=r.id) }}"><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></a>
+              {% if r.converted_subscription_id and r.client_id %}<a class="icon-btn" title="ملف المشترك" href="{{ url_for('client_details', client_id=r.client_id) }}"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></a>{% endif %}
               <a class="icon-btn report-export-link" data-export-format="PDF" title="تحميل PDF" href="{{ url_for('quote_pdf', quote_id=r.id, download=1) }}"><svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg></a>
             </div>
           </td>
         </tr>
       {% else %}
-        <tr><td colspan="8"><div class="empty-state">لا توجد عروض أسعار بعد.{% if can('quotes.create') %} <a href="{{ url_for('quote_new') }}">أنشئ أول عرض</a>{% endif %}</div></td></tr>
+        <tr><td colspan="8"><div class="empty-state">{% if tab=='converted' %}لا يوجد عروض تحوّلت لاشتراك بعد — افتح العرض واضغط (تحويل لاشتراك فعلي) بعد اشتراك العميل.{% else %}لا توجد عروض أسعار بعد.{% endif %}{% if can('quotes.create') %} <a href="{{ url_for('quote_new') }}">أنشئ أول عرض</a>{% endif %}</div></td></tr>
       {% endfor %}
       </tbody>
     </table>

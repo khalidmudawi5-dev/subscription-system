@@ -4233,7 +4233,9 @@ QUOTE_COLUMNS = """
     q.Id AS id, q.QuoteNumber AS number, q.ClientId AS client_id, q.LeadId AS lead_id,
     q.CompanyName AS company_name, q.ContactName AS contact_name, q.Email AS email, q.Mobile AS mobile,
     q.Product AS product, q.PackageName AS package_name,
-    q.FingerprintEnabled AS fingerprint, q.FaceEnabled AS face,
+    q.FingerprintEnabled AS fingerprint, q.FaceEnabled AS face, q.VoiceEnabled AS voice,
+    q.ConvertedSubscriptionId AS converted_subscription_id, q.ConvertedAt AS converted_at,
+    q.SubscriptionStart AS subscription_start, q.SubscriptionEnd AS subscription_end,
     q.EmployeeCount AS employee_count, q.UsersCount AS users_count,
     q.BillingCycle AS billing_cycle, q.PeriodCount AS period_count, q.BonusMonths AS bonus_months,
     q.PricePerEmployee AS price_per_employee, q.VatRate AS vat_rate, q.PricesIncludeVat AS prices_include_vat,
@@ -4273,7 +4275,7 @@ def _quote_defaults():
     return {
         "company_name": "", "contact_name": "", "email": "", "mobile": "",
         "product": "رصد التواجد", "package_name": s.get("quote_default_package") or "الباقة المخصصة",
-        "fingerprint": True, "face": False, "employee_count": 1, "users_count": 1,
+        "fingerprint": True, "face": False, "voice": False, "employee_count": 1, "users_count": 1,
         "billing_cycle": "annual", "period_count": 1, "bonus_months": 0,
         "price_per_employee": qsvc.to_decimal(s.get("quote_default_price"), "100"),
         "vat_rate": qsvc.to_decimal(s.get("quote_vat_rate"), "15"),
@@ -4294,6 +4296,7 @@ def _quote_form_values(f):
         "package_name": (f.get("package_name") or "").strip() or "الباقة المخصصة",
         "fingerprint": f.get("fingerprint") == "1",
         "face": f.get("face") == "1",
+        "voice": f.get("voice") == "1",
         "employee_count": qsvc.to_int(f.get("employee_count"), 1, 1, 1_000_000),
         "users_count": qsvc.to_int(f.get("users_count"), 0, 0, 1_000_000),
         "billing_cycle": f.get("billing_cycle") if f.get("billing_cycle") in qsvc.BILLING_CYCLES else "annual",
@@ -4329,7 +4332,7 @@ def _quote_view(r):
     include_vat = bool(r.get("prices_include_vat"))
     duration = qsvc.duration_text(cycle, periods)
     base_months = periods * 12 if cycle == "annual" else periods
-    methods = [name for flag, name in ((r.get("fingerprint"), "بصمة الإصبع"), (r.get("face"), "بصمة الوجه")) if flag]
+    methods = [name for flag, name in ((r.get("fingerprint"), "بصمة الإصبع"), (r.get("face"), "بصمة الوجه"), (r.get("voice"), "بصمة الصوت")) if flag]
     validity = qsvc.arabic_date(safe_date(r.get("valid_until")))
     total_months_text = qsvc.months_text(base_months + bonus)
     terms = [
@@ -4348,8 +4351,8 @@ def _quote_view(r):
         "prepared_by": r.get("created_by_name") or "",
         "product": r.get("product") or "رصد التواجد",
         "package_name": r.get("package_name") or "الباقة المخصصة",
-        "fingerprint": bool(r.get("fingerprint")), "face": bool(r.get("face")),
-        "id_methods_text": " و".join(methods),
+        "fingerprint": bool(r.get("fingerprint")), "face": bool(r.get("face")), "voice": bool(r.get("voice")),
+        "id_methods_text": "، ".join(methods[:-1]) + (" و" if len(methods) > 1 else "") + methods[-1] if methods else "",
         "employees": int(r.get("employee_count") or 0), "employees_text": f"{int(r.get('employee_count') or 0):,}",
         "users": int(r.get("users_count") or 0), "users_text": f"{int(r.get('users_count') or 0):,}",
         "cycle_label": qsvc.BILLING_CYCLES.get(cycle, "سنوي"),
@@ -4374,8 +4377,10 @@ def _quote_pdf_bytes(r):
 
 
 def _quote_filename(r):
-    safe_company = re.sub(r'[\\/:*?"<>|]+', " ", r.get("company_name") or "").strip()[:60]
-    return f"عرض سعر {r.get('number') or r['id']} - {safe_company}.pdf".replace("  ", " ")
+    # نفس عنوان الإيميل: "عرض سعر رصد التواجد - اسم الشركة" (الرمز | غير مسموح في أسماء ملفات ويندوز)
+    safe_company = re.sub(r'[\\/:*?"<>|\r\n\t]+', " ", r.get("company_name") or "").strip()[:80]
+    name = f"عرض سعر {r.get('product') or 'رصد التواجد'} - {safe_company}" if safe_company else f"عرض سعر {r.get('product') or 'رصد التواجد'}"
+    return re.sub(r"\s+", " ", name).strip() + ".pdf"
 
 
 def _quote_public_url(r):
@@ -4446,7 +4451,9 @@ def _quote_prefill_from_source(values):
 def _quote_form_context(quote, values):
     return {
         "quote": quote, "v": values,
-        "quote_statuses": qsvc.QUOTE_STATUSES, "billing_cycles": qsvc.BILLING_CYCLES,
+        "quote_statuses": qsvc.QUOTE_STATUSES, "status_info": qsvc.QUOTE_STATUS_INFO, "billing_cycles": qsvc.BILLING_CYCLES,
+        "today_iso": date.today().isoformat(),
+        "sub_end_preview": _quote_subscription_end(quote, date.today()).isoformat() if quote else "",
         "whatsapp_api_ready": qsvc.whatsapp_api_configured(),
         "email_ready": bool(get_setting("smtp_host") and (get_setting("smtp_sender_email") or get_setting("smtp_username"))),
         "share_text": _quote_share_text(quote, "{رابط العرض}") if quote else "",
@@ -4461,7 +4468,16 @@ def _quote_form_context(quote, values):
 def quotes():
     q = (request.args.get("q") or "").strip()
     status = (request.args.get("status") or "").strip()
+    tab = "converted" if request.args.get("tab") == "converted" else "all"
+    # انتهاء الصلاحية تلقائيًا: عرض مسودة/مرسل تجاوز تاريخ صلاحيته
+    try:
+        execute("""UPDATE dbo.Quotations SET Status=N'منتهي'
+                   WHERE IsDeleted=0 AND Status IN (N'مسودة',N'مرسل') AND ValidUntil IS NOT NULL AND ValidUntil < CAST(SYSDATETIME() AS DATE)""")
+    except Exception:
+        pass
     where, params = ["q.IsDeleted=0"], []
+    if tab == "converted":
+        where.append("q.Status=N'تم الاشتراك'")
     if q:
         like = f"%{q}%"
         where.append("(q.CompanyName LIKE ? OR q.QuoteNumber LIKE ? OR q.ContactName LIKE ? OR q.Mobile LIKE ?)")
@@ -4483,12 +4499,13 @@ def quotes():
                SUM(CASE WHEN Status=N'مسودة' THEN 1 ELSE 0 END) AS draft,
                SUM(CASE WHEN Status=N'مرسل' THEN 1 ELSE 0 END) AS sent,
                SUM(CASE WHEN Status=N'مقبول' THEN 1 ELSE 0 END) AS accepted,
-               SUM(CASE WHEN Status=N'مقبول' THEN Total ELSE 0 END) AS accepted_value
+               SUM(CASE WHEN Status=N'تم الاشتراك' THEN 1 ELSE 0 END) AS converted,
+               SUM(CASE WHEN Status=N'تم الاشتراك' THEN Total ELSE 0 END) AS converted_value
         FROM dbo.Quotations WHERE IsDeleted=0
     """) or {}
-    counts["accepted_value_text"] = qsvc.fmt_money(counts.get("accepted_value") or 0)
-    return render_template("quotes.html", items=rows, q=q, status=status,
-                           quote_statuses=qsvc.QUOTE_STATUSES, counts=counts)
+    counts["converted_value_text"] = qsvc.fmt_money(counts.get("converted_value") or 0)
+    return render_template("quotes.html", items=rows, q=q, status=status, tab=tab,
+                           quote_statuses=qsvc.QUOTE_STATUSES, status_info=qsvc.QUOTE_STATUS_INFO, counts=counts)
 
 
 @app.route("/quotes/new", methods=["GET", "POST"])
@@ -4504,6 +4521,8 @@ def quote_new():
             return render_template("quote_form.html", **_quote_form_context(None, values))
         if not data["valid_until"]:
             data["valid_until"] = date.today() + timedelta(days=qsvc.to_int(get_setting("quote_validity_days"), 30, 1, 365))
+        if data["status"] == "تم الاشتراك":
+            data["status"] = "مقبول"
         client_id = request.form.get("client_id", type=int)
         lead_id = request.form.get("lead_id", type=int)
         user = current_user()
@@ -4512,14 +4531,14 @@ def quote_new():
             cur.execute("""
                 INSERT INTO dbo.Quotations(
                     ClientId,LeadId,CompanyName,ContactName,Email,Mobile,Product,PackageName,
-                    FingerprintEnabled,FaceEnabled,EmployeeCount,UsersCount,BillingCycle,PeriodCount,BonusMonths,
+                    FingerprintEnabled,FaceEnabled,VoiceEnabled,EmployeeCount,UsersCount,BillingCycle,PeriodCount,BonusMonths,
                     PricePerEmployee,VatRate,PricesIncludeVat,ManualTotal,Subtotal,VatAmount,Total,
                     ValidUntil,Notes,Status,PublicToken,CreatedBy
                 ) OUTPUT INSERTED.Id
-                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             """, (
                 client_id, lead_id, data["company_name"], data["contact_name"], data["email"], data["mobile"],
-                data["product"], data["package_name"], data["fingerprint"], data["face"],
+                data["product"], data["package_name"], data["fingerprint"], data["face"], data["voice"],
                 data["employee_count"], data["users_count"], data["billing_cycle"], data["period_count"],
                 data["bonus_months"], data["price_per_employee"], data["vat_rate"], data["prices_include_vat"],
                 data["manual_total"], data["subtotal"], data["vat_amount"], data["total"],
@@ -4549,16 +4568,21 @@ def quote_edit(quote_id):
         if not data["company_name"]:
             flash("اسم المنشأة مطلوب.", "error")
             return redirect(url_for("quote_edit", quote_id=quote_id))
+        # حالة "تم الاشتراك" تُضبط فقط من زر التحويل لاشتراك، ولا تُلغى من القائمة
+        if quote.get("converted_subscription_id"):
+            data["status"] = "تم الاشتراك"
+        elif data["status"] == "تم الاشتراك":
+            data["status"] = quote.get("status") or "مقبول"
         execute("""
             UPDATE dbo.Quotations SET
                 CompanyName=?,ContactName=?,Email=?,Mobile=?,PackageName=?,
-                FingerprintEnabled=?,FaceEnabled=?,EmployeeCount=?,UsersCount=?,BillingCycle=?,PeriodCount=?,BonusMonths=?,
+                FingerprintEnabled=?,FaceEnabled=?,VoiceEnabled=?,EmployeeCount=?,UsersCount=?,BillingCycle=?,PeriodCount=?,BonusMonths=?,
                 PricePerEmployee=?,VatRate=?,PricesIncludeVat=?,ManualTotal=?,Subtotal=?,VatAmount=?,Total=?,
                 ValidUntil=?,Notes=?,Status=?,UpdatedAt=SYSDATETIME()
             WHERE Id=?
         """, (
             data["company_name"], data["contact_name"], data["email"], data["mobile"], data["package_name"],
-            data["fingerprint"], data["face"], data["employee_count"], data["users_count"], data["billing_cycle"],
+            data["fingerprint"], data["face"], data["voice"], data["employee_count"], data["users_count"], data["billing_cycle"],
             data["period_count"], data["bonus_months"], data["price_per_employee"], data["vat_rate"],
             data["prices_include_vat"], data["manual_total"], data["subtotal"], data["vat_amount"], data["total"],
             data["valid_until"] or quote.get("valid_until"), data["notes"], data["status"], quote_id,
@@ -4789,6 +4813,91 @@ def quote_local_clipboard(quote_id):
     return jsonify(ok=True)
 
 
+def _add_months(d, months):
+    import calendar
+    y, m = divmod(d.month - 1 + months, 12)
+    y += d.year
+    m += 1
+    return date(y, m, min(d.day, calendar.monthrange(y, m)[1]))
+
+
+def _quote_subscription_end(r, start):
+    """نهاية الاشتراك = البداية + (مدة العرض + الشهور المجانية) − يوم."""
+    periods = int(r.get("period_count") or 1)
+    months = (periods * 12 if (r.get("billing_cycle") or "annual") == "annual" else periods) + int(r.get("bonus_months") or 0)
+    return _add_months(start, months) - timedelta(days=1)
+
+
+@app.post("/quotes/<int:quote_id>/convert")
+@login_required
+@require_permission("quotes.edit")
+def quote_convert(quote_id):
+    """تحويل العرض المعتمد إلى اشتراك فعلي: ينشئ العميل (لو غير موجود) ويضيف/يجدد
+    اشتراك رصد التواجد بتواريخ محسوبة من مدة العرض، ويربط العرض بالاشتراك."""
+    row = _quote_get(quote_id)
+    if row.get("converted_subscription_id"):
+        flash("هذا العرض محوّل لاشتراك بالفعل.", "error")
+        return redirect(url_for("quote_edit", quote_id=quote_id))
+    start = safe_date(request.form.get("start_date")) or date.today()
+    end = safe_date(request.form.get("end_date")) or _quote_subscription_end(row, start)
+    if end < start:
+        flash("تاريخ نهاية الاشتراك قبل تاريخ البداية.", "error")
+        return redirect(url_for("quote_edit", quote_id=quote_id))
+    product = row.get("product") or "رصد التواجد"
+    plan = row.get("package_name") or None
+    user = current_user()
+
+    client_id = row.get("client_id")
+    lead = None
+    if row.get("lead_id"):
+        lead = fetchone("SELECT Id AS id, Owner AS owner, CityId AS city_id, Notes AS notes, ConvertedClientId AS converted_client_id FROM dbo.Leads WHERE Id=?", (row["lead_id"],))
+        if not client_id and lead and lead.get("converted_client_id"):
+            client_id = lead["converted_client_id"]
+    renewed = False
+    with connect() as con:
+        cur = con.cursor()
+        if not client_id:
+            if not has_permission(user, "clients.create"):
+                abort(403)
+            owner = ((lead or {}).get("owner") or "").strip() or get_setting("default_owner", "").strip() or choose_random_owner("RASD")
+            cur.execute("""
+                INSERT INTO dbo.Clients(CompanyName,Email,Mobile,SourceOverallStatus,EmployeeCount,AccountOwner,CustomerType,Notes,CityId)
+                OUTPUT INSERTED.Id VALUES(?,?,?,N'نشط',?,?,N'RASD',?,?)
+            """, (row["company_name"], row.get("email"), row.get("mobile"), int(row.get("employee_count") or 0),
+                  owner, f"أُنشئ من عرض السعر {row.get('number')}", (lead or {}).get("city_id")))
+            client_id = int(cur.fetchone()[0])
+        else:
+            cur.execute("UPDATE dbo.Clients SET EmployeeCount=? WHERE Id=? AND ISNULL(EmployeeCount,0) < ?",
+                        (int(row.get("employee_count") or 0), client_id, int(row.get("employee_count") or 0)))
+        cur.execute("SELECT TOP 1 Id FROM dbo.Subscriptions WHERE ClientId=? AND Product=? ORDER BY Id DESC", (client_id, product))
+        existing = cur.fetchone()
+        if existing:
+            # عميل رصد له اشتراك واحد لكل نظام — نجدد نفس الاشتراك بدل إضافة مكرر
+            sub_id = int(existing[0])
+            renewed = True
+            cur.execute("""UPDATE dbo.Subscriptions SET PlanName=?,SubscriptionType=N'مدفوع',SourceStatus=N'فعال',StartDate=?,EndDate=?
+                           WHERE Id=?""", (plan, start, end, sub_id))
+        else:
+            cur.execute("""INSERT INTO dbo.Subscriptions(ClientId,Product,PlanName,SubscriptionType,SourceStatus,StartDate,EndDate)
+                           OUTPUT INSERTED.Id VALUES(?,?,?,N'مدفوع',N'فعال',?,?)""", (client_id, product, plan, start, end))
+            sub_id = int(cur.fetchone()[0])
+        cur.execute("""UPDATE dbo.Quotations SET Status=N'تم الاشتراك', ClientId=?, ConvertedSubscriptionId=?, ConvertedAt=SYSDATETIME(),
+                       SubscriptionStart=?, SubscriptionEnd=?, UpdatedAt=SYSDATETIME() WHERE Id=?""",
+                    (client_id, sub_id, start, end, quote_id))
+        if lead and not lead.get("converted_client_id"):
+            cur.execute("""UPDATE dbo.Leads SET Status=N'تحولت لعميل', ConvertedClientId=?, ConvertedAt=SYSDATETIME(), UpdatedAt=SYSDATETIME()
+                           WHERE Id=?""", (client_id, lead["id"]))
+        con.commit()
+    summary = f"تحويل عرض السعر {row.get('number')} إلى اشتراك {product} ({'تجديد' if renewed else 'جديد'}) من {start} إلى {end}"
+    try:
+        execute("INSERT INTO dbo.ClientNotes(ClientId,UserId,Body) VALUES(?,?,?)", (client_id, user["id"] if user else None, summary))
+    except Exception:
+        pass
+    audit("تحويل عرض سعر لاشتراك", "quotes", quote_id, summary)
+    flash(("تم تجديد اشتراك العميل" if renewed else "تم إنشاء اشتراك العميل") + f" حتى {qsvc.arabic_date(end)} ✔", "success")
+    return redirect(url_for("client_details", client_id=client_id))
+
+
 @app.post("/quotes/<int:quote_id>/duplicate")
 @login_required
 @require_permission("quotes.create")
@@ -4801,12 +4910,12 @@ def quote_duplicate(quote_id):
         cur.execute("""
             INSERT INTO dbo.Quotations(
                 ClientId,LeadId,CompanyName,ContactName,Email,Mobile,Product,PackageName,
-                FingerprintEnabled,FaceEnabled,EmployeeCount,UsersCount,BillingCycle,PeriodCount,BonusMonths,
+                FingerprintEnabled,FaceEnabled,VoiceEnabled,EmployeeCount,UsersCount,BillingCycle,PeriodCount,BonusMonths,
                 PricePerEmployee,VatRate,PricesIncludeVat,ManualTotal,Subtotal,VatAmount,Total,
                 ValidUntil,Notes,Status,PublicToken,CreatedBy)
             OUTPUT INSERTED.Id
             SELECT ClientId,LeadId,CompanyName,ContactName,Email,Mobile,Product,PackageName,
-                FingerprintEnabled,FaceEnabled,EmployeeCount,UsersCount,BillingCycle,PeriodCount,BonusMonths,
+                FingerprintEnabled,FaceEnabled,VoiceEnabled,EmployeeCount,UsersCount,BillingCycle,PeriodCount,BonusMonths,
                 PricePerEmployee,VatRate,PricesIncludeVat,ManualTotal,Subtotal,VatAmount,Total,
                 ?,Notes,N'مسودة',?,?
             FROM dbo.Quotations WHERE Id=?
