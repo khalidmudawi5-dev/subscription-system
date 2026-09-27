@@ -3,7 +3,6 @@ setlocal EnableExtensions EnableDelayedExpansion
 chcp 65001 >nul
 cd /d "%~dp0"
 
-REM v8: يحتاج صلاحيات مسؤول حتى يقدر يوقف سيرفر DS الذي تشغّله المهمة المجدولة (تعمل بصلاحيات مرتفعة)
 net session >nul 2>&1
 if errorlevel 1 (
   echo Requesting Administrator permissions...
@@ -26,7 +25,6 @@ for /f "tokens=5" %%P in ('netstat -ano ^| findstr /R /C:":%APP_PORT% .*LISTENIN
 )
 timeout /t 2 /nobreak >nul
 
-REM طريقة تشغيل واحدة: لو المهمة المجدولة DS_Production موجودة نشغّل منها فقط
 schtasks /Query /TN "DS_Production" >nul 2>&1
 if not errorlevel 1 (
   echo Starting DS from scheduled task DS_Production...
