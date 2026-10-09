@@ -313,10 +313,10 @@
               <div class="field"><label>سعر الموظف الافتراضي (ر.س)</label><input name="quote_default_price" dir="ltr" value="{{ settings.quote_default_price }}"></div>
               <div class="field"><label>نسبة الضريبة %</label><input type="number" min="0" max="100" name="quote_vat_rate" value="{{ settings.quote_vat_rate }}"></div>
               <div class="field"><label>مدة صلاحية العرض (يوم)</label><input type="number" min="1" max="365" name="quote_validity_days" value="{{ settings.quote_validity_days }}"></div>
-              <div class="field"><label>الرابط العام للنظام (لروابط واتساب)</label><input name="quote_public_base_url" dir="ltr" value="{{ settings.quote_public_base_url }}" placeholder="https://khalid-osman.tail2726aa.ts.net"></div>
+              <div class="field"><label>الرابط العام للنظام (لروابط العملاء)</label><input name="quote_public_base_url" dir="ltr" value="{{ settings.quote_public_base_url }}" placeholder="اتركه فارغًا — يُستخدم رابط Cloudflare تلقائيًا"></div>
             </div>
             <div class="field" style="margin-top:10px"><label>شروط وأحكام الدفع (كل سطر = بند)</label><textarea name="quote_terms" rows="4">{{ settings.quote_terms }}</textarea></div>
-            <div class="cell-sub" style="margin-top:6px">تُضاف بنود الضريبة ومدة الاشتراك وتاريخ صلاحية العرض تلقائيًا. لو تُرك الرابط العام فارغًا يُستخدم رابط Tailscale Funnel تلقائيًا.</div>
+            <div class="cell-sub" style="margin-top:6px">تُضاف بنود الضريبة ومدة الاشتراك وتاريخ صلاحية العرض تلقائيًا. اترك الرابط العام فارغًا: يُستخدم رابط Cloudflare Tunnel تلقائيًا (يعمل على سفاري والآيفون)، وإن لم يكن مفعّلًا يُستخدم رابط Tailscale.</div>
           </div>
         </div>
         <div class="settings-actions"><button class="btn btn-primary" type="submit">حفظ هذا القسم</button></div>

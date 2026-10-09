@@ -1,0 +1,138 @@
+{# أقسام الـ Carousel في لوحة المعلومات — تُرسم من /dashboard/sections (طلب واحد لكل الأقسام) #}
+
+{% macro reminder_buttons(r) %}
+  {% if r.wa_link %}<a class="icon-btn" target="_blank" rel="noopener" title="تذكير عبر واتساب" href="{{ r.wa_link }}" onclick="markReminder({{ r.id }},'whatsapp')"><svg viewBox="0 0 24 24"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg></a>{% endif %}
+  {% if r.mail_link %}<a class="icon-btn" title="تذكير عبر البريد" href="{{ r.mail_link }}" onclick="markReminder({{ r.id }},'email')"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg></a>{% endif %}
+{% endmacro %}
+
+{% if section == 'expiring' %}
+  {% if d.expiring %}
+  <div class="dsc-track" aria-label="الاشتراكات القريبة من الانتهاء">
+    {% for r in d.expiring %}
+    {% set left = r.days_left if r.days_left is not none else 0 %}
+    {% set pct = (100 - (left / (d.reminder_days or 1) * 100))|round|int %}
+    <article class="dsc-card">
+      <div class="dsc-card-head">
+        <div class="avatar">{{ r.company_name[:2] }}</div>
+        <div class="dsc-card-title"><b title="{{ r.company_name }}">{{ r.company_name }}</b><span>{{ r.product }}{% if r.plan %} • {{ r.plan }}{% endif %}</span></div>
+        <span class="badge {{ r.state_class }}">{{ r.display_state }}</span>
+      </div>
+      <div class="dsc-meta">
+        <div><span>مسؤول العميل</span><b>{{ r.account_owner or '—' }}</b></div>
+        <div><span>تاريخ الانتهاء</span><b>{{ r.end_date|ar_date }}</b></div>
+      </div>
+      <div>
+        <div class="dsc-meter-top"><span>المتبقي</span><b>{% if left == 0 %}ينتهي اليوم{% else %}{{ left }} يوم{% endif %}</b></div>
+        <div class="dsc-bar {% if left <= 3 %}urgent{% endif %}"><i style="width:{{ [[pct, 6]|max, 100]|min }}%"></i></div>
+      </div>
+      <div class="dsc-actions">
+        <a class="btn btn-soft btn-sm" href="{{ url_for('client_details', client_id=r.client_id) }}">تفاصيل</a>
+        {{ reminder_buttons(r) }}
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty-state dsc-empty">لا توجد اشتراكات قريبة من الانتهاء خلال {{ d.reminder_days }} يومًا حاليًا.</div>
+  {% endif %}
+
+{% elif section == 'expired' %}
+  {% if d.expired %}
+  <div class="dsc-track" aria-label="الاشتراكات المنتهية">
+    {% for r in d.expired %}
+    <article class="dsc-card">
+      <div class="dsc-card-head">
+        <div class="avatar">{{ r.company_name[:2] }}</div>
+        <div class="dsc-card-title"><b title="{{ r.company_name }}">{{ r.company_name }}</b><span>{{ r.product }}{% if r.plan %} • {{ r.plan }}{% endif %}</span></div>
+        <span class="badge expired">منتهي</span>
+      </div>
+      <div class="dsc-meta">
+        <div><span>مسؤول العميل</span><b>{{ r.account_owner or '—' }}</b></div>
+        <div><span>انتهى في</span><b>{{ r.end_date|ar_date }}</b></div>
+      </div>
+      <div class="dsc-meter-top" style="margin:0"><span>منذ الانتهاء</span><b>{% if r.days_left is not none %}{{ -r.days_left }} يوم{% else %}—{% endif %}</b></div>
+      <div class="dsc-actions">
+        <a class="btn btn-soft btn-sm" href="{{ url_for('client_details', client_id=r.client_id) }}">تفاصيل</a>
+        {{ reminder_buttons(r) }}
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty-state dsc-empty">لا توجد اشتراكات منتهية حاليًا.</div>
+  {% endif %}
+
+{% elif section == 'latest_clients' %}
+  {% if d.latest_clients %}
+  <div class="dsc-track" aria-label="أحدث العملاء">
+    {% for c in d.latest_clients %}
+    <article class="dsc-card">
+      <div class="dsc-card-head">
+        <div class="avatar">{{ c.company_name[:2] }}</div>
+        <div class="dsc-card-title"><b title="{{ c.company_name }}">{{ c.company_name }}</b><span><span class="dsc-chip" style="display:inline-flex">{{ 'أودو' if c.customer_type == 'ODOO' else 'رصد' }}</span></span></div>
+        <span class="badge {{ c.state_class }}">{{ c.display_state }}</span>
+      </div>
+      <div class="dsc-meta">
+        <div><span>النظام</span><b>{{ c.product or '—' }}</b></div>
+        <div><span>مسؤول العميل</span><b>{{ c.account_owner or '—' }}</b></div>
+      </div>
+      <div class="dsc-meter-top" style="margin:0"><span>تاريخ الإضافة</span><b>{{ (c.created_at.date() if c.created_at and c.created_at.date is defined else c.created_at)|ar_date }}</b></div>
+      <div class="dsc-actions">
+        <a class="btn btn-soft btn-sm" href="{{ url_for('client_details', client_id=c.id) }}">تفاصيل</a>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty-state dsc-empty">لا يوجد عملاء مسجلون بعد.</div>
+  {% endif %}
+
+{% elif section == 'latest_leads' %}
+  {% if d.latest_leads %}
+  <div class="dsc-track" aria-label="أحدث الفرص">
+    {% for l in d.latest_leads %}
+    <article class="dsc-card">
+      <div class="dsc-card-head">
+        <div class="avatar">{{ l.company_name[:2] }}</div>
+        <div class="dsc-card-title"><b title="{{ l.company_name }}">{{ l.company_name }}</b><span>{{ l.contact_name or l.source or '—' }}</span></div>
+        <span class="badge {% if l.status=='مؤهلة' %}pending{% elif l.status=='تم التواصل' %}warning{% else %}muted{% endif %}">{{ l.status }}</span>
+      </div>
+      <div class="dsc-meta">
+        <div><span>الفرصة / الاهتمام</span><b title="{{ l.interest or '' }}">{{ l.interest or '—' }}</b></div>
+        <div><span>المسؤول</span><b>{{ l.owner or '—' }}</b></div>
+      </div>
+      <div class="dsc-meter-top" style="margin:0;align-items:center"><span>آخر تحديث</span>
+        {% if l.needs_follow_up %}<span class="dsc-chip warn">تحتاج متابعة • {{ l.idle_days }} يوم</span>{% else %}<b>{{ (l.last_update.date() if l.last_update and l.last_update.date is defined else l.last_update)|ar_date }}</b>{% endif %}
+      </div>
+      <div class="dsc-actions">
+        <a class="btn btn-soft btn-sm" href="{{ url_for('lead_edit', lead_id=l.id) }}">تفاصيل</a>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty-state dsc-empty">لا توجد فرص مفتوحة تحتاج متابعة حاليًا.</div>
+  {% endif %}
+
+{% elif section == 'alerts' %}
+  {% set ICONS = {
+    'clock': '<path d="M12 7v5l3 2"/><circle cx="12" cy="12" r="9"/>',
+    'alert': '<path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>',
+    'task': '<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
+    'lead': '<path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"/>',
+    'quote': '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8"/>',
+    'support': '<circle cx="12" cy="12" r="9"/><path d="M8 15h8"/><path d="M9 9h.01"/><path d="M15 9h.01"/>'
+  } %}
+  {% if d.alerts %}
+  <div class="dsc-track" aria-label="التنبيهات المهمة">
+    {% for a in d.alerts %}
+    <a class="dsc-card dsc-alert tone-{{ a.tone }}" href="{{ a.url }}">
+      <span class="dsc-alert-ic"><svg viewBox="0 0 24 24">{{ ICONS[a.icon]|safe }}</svg></span>
+      <span class="dsc-alert-txt"><small>{{ a.kind }}</small><b title="{{ a.title }}">{{ a.title }}</b><span title="{{ a.sub }}">{{ a.sub }}</span></span>
+    </a>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty-state dsc-empty">لا توجد تنبيهات مهمة حاليًا 👍</div>
+  {% endif %}
+{% endif %}

@@ -829,18 +829,17 @@ def dashboard():
     chart_stop1 = active_pct
     chart_stop2 = active_pct + expiring_pct
 
-    reminders = fetchall("""
-        SELECT TOP 12 s.Id AS id,s.ClientId AS client_id,s.Product AS product,s.PlanName AS [plan],
-               s.SubscriptionType AS subscription_type,s.SourceStatus AS source_status,
-               s.StartDate AS start_date,s.EndDate AS end_date,
-               c.CompanyName AS company_name,c.Email AS email,c.Mobile AS mobile,c.CustomerType AS customer_type
-        FROM dbo.Subscriptions s
-        INNER JOIN dbo.Clients c ON c.Id=s.ClientId
-        WHERE ISNULL(s.SourceStatus,N'') NOT IN (N'منتهي',N'محذوف') AND s.EndDate BETWEEN ? AND ?
-        ORDER BY s.EndDate ASC
-    """, (today, d_reminder))
-    for row in reminders:
-        row["days_left"] = days_left(row["end_date"])
+    # قائمة "تنبيهات انتهاء الاشتراكات" القديمة انتقلت إلى Carousel (الاشتراكات القريبة من
+    # الانتهاء) الذي يُحمَّل عبر /dashboard/sections — فلا نكرر نفس الاستعلام هنا.
+    user = current_user()
+    perms = _dashboard_permissions(user)
+    leads_open = None
+    if perms["leads"]:
+        leads_open = fetchone("""SELECT COUNT(*) AS c FROM dbo.Leads
+                                 WHERE Status NOT IN (N'تحولت لعميل',N'مرفوضة')""")["c"]
+    odoo_clients_count = None
+    if perms["odoo"]:
+        odoo_clients_count = fetchone("SELECT COUNT(*) AS c FROM dbo.Clients WHERE CustomerType=N'ODOO'")["c"]
     support_due = fetchall("""
         SELECT TOP 10 sc.Id AS id,sc.ClientId AS client_id,sc.StartDate AS start_date,
                sc.EndDate AS end_date,sc.Status AS status,sc.Owner AS owner,sc.Notes AS notes,
@@ -856,9 +855,225 @@ def dashboard():
         expiring=expiring,expired=expired,open_tickets=open_tickets,
         chart_total=chart_total,active_pct=active_pct,expiring_pct=expiring_pct,
         expired_pct=expired_pct,chart_stop1=chart_stop1,chart_stop2=chart_stop2,
-        reminders=reminders,support_due=support_due,
+        support_due=support_due,
         reminder_days=reminder_days,support_reminder_days=support_days,
+        leads_open=leads_open, odoo_clients_count=odoo_clients_count,
+        dash=perms,
     )
+
+
+# ===========================================================================
+# Dashboard — أقسام الـ Carousel (الاشتراكات القريبة/المنتهية، أحدث العملاء، أحدث
+# الفرص، التنبيهات). تُجلب كلها في طلب واحد (/dashboard/sections) بعد فتح الصفحة،
+# مع فلترة الصلاحيات على السيرفر (لا يُستعلم عن أي قسم لا يملك المستخدم صلاحيته).
+# ===========================================================================
+DASHBOARD_CAROUSEL_LIMIT = 15
+DASHBOARD_STALE_LEAD_DAYS = 7
+
+
+def _dashboard_permissions(user):
+    odoo_enabled = get_bool_setting("odoo_enabled", True)
+    clients = has_permission(user, "clients.view")
+    odoo = odoo_enabled and has_permission(user, "odoo_clients.view")
+    return {
+        "clients": clients,
+        "odoo": odoo,
+        "any_clients": clients or odoo,
+        "leads": has_permission(user, "leads.view"),
+        "quotes": has_permission(user, "quotes.view"),
+        "contact": has_permission(user, "clients.contact"),
+        "support": support_module_enabled() and has_permission(user, "support.view"),
+    }
+
+
+def _dashboard_type_filter(perms, alias="c"):
+    """يحصر العملاء في الأنواع المسموحة للمستخدم (رصد / أودو)."""
+    types = []
+    if perms["clients"]:
+        types.append("N'RASD'")
+    if perms["odoo"]:
+        types.append("N'ODOO'")
+    return f"{alias}.CustomerType IN ({','.join(types)})" if types else "1=0"
+
+
+def _dashboard_sections_data(user):
+    perms = _dashboard_permissions(user)
+    today = date.today()
+    reminder_days = get_int_setting("reminder_days", 15)
+    limit = DASHBOARD_CAROUSEL_LIMIT
+    data = {"perms": perms, "reminder_days": reminder_days}
+    whatsapp_enabled = get_bool_setting("whatsapp_enabled", True)
+    email_enabled = get_bool_setting("email_enabled", True)
+
+    def _decorate_subscription(row):
+        row["days_left"] = days_left(row["end_date"])
+        row["display_state"], row["state_class"] = display_state(row["source_status"], row["end_date"])
+        row["wa_link"] = row["mail_link"] = ""
+        if perms["contact"]:
+            msg = reminder_text(row["company_name"], row["product"], row["end_date"], row["days_left"])
+            phone = normalize_phone(row.get("mobile"))
+            if phone and whatsapp_enabled:
+                row["wa_link"] = f"https://wa.me/{phone}?text={quote(msg)}"
+            if row.get("email") and email_enabled:
+                row["mail_link"] = f"mailto:{row['email']}?subject={quote('تذكير بتجديد الاشتراك')}&body={quote(msg)}"
+        return row
+
+    if perms["any_clients"]:
+        type_filter = _dashboard_type_filter(perms)
+        sub_cols = f"""
+            SELECT TOP {limit} s.Id AS id, s.ClientId AS client_id, s.Product AS product, s.PlanName AS [plan],
+                   s.SourceStatus AS source_status, s.EndDate AS end_date,
+                   c.CompanyName AS company_name, c.Email AS email, c.Mobile AS mobile,
+                   c.AccountOwner AS account_owner, c.CustomerType AS customer_type
+            FROM dbo.Subscriptions s INNER JOIN dbo.Clients c ON c.Id=s.ClientId
+        """
+        data["expiring"] = [_decorate_subscription(r) for r in fetchall(sub_cols + f"""
+            WHERE {type_filter} AND ISNULL(s.SourceStatus,N'') NOT IN (N'منتهي',N'محذوف')
+              AND s.EndDate BETWEEN ? AND ?
+            ORDER BY s.EndDate ASC, s.Id ASC
+        """, (today, today + timedelta(days=reminder_days)))]
+        data["expired"] = [_decorate_subscription(r) for r in fetchall(sub_cols + f"""
+            WHERE {type_filter} AND (ISNULL(s.SourceStatus,N'') IN (N'منتهي',N'محذوف') OR (s.EndDate IS NOT NULL AND s.EndDate<?))
+            ORDER BY CASE WHEN s.EndDate IS NULL THEN 1 ELSE 0 END, s.EndDate DESC, s.Id DESC
+        """, (today,))]
+        latest = fetchall(f"""
+            SELECT TOP {limit} c.Id AS id, c.CompanyName AS company_name, c.CustomerType AS customer_type,
+                   c.AccountOwner AS account_owner, c.CreatedAt AS created_at,
+                   ls.Product AS product, ls.SourceStatus AS source_status, ls.EndDate AS end_date, ls.Id AS sub_id
+            FROM dbo.Clients c
+            OUTER APPLY (
+                SELECT TOP 1 s.Id, s.Product, s.SourceStatus, s.EndDate FROM dbo.Subscriptions s
+                WHERE s.ClientId=c.Id
+                ORDER BY CASE WHEN s.EndDate IS NULL THEN 1 ELSE 0 END, s.EndDate DESC, s.Id DESC
+            ) ls
+            WHERE {type_filter}
+            ORDER BY c.CreatedAt DESC, c.Id DESC
+        """)
+        for r in latest:
+            if r["sub_id"]:
+                r["display_state"], r["state_class"] = display_state(r["source_status"], r["end_date"])
+            else:
+                r["display_state"], r["state_class"] = "بدون اشتراك", "muted"
+        data["latest_clients"] = latest
+
+    if perms["leads"]:
+        leads_rows = fetchall(f"""
+            SELECT TOP {limit} l.Id AS id, l.CompanyName AS company_name, l.ContactName AS contact_name,
+                   l.Interest AS interest, l.Source AS source, l.Status AS status, l.Owner AS owner,
+                   COALESCE(l.UpdatedAt, l.CreatedAt) AS last_update
+            FROM dbo.Leads l
+            WHERE l.Status NOT IN (N'تحولت لعميل',N'مرفوضة')
+            ORDER BY COALESCE(l.UpdatedAt, l.CreatedAt) DESC, l.Id DESC
+        """)
+        for r in leads_rows:
+            last = safe_date(r["last_update"])
+            r["idle_days"] = (today - last).days if last else None
+            r["needs_follow_up"] = r["idle_days"] is not None and r["idle_days"] >= DASHBOARD_STALE_LEAD_DAYS
+        data["latest_leads"] = leads_rows
+
+    data["alerts"] = _dashboard_alerts(perms, today, data)
+    return data
+
+
+def _dashboard_alerts(perms, today, data):
+    """تنبيهات مهمة مختصرة، كل تنبيه قابل للنقر وينقل للعنصر المرتبط به."""
+    alerts = []
+    for r in (data.get("expiring") or []):
+        if r["days_left"] is not None and r["days_left"] <= 7:
+            alerts.append({"tone": "warning", "icon": "clock", "kind": "اشتراك سينتهي قريبًا",
+                           "title": r["company_name"],
+                           "sub": f"{r['product']} — " + ("ينتهي اليوم" if r["days_left"] == 0 else f"متبقي {r['days_left']} يوم"),
+                           "url": url_for("client_details", client_id=r["client_id"]), "sort": 1 + (r["days_left"] or 0) / 100})
+    recent_expired = [r for r in (data.get("expired") or []) if r["days_left"] is not None and -30 <= r["days_left"] < 0]
+    for r in recent_expired[:4]:
+        alerts.append({"tone": "danger", "icon": "alert", "kind": "اشتراك انتهى",
+                       "title": r["company_name"], "sub": f"{r['product']} — منذ {-r['days_left']} يوم",
+                       "url": url_for("client_details", client_id=r["client_id"]), "sort": 0})
+    if perms["any_clients"]:
+        tasks = fetchall(f"""
+            SELECT TOP 5 t.Id AS id, t.ClientId AS client_id, t.Title AS title, t.DueDate AS due_date,
+                   c.CompanyName AS company_name
+            FROM dbo.ClientTasks t INNER JOIN dbo.Clients c ON c.Id=t.ClientId
+            WHERE t.Status=N'مفتوحة' AND t.DueDate IS NOT NULL AND t.DueDate<=? AND {_dashboard_type_filter(perms)}
+            ORDER BY t.DueDate ASC
+        """, (today,))
+        for t in tasks:
+            late = (today - safe_date(t["due_date"])).days if safe_date(t["due_date"]) else 0
+            alerts.append({"tone": "warning" if late == 0 else "danger", "icon": "task", "kind": "عميل يحتاج متابعة",
+                           "title": t["company_name"], "sub": t["title"] + (" — مستحقة اليوم" if late == 0 else f" — متأخرة {late} يوم"),
+                           "url": url_for("client_details", client_id=t["client_id"], tab="activities"), "sort": 0.5})
+    for l in [x for x in (data.get("latest_leads") or []) if x["needs_follow_up"]][:4]:
+        alerts.append({"tone": "info", "icon": "lead", "kind": "فرصة بدون تحديث",
+                       "title": l["company_name"], "sub": f"آخر تحديث منذ {l['idle_days']} يوم — {l['status']}",
+                       "url": url_for("lead_edit", lead_id=l["id"]), "sort": 2})
+    if perms["quotes"]:
+        try:
+            responses = fetchall("""
+                SELECT TOP 6 Id AS id, CompanyName AS company_name, Status AS status, ResponseName AS response_name,
+                       ResponseReason AS response_reason, ResponseAt AS response_at
+                FROM dbo.Quotations
+                WHERE IsDeleted=0 AND ResponseAt IS NOT NULL AND ResponseSeen=0
+                ORDER BY ResponseAt DESC
+            """)
+        except Exception:
+            responses = []
+        for rr in responses:
+            accepted = rr["status"] == "مقبول"
+            alerts.append({"tone": "info" if accepted else "danger", "icon": "quote",
+                           "kind": "العميل وافق على العرض ✔" if accepted else "العميل رفض العرض",
+                           "title": rr["company_name"],
+                           "sub": " — ".join(x for x in [
+                               f"بواسطة {rr['response_name']}" if rr.get("response_name") else "",
+                               "" if accepted else (rr.get("response_reason") or ""),
+                           ] if x) or "اضغط لعرض التفاصيل",
+                           "url": url_for("quote_edit", quote_id=rr["id"]), "sort": -1})
+        try:
+            quotes_rows = fetchall("""
+                SELECT TOP 5 Id AS id, QuoteNumber AS number, CompanyName AS company_name, Status AS status, ValidUntil AS valid_until
+                FROM dbo.Quotations
+                WHERE IsDeleted=0 AND NOT (ResponseAt IS NOT NULL AND ResponseSeen=0)
+                  AND (Status=N'مقبول' OR (Status=N'مرسل' AND ValidUntil BETWEEN ? AND ?))
+                ORDER BY CASE WHEN Status=N'مقبول' THEN 0 ELSE 1 END, ValidUntil ASC
+            """, (today, today + timedelta(days=3)))
+        except Exception:
+            quotes_rows = []
+        for q_row in quotes_rows:
+            accepted = q_row["status"] == "مقبول"
+            alerts.append({"tone": "info" if accepted else "warning", "icon": "quote",
+                           "kind": "عرض مقبول بانتظار الاشتراك" if accepted else "عرض سعر تنتهي صلاحيته",
+                           "title": q_row["company_name"],
+                           "sub": "حوّله لاشتراك بعد السداد" if accepted else f"صالح حتى {safe_date(q_row['valid_until'])}",
+                           "url": url_for("quote_edit", quote_id=q_row["id"]), "sort": 1.5})
+    if perms["support"]:
+        due = fetchall("""
+            SELECT TOP 4 sc.ClientId AS client_id, sc.EndDate AS end_date, c.CompanyName AS company_name
+            FROM dbo.SupportContracts sc INNER JOIN dbo.Clients c ON c.Id=sc.ClientId
+            WHERE sc.EndDate IS NOT NULL AND sc.EndDate BETWEEN ? AND ?
+            ORDER BY sc.EndDate ASC
+        """, (today, today + timedelta(days=get_int_setting("support_reminder_days", 15))))
+        for d in due:
+            alerts.append({"tone": "warning", "icon": "support", "kind": "عقد دعم سينتهي",
+                           "title": d["company_name"], "sub": f"نهاية الدعم {safe_date(d['end_date'])}",
+                           "url": url_for("client_details", client_id=d["client_id"]), "sort": 2.5})
+    alerts.sort(key=lambda a: a["sort"])
+    return alerts[:DASHBOARD_CAROUSEL_LIMIT]
+
+
+@app.get("/dashboard/sections")
+@login_required
+def dashboard_sections():
+    """طلب واحد يرجّع HTML لكل أقسام الـ Carousel في الـ Dashboard."""
+    try:
+        data = _dashboard_sections_data(current_user())
+        html = {}
+        for key in ("expiring", "expired", "latest_clients", "latest_leads", "alerts"):
+            if key in data:
+                html[key] = render_template("_dashboard_sections.html", section=key, d=data)
+        return jsonify(ok=True, sections=html)
+    except Exception as exc:
+        print("Dashboard sections error:", exc)
+        traceback.print_exc()
+        return jsonify(ok=False, message="تعذر تحميل أقسام لوحة المعلومات."), 500
 
 
 
@@ -3154,7 +3369,7 @@ def export_reports_pdf():
     try:
         with tempfile.TemporaryDirectory(prefix="ds_report_") as tmp:
             root=Path(tmp);html_path=root/"report.html";pdf_path=root/"DS_Report.pdf";profile=root/"profile";html_path.write_text(html_doc,encoding="utf-8")
-            cmd=[browser,"--headless=new","--disable-gpu","--no-first-run","--disable-extensions","--no-pdf-header-footer",f"--user-data-dir={profile}",f"--print-to-pdf={pdf_path}",html_path.resolve().as_uri()]
+            cmd=[browser,"--headless=new","--disable-gpu","--no-sandbox","--no-first-run","--disable-extensions","--no-pdf-header-footer",f"--user-data-dir={profile}",f"--print-to-pdf={pdf_path}",html_path.resolve().as_uri()]
             result=subprocess.run(cmd,capture_output=True,text=True,timeout=180)
             if result.returncode!=0 or not pdf_path.exists() or pdf_path.stat().st_size==0:
                 flash("تعذر إنشاء PDF. جرّب Excel أو قلّل نطاق التقرير.","error");return redirect(url_for("reports"))
@@ -3416,6 +3631,7 @@ tbody tr:nth-child(even) {{ background:{c_alt}; }}
             command = [
                 browser,
                 "--headless=new",
+                "--no-sandbox",
                 "--disable-gpu",
                 "--no-first-run",
                 "--disable-extensions",
@@ -4191,7 +4407,7 @@ def requirements_report_pdf():
             profile = root / "profile"
             html_path.write_text(html_doc, encoding="utf-8")
             cmd = [
-                browser, "--headless=new", "--disable-gpu", "--no-first-run", "--disable-extensions",
+                browser, "--headless=new", "--disable-gpu", "--no-sandbox", "--no-first-run", "--disable-extensions",
                 "--no-pdf-header-footer", f"--user-data-dir={profile}", f"--print-to-pdf={pdf_path}",
                 html_path.resolve().as_uri(),
             ]
@@ -4236,6 +4452,8 @@ QUOTE_COLUMNS = """
     q.FingerprintEnabled AS fingerprint, q.FaceEnabled AS face, q.VoiceEnabled AS voice,
     q.ConvertedSubscriptionId AS converted_subscription_id, q.ConvertedAt AS converted_at,
     q.SubscriptionStart AS subscription_start, q.SubscriptionEnd AS subscription_end,
+    q.ResponseAt AS response_at, q.ResponseName AS response_name, q.ResponseReason AS response_reason,
+    q.ResponseNote AS response_note, q.ResponseSeen AS response_seen,
     q.EmployeeCount AS employee_count, q.UsersCount AS users_count,
     q.BillingCycle AS billing_cycle, q.PeriodCount AS period_count, q.BonusMonths AS bonus_months,
     q.PricePerEmployee AS price_per_employee, q.VatRate AS vat_rate, q.PricesIncludeVat AS prices_include_vat,
@@ -4377,33 +4595,81 @@ def _quote_pdf_bytes(r):
 
 
 def _quote_filename(r):
-    # نفس عنوان الإيميل: "عرض سعر رصد التواجد - اسم الشركة" (الرمز | غير مسموح في أسماء ملفات ويندوز)
+    # اسم الملف في الإيميل وواتساب والتحميل: "عرض سعر - اسم المنشأة" (الرمز | غير مسموح في أسماء ملفات ويندوز)
     safe_company = re.sub(r'[\\/:*?"<>|\r\n\t]+', " ", r.get("company_name") or "").strip()[:80]
-    name = f"عرض سعر {r.get('product') or 'رصد التواجد'} - {safe_company}" if safe_company else f"عرض سعر {r.get('product') or 'رصد التواجد'}"
+    name = f"عرض سعر - {safe_company}" if safe_company else "عرض سعر"
     return re.sub(r"\s+", " ", name).strip() + ".pdf"
 
 
-def _quote_public_url(r):
+_PUBLIC_BASE_CACHE = {"url": "", "at": 0.0}
+
+
+_CLOUDFLARED_CACHE = {"mtime": None, "url": ""}
+CLOUDFLARED_LOG = BASE_DIR / "data" / "logs" / "cloudflared.log"
+
+
+def _cloudflared_url():
+    """رابط Cloudflare Quick Tunnel الحالي (https://xxxx.trycloudflare.com) من سجل cloudflared.
+    الرابط يتغير فقط عند إعادة تشغيل cloudflared (مثلًا بعد إعادة تشغيل الجهاز)."""
+    try:
+        if not CLOUDFLARED_LOG.exists():
+            return ""
+        mtime = CLOUDFLARED_LOG.stat().st_mtime
+        if _CLOUDFLARED_CACHE["mtime"] == mtime:
+            return _CLOUDFLARED_CACHE["url"]
+        with open(CLOUDFLARED_LOG, "rb") as fh:
+            fh.seek(0, 2)
+            size = fh.tell()
+            fh.seek(max(0, size - 200_000))
+            text = fh.read().decode("utf-8", errors="ignore")
+        found = re.findall(r"https://[a-z0-9-]+\.trycloudflare\.com", text)
+        _CLOUDFLARED_CACHE.update({"mtime": mtime, "url": found[-1] if found else ""})
+        return _CLOUDFLARED_CACHE["url"]
+    except Exception:
+        return ""
+
+
+def _public_base_url():
+    """الرابط العام للنظام بالترتيب: الإعدادات ← Cloudflare Tunnel ← Tailscale Funnel ← رابط الطلب الحالي."""
     base = (get_setting("quote_public_base_url") or "").strip()
-    if not base:
+    if base:
+        return base.rstrip("/")
+    cf = _cloudflared_url()
+    if cf:
+        return cf
+    if request.host.endswith(".ts.net"):
+        return request.host_url.rstrip("/")
+    if time.time() - _PUBLIC_BASE_CACHE["at"] > 600:
         try:
-            base = _tailscale_info().get("public_url") or ""
+            _PUBLIC_BASE_CACHE["url"] = (_tailscale_info().get("public_url") or "").rstrip("/")
         except Exception:
-            base = ""
-    if not base:
-        base = request.host_url
-    return base.rstrip("/") + url_for("quote_public_pdf", token=r["public_token"])
+            _PUBLIC_BASE_CACHE["url"] = ""
+        _PUBLIC_BASE_CACHE["at"] = time.time()
+    return _PUBLIC_BASE_CACHE["url"] or request.host_url.rstrip("/")
 
 
-def _quote_share_text(r, link=None):
+def _quote_public_url(r, pdf=False):
+    """رابط العميل (بدون تسجيل دخول): صفحة العرض والرد عليه، أو ملف PDF مباشرة."""
+    if not r.get("public_token"):
+        return ""
+    endpoint = "quote_public_pdf" if pdf else "quote_public_page"
+    return _public_base_url() + url_for(endpoint, token=r["public_token"])
+
+
+QUOTE_REJECT_REASONS = ["السعر أعلى من المتوقع", "التوقيت غير مناسب حاليًا", "اخترنا حلًا آخر", "لا نحتاج الخدمة حاليًا", "أخرى"]
+
+
+def _quote_share_text(r, link=None, respond_link=None):
     co = _quote_company()
     greet = r.get("contact_name") or r.get("company_name") or ""
     lines = [
         f"السلام عليكم {greet}،",
         "",
-        f"يسعدنا مشاركتكم عرض سعر نظام {r.get('product') or 'رصد التواجد'} (رقم {r.get('number')}).",
+        f"يسعدنا مشاركتكم عرض سعر نظام {r.get('product') or 'رصد التواجد'}.",
         f"الإجمالي: {qsvc.fmt_money(r.get('total'))} ر.س شامل الضريبة.",
     ]
+    if respond_link:
+        lines += ["", "لعرض العرض والرد عليه بالموافقة أو الرفض:", respond_link]
     if link:
         lines += ["", f"لتحميل العرض: {link}"]
     lines += ["", "نسعد بخدمتكم،", co["name"]]
@@ -4456,7 +4722,9 @@ def _quote_form_context(quote, values):
         "sub_end_preview": _quote_subscription_end(quote, date.today()).isoformat() if quote else "",
         "whatsapp_api_ready": qsvc.whatsapp_api_configured(),
         "email_ready": bool(get_setting("smtp_host") and (get_setting("smtp_sender_email") or get_setting("smtp_username"))),
-        "share_text": _quote_share_text(quote, "{رابط العرض}") if quote else "",
+        "respond_link": _quote_public_url(quote) if quote else "",
+        "share_text": _quote_share_text(quote, respond_link=_quote_public_url(quote)) if quote else "",
+        "reject_reasons": QUOTE_REJECT_REASONS,
         "email_subject": f"عرض سعر نظام {quote.get('product')} — {quote.get('company_name')}" if quote else "",
         "pdf_filename": _quote_filename(quote) if quote else "",
     }
@@ -4480,7 +4748,7 @@ def quotes():
         where.append("q.Status=N'تم الاشتراك'")
     if q:
         like = f"%{q}%"
-        where.append("(q.CompanyName LIKE ? OR q.QuoteNumber LIKE ? OR q.ContactName LIKE ? OR q.Mobile LIKE ?)")
+        where.append("(q.CompanyName LIKE ? OR q.Email LIKE ? OR q.ContactName LIKE ? OR q.Mobile LIKE ?)")
         params += [like, like, like, like]
     if status:
         where.append("q.Status=?")
@@ -4590,6 +4858,11 @@ def quote_edit(quote_id):
         audit("تعديل عرض سعر", "quotes", quote_id, data["company_name"])
         flash("تم حفظ عرض السعر.", "success")
         return redirect(url_for("quote_edit", quote_id=quote_id))
+    if quote.get("response_at") and not quote.get("response_seen"):
+        try:
+            execute("UPDATE dbo.Quotations SET ResponseSeen=1 WHERE Id=?", (quote_id,))
+        except Exception:
+            pass
     values = dict(quote)
     values["total"] = quote["total"]
     return render_template("quote_form.html", **_quote_form_context(quote, values))
@@ -4615,10 +4888,7 @@ def quote_pdf(quote_id):
                      download_name=_quote_filename(quote))
 
 
-@app.get("/q/<token>")
-def quote_public_pdf(token):
-    """رابط عام (بدون تسجيل دخول) لتحميل ملف العرض — يُرسل للعميل في واتساب.
-    محمي برمز عشوائي طويل خاص بكل عرض، ويتوقف عند حذف العرض."""
+def _quote_by_token(token):
     if not token or len(token) < 20:
         abort(404)
     row = fetchone(f"""
@@ -4628,13 +4898,93 @@ def quote_public_pdf(token):
     """, (token,))
     if not row:
         abort(404)
+    return row
+
+
+def _quote_public_state(row):
+    """حالة صفحة العميل: responded / converted / expired / rejected_internal / open"""
+    if row.get("converted_subscription_id"):
+        return "converted"
+    if row.get("response_at"):
+        return "responded"
+    if row.get("status") in ("مرفوض",):
+        return "closed"
+    valid = safe_date(row.get("valid_until"))
+    if row.get("status") == "منتهي" or (valid and valid < date.today()):
+        return "expired"
+    return "open"
+
+
+@app.get("/q/<token>")
+def quote_public_page(token):
+    """صفحة العميل العامة (بدون تسجيل دخول): ملخص العرض + ملف PDF + أزرار الموافقة/الرفض.
+    محمية برمز عشوائي طويل خاص بكل عرض، وتتوقف عند حذف العرض."""
+    row = _quote_by_token(token)
+    return render_template(
+        "quote_public.html", q=_quote_view(row), r=row, co=_quote_company(),
+        state=_quote_public_state(row), reject_reasons=QUOTE_REJECT_REASONS, token=token,
+        done=request.args.get("done"),
+    )
+
+
+@app.get("/q/<token>/pdf")
+def quote_public_pdf(token):
+    row = _quote_by_token(token)
     try:
         pdf = _quote_pdf_bytes(row)
     except Exception as exc:
         print("Public quote PDF error:", exc)
         return Response("تعذر تجهيز الملف حاليًا، حاول بعد قليل.", status=503, mimetype="text/plain; charset=utf-8")
-    return send_file(io.BytesIO(pdf), mimetype="application/pdf", as_attachment=False,
+    return send_file(io.BytesIO(pdf), mimetype="application/pdf",
+                     as_attachment=request.args.get("download") == "1",
                      download_name=_quote_filename(row))
+
+
+@app.post("/q/<token>/respond")
+def quote_public_respond(token):
+    row = _quote_by_token(token)
+    if (request.form.get("website") or "").strip():      # حقل مخفي ضد الرسائل الآلية
+        abort(400)
+    state = _quote_public_state(row)
+    if state != "open":
+        return redirect(url_for("quote_public_page", token=token))
+    action = request.form.get("action")
+    name = (request.form.get("name") or "").strip()[:200]
+    note = (request.form.get("note") or "").strip()[:1000]
+    reason = (request.form.get("reason") or "").strip()
+    reason = reason if reason in QUOTE_REJECT_REASONS else None
+    if action == "accept":
+        if not name or request.form.get("agree") != "1":
+            flash("الرجاء كتابة الاسم وتأكيد الموافقة على العرض.", "error")
+            return redirect(url_for("quote_public_page", token=token) + "#respond")
+        status, summary = "مقبول", f"وافق العميل على عرض السعر عبر الرابط — الاسم: {name}"
+        reason = None
+    elif action == "reject":
+        status, summary = "مرفوض", "رفض العميل عرض السعر عبر الرابط" + (f" — السبب: {reason}" if reason else "") + (f" — الاسم: {name}" if name else "")
+    else:
+        abort(400)
+    if note:
+        summary += f" — ملاحظة: {note}"
+    ip = (request.headers.get("X-Forwarded-For") or request.remote_addr or "").split(",")[0].strip()[:64]
+    updated = execute("""
+        UPDATE dbo.Quotations
+        SET Status=?, ResponseAt=SYSDATETIME(), ResponseName=?, ResponseReason=?, ResponseNote=?, ResponseIp=?,
+            ResponseSeen=0, UpdatedAt=SYSDATETIME()
+        WHERE Id=? AND ResponseAt IS NULL AND ConvertedSubscriptionId IS NULL
+    """, (status, name or None, reason, note or None, ip, row["id"]))
+    if updated:
+        try:
+            if row.get("client_id"):
+                execute("INSERT INTO dbo.ClientNotes(ClientId,UserId,Body) VALUES(?,?,?)", (row["client_id"], None, summary))
+            elif row.get("lead_id"):
+                _add_lead_note(row["lead_id"], summary, is_system=True)
+        except Exception:
+            pass
+        try:
+            audit("رد العميل على عرض السعر", "quotes", row["id"], summary)
+        except Exception:
+            pass
+    return redirect(url_for("quote_public_page", token=token, done=action))
 
 
 @app.post("/quotes/<int:quote_id>/send/email")
@@ -4644,7 +4994,7 @@ def quote_send_email(quote_id):
     quote = _quote_get(quote_id)
     recipient = (request.form.get("recipient") or quote.get("email") or "").strip()
     subject = (request.form.get("subject") or "").strip() or f"عرض سعر نظام {quote['product']} — {quote['company_name']}"
-    body = (request.form.get("message") or "").strip() or _quote_share_text(quote)
+    body = (request.form.get("message") or "").strip() or _quote_share_text(quote, respond_link=_quote_public_url(quote))
     try:
         pdf = _quote_pdf_bytes(quote)
     except Exception as exc:
@@ -4654,7 +5004,7 @@ def quote_send_email(quote_id):
     if ok:
         if recipient and recipient != (quote.get("email") or ""):
             execute("UPDATE dbo.Quotations SET Email=? WHERE Id=?", (recipient, quote_id))
-        _quote_mark_sent(quote, "email", f"إرسال عرض السعر {quote['number']} بالبريد إلى {recipient}")
+        _quote_mark_sent(quote, "email", f"إرسال عرض السعر بالبريد إلى {recipient}")
         flash(f"تم إرسال عرض السعر إلى {recipient}.", "success")
     else:
         flash(message, "error")
@@ -4677,10 +5027,10 @@ def quote_send_whatsapp(quote_id):
         except Exception as exc:
             flash(f"تعذر إنشاء ملف PDF: {exc}", "error")
             return redirect(url_for("quote_edit", quote_id=quote_id))
-        caption = _quote_share_text(row)
+        caption = _quote_share_text(row, respond_link=_quote_public_url(row))
         ok, message = qsvc.send_whatsapp_document(phone, pdf, _quote_filename(row), caption)
         if ok:
-            _quote_mark_sent(row, "whatsapp", f"إرسال عرض السعر {row['number']} كملف عبر واتساب إلى {phone}")
+            _quote_mark_sent(row, "whatsapp", f"إرسال عرض السعر كملف عبر واتساب إلى {phone}")
             flash(message, "success")
         else:
             flash(message, "error")
@@ -4689,11 +5039,11 @@ def quote_send_whatsapp(quote_id):
     # الوضع الافتراضي: فتح واتساب برسالة جاهزة تحتوي رابط تحميل الملف
     link = _quote_public_url(row)
     text = (request.form.get("message") or "").strip()
-    text = text.replace("{رابط العرض}", link) if text else _quote_share_text(row, link)
+    text = text.replace("{رابط العرض}", link) if text else _quote_share_text(row, respond_link=link)
     if link not in text:
         text += f"\n\nلتحميل العرض: {link}"
     digits = normalize_phone(phone) if phone else ""
-    _quote_mark_sent(row, "whatsapp", f"مشاركة رابط عرض السعر {row['number']} عبر واتساب {phone}".strip())
+    _quote_mark_sent(row, "whatsapp", f"مشاركة رابط عرض السعر عبر واتساب {phone}".strip())
     wa_url = f"https://wa.me/{digits}?text={quote(text)}" if digits else f"https://wa.me/?text={quote(text)}"
     return redirect(wa_url)
 
@@ -4724,7 +5074,7 @@ def _quote_build_eml(row, to, subject, message):
     if to:
         msg["To"] = to
     msg["Subject"] = subject or f"عرض سعر نظام {row['product']} — {row['company_name']}"
-    msg.set_content(message or _quote_share_text(row))
+    msg.set_content(message or _quote_share_text(row, respond_link=_quote_public_url(row)))
     msg.add_attachment(_quote_pdf_bytes(row), maintype="application", subtype="pdf", filename=_quote_filename(row))
     return msg.as_bytes()
 
@@ -4748,7 +5098,7 @@ def quote_local_email_draft(quote_id):
         data = _quote_build_eml(row, to, (request.form.get("subject") or "").strip(), (request.form.get("message") or "").strip())
         folder = QUOTE_FILES_DIR / "drafts"
         folder.mkdir(parents=True, exist_ok=True)
-        path = folder / f"{row['number']}_{datetime.now():%Y%m%d_%H%M%S}.eml"
+        path = folder / f"quote_{row['id']}_{datetime.now():%Y%m%d_%H%M%S}.eml"
         path.write_bytes(data)
         _open_on_this_pc(path)
     except Exception as exc:
@@ -4756,7 +5106,7 @@ def quote_local_email_draft(quote_id):
         return jsonify(ok=False, message=f"تعذر فتح الرسالة في Outlook: {exc}")
     if to and to != (row.get("email") or ""):
         execute("UPDATE dbo.Quotations SET Email=? WHERE Id=?", (to, quote_id))
-    _quote_mark_sent(row, "email", f"تجهيز رسالة بريد بعرض السعر {row['number']} إلى {to or '—'} من Outlook")
+    _quote_mark_sent(row, "email", f"تجهيز رسالة بريد بعرض السعر إلى {to or '—'} من Outlook")
     return jsonify(ok=True)
 
 
@@ -4768,7 +5118,20 @@ def quote_email_eml(quote_id):
     data = _quote_build_eml(row, (request.args.get("to") or "").strip(),
                             (request.args.get("subject") or "").strip(), (request.args.get("message") or "").strip())
     return send_file(io.BytesIO(data), mimetype="message/rfc822", as_attachment=True,
-                     download_name=f"عرض سعر {row['number']}.eml")
+                     download_name=_quote_filename(row)[:-4] + ".eml")
+
+
+@app.post("/quotes/<int:quote_id>/mark-sent")
+@login_required
+@require_permission("quotes.send")
+def quote_mark_sent(quote_id):
+    row = _quote_get(quote_id)
+    channel = "email" if request.form.get("channel") == "email" else "whatsapp"
+    phone = (request.form.get("phone") or "").strip()
+    if phone and phone != (row.get("mobile") or ""):
+        execute("UPDATE dbo.Quotations SET Mobile=? WHERE Id=?", (phone, quote_id))
+    _quote_mark_sent(row, channel, f"مشاركة ملف عرض السعر عبر واتساب {phone}".strip())
+    return jsonify(ok=True)
 
 
 @app.post("/quotes/<int:quote_id>/local/clipboard")
@@ -4809,7 +5172,7 @@ def quote_local_clipboard(quote_id):
         return jsonify(ok=False, message=f"تعذر نسخ الملف تلقائيًا ({exc}).")
     if phone and phone != (row.get("mobile") or ""):
         execute("UPDATE dbo.Quotations SET Mobile=? WHERE Id=?", (phone, quote_id))
-    _quote_mark_sent(row, "whatsapp", f"فتح محادثة واتساب {phone} لإرسال ملف عرض السعر {row['number']}")
+    _quote_mark_sent(row, "whatsapp", f"فتح محادثة واتساب {phone} لإرسال ملف عرض السعر")
     return jsonify(ok=True)
 
 
@@ -4864,7 +5227,7 @@ def quote_convert(quote_id):
                 INSERT INTO dbo.Clients(CompanyName,Email,Mobile,SourceOverallStatus,EmployeeCount,AccountOwner,CustomerType,Notes,CityId)
                 OUTPUT INSERTED.Id VALUES(?,?,?,N'نشط',?,?,N'RASD',?,?)
             """, (row["company_name"], row.get("email"), row.get("mobile"), int(row.get("employee_count") or 0),
-                  owner, f"أُنشئ من عرض السعر {row.get('number')}", (lead or {}).get("city_id")))
+                  owner, "أُنشئ من عرض سعر", (lead or {}).get("city_id")))
             client_id = int(cur.fetchone()[0])
         else:
             cur.execute("UPDATE dbo.Clients SET EmployeeCount=? WHERE Id=? AND ISNULL(EmployeeCount,0) < ?",
@@ -4888,7 +5251,7 @@ def quote_convert(quote_id):
             cur.execute("""UPDATE dbo.Leads SET Status=N'تحولت لعميل', ConvertedClientId=?, ConvertedAt=SYSDATETIME(), UpdatedAt=SYSDATETIME()
                            WHERE Id=?""", (client_id, lead["id"]))
         con.commit()
-    summary = f"تحويل عرض السعر {row.get('number')} إلى اشتراك {product} ({'تجديد' if renewed else 'جديد'}) من {start} إلى {end}"
+    summary = f"تحويل عرض السعر إلى اشتراك {product} ({'تجديد' if renewed else 'جديد'}) من {start} إلى {end}"
     try:
         execute("INSERT INTO dbo.ClientNotes(ClientId,UserId,Body) VALUES(?,?,?)", (client_id, user["id"] if user else None, summary))
     except Exception:
@@ -4934,7 +5297,7 @@ def quote_duplicate(quote_id):
 def quote_delete(quote_id):
     quote = _quote_get(quote_id)
     execute("UPDATE dbo.Quotations SET IsDeleted=1, PublicToken=NULL, UpdatedAt=SYSDATETIME() WHERE Id=?", (quote_id,))
-    audit("حذف عرض سعر", "quotes", quote_id, quote.get("number"))
+    audit("حذف عرض سعر", "quotes", quote_id, quote.get("company_name"))
     flash("تم حذف عرض السعر.", "success")
     return redirect(url_for("quotes"))
 

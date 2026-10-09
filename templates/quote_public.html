@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>عرض سعر — {{ q.company_name }}</title>
+<style>
+@font-face{font-family:'DSQ';font-weight:400;src:url('{{ url_for("static", filename="quote/ibm-plex-sans-arabic-arabic-400-normal.woff2") }}') format('woff2');unicode-range:U+0600-06FF,U+0750-077F,U+FB50-FDFF,U+FE70-FEFF}
+@font-face{font-family:'DSQ';font-weight:700;src:url('{{ url_for("static", filename="quote/ibm-plex-sans-arabic-arabic-700-normal.woff2") }}') format('woff2');unicode-range:U+0600-06FF,U+0750-077F,U+FB50-FDFF,U+FE70-FEFF}
+@font-face{font-family:'DSQ';font-weight:400;src:url('{{ url_for("static", filename="quote/ibm-plex-sans-arabic-latin-400-normal.woff2") }}') format('woff2');unicode-range:U+0000-00FF,U+2000-206F}
+@font-face{font-family:'DSQ';font-weight:700;src:url('{{ url_for("static", filename="quote/ibm-plex-sans-arabic-latin-700-normal.woff2") }}') format('woff2');unicode-range:U+0000-00FF,U+2000-206F}
+:root{--navy:#0a2a66;--blue:#1a5fd0;--sky:#eaf1fc;--ink:#1b2638;--muted:#66758c;--line:#e2e8f2;--soft:#f5f8fd;--ok:#1f8a4c;--ok-soft:#e7f6ec;--bad:#c8434a;--bad-soft:#fdecec;--gold:#f2b21b}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font-family:'DSQ','Segoe UI',Tahoma,Arial,sans-serif;background:var(--soft);color:var(--ink);font-size:15px;line-height:1.7}
+.wrap{max-width:720px;margin:0 auto;padding:16px 16px 40px}
+.hero{background:linear-gradient(150deg,var(--navy),var(--blue));color:#fff;border-radius:20px;padding:22px 20px 26px;position:relative;overflow:hidden}
+.hero:after{content:"";position:absolute;left:-40px;bottom:-60px;width:200px;height:200px;background:repeating-linear-gradient(135deg,rgba(255,255,255,.12) 0 12px,transparent 12px 24px);border-radius:28px}
+.logo{background:#fff;border-radius:12px;padding:8px 12px;display:inline-block}
+.logo img{height:34px;display:block}
+.hero small{display:block;margin-top:18px;color:#cddcf7;font-size:13px}
+.hero h1{margin:2px 0 0;font-size:24px;line-height:1.4}
+.hero h1 span{color:var(--gold)}
+.to{margin-top:10px;font-size:14px;color:#e3ebfb;position:relative;z-index:1}
+.to b{color:#fff;font-size:16px}
+.card{background:#fff;border:1px solid var(--line);border-radius:18px;padding:18px;margin-top:14px;box-shadow:0 8px 24px rgba(10,42,102,.06)}
+.card h2{margin:0 0 12px;font-size:17px;color:var(--navy)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.item{background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.item small{display:block;color:var(--muted);font-size:12px}
+.item b{font-size:15px}
+.total{margin-top:12px;border-radius:14px;background:linear-gradient(135deg,var(--navy),var(--blue));color:#fff;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;gap:10px}
+.total span{color:#dbe6fb;font-size:13px}
+.total b{font-size:24px;white-space:nowrap}
+.total b small{font-size:13px;font-weight:400;opacity:.85;margin-right:4px}
+.rows{margin-top:10px;font-size:13.5px;color:var(--muted)}
+.rows div{display:flex;justify-content:space-between;padding:4px 2px}
+.rows b{color:var(--ink)}
+.offer{margin-top:10px;background:#fff8e6;border:1px dashed #efc257;color:#7a5a00;border-radius:12px;padding:10px 12px;font-size:13.5px}
+.btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+.btn{flex:1 1 180px;display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:12px;padding:13px 16px;font:inherit;font-weight:700;font-size:15px;border:1.5px solid var(--line);background:#fff;color:var(--ink);text-decoration:none;cursor:pointer}
+.btn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.btn.ok{background:var(--ok);border-color:var(--ok);color:#fff}
+.btn.bad{background:#fff;border-color:var(--bad);color:var(--bad)}
+.btn.primary{background:var(--navy);border-color:var(--navy);color:#fff}
+.choice{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.choice .btn{padding:18px 12px;font-size:16px}
+.panel{display:none;margin-top:14px;border-radius:14px;padding:14px;border:1.5px solid var(--line)}
+.panel.show{display:block}
+.panel.accept{border-color:var(--ok);background:var(--ok-soft)}
+.panel.reject{border-color:var(--bad);background:var(--bad-soft)}
+label.f{display:block;font-size:13px;font-weight:700;margin:10px 0 5px}
+input[type=text],select,textarea{width:100%;font:inherit;font-size:15px;border:1.5px solid var(--line);border-radius:10px;padding:10px 12px;background:#fff;color:var(--ink)}
+textarea{min-height:80px;resize:vertical}
+.agree{display:flex;gap:8px;align-items:flex-start;margin-top:12px;font-size:13.5px}
+.agree input{width:18px;height:18px;margin-top:3px;flex:0 0 auto}
+.hp{position:absolute;width:1px;height:1px;padding:0;border:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);opacity:0;pointer-events:none}
+.msg{border-radius:16px;padding:20px;text-align:center;margin-top:14px}
+.msg .ic{width:56px;height:56px;border-radius:50%;display:grid;place-items:center;margin:0 auto 8px;font-size:28px}
+.msg.ok{background:var(--ok-soft);border:1.5px solid var(--ok)}
+.msg.ok .ic{background:var(--ok);color:#fff}
+.msg.bad{background:var(--bad-soft);border:1.5px solid var(--bad)}
+.msg.bad .ic{background:var(--bad);color:#fff}
+.msg.info{background:var(--sky);border:1.5px solid var(--blue)}
+.msg.info .ic{background:var(--blue);color:#fff}
+.msg h3{margin:0 0 4px;font-size:19px}
+.msg p{margin:0;color:var(--muted);font-size:14px}
+.flash{margin-top:14px;border-radius:12px;padding:10px 14px;background:var(--bad-soft);color:var(--bad);font-weight:700;font-size:14px}
+.foot{text-align:center;color:var(--muted);font-size:12.5px;margin-top:20px;line-height:1.9}
+.foot a{color:var(--blue);text-decoration:none}
+.num{direction:ltr;unicode-bidi:isolate}
+@media(max-width:480px){.grid{grid-template-columns:1fr 1fr}.hero h1{font-size:21px}.choice{grid-template-columns:1fr}.total b{font-size:21px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hero">
+    <div class="logo"><img src="{{ url_for('static', filename='quote/company_logo.png') }}" alt="{{ co.name }}"></div>
+    <small>عرض سعر</small>
+    <h1>نظام <span>{{ q.product }}</span> — {{ q.package_name }}</h1>
+    <div class="to">مقدم إلى: <b>{{ q.company_name }}</b></div>
+  </div>
+
+  {% with messages = get_flashed_messages(with_categories=true) %}{% for cat, m in messages %}<div class="flash">{{ m }}</div>{% endfor %}{% endwith %}
+
+  <div class="card">
+    <h2>ملخص العرض</h2>
+    <div class="grid">
+      <div class="item"><small>عدد الموظفين</small><b class="num">{{ q.employees_text }}</b></div>
+      <div class="item"><small>عدد المستخدمين</small><b class="num">{{ q.users_text }}</b></div>
+      <div class="item"><small>نوع الاشتراك</small><b>{{ q.cycle_label }}</b></div>
+      <div class="item"><small>مدة الاشتراك</small><b>{{ q.duration_text }}{% if q.bonus_months %} + {{ q.bonus_text }} مجانًا{% endif %}</b></div>
+      <div class="item" style="grid-column:1/-1"><small>تقنيات التحقق من الهوية</small><b>{{ q.id_methods_text or '—' }}</b></div>
+    </div>
+    {% if q.bonus_months %}<div class="offer">🎁 عرض خاص: {{ q.bonus_text }} إضافية مجانًا — مدة الاشتراك الفعلية {{ q.total_months_text }}.</div>{% endif %}
+    <div class="rows">
+      <div><span>سعر الموظف {{ q.price_unit }}</span><b><span class="num">{{ q.price_text }}</span> ر.س {{ '(شامل الضريبة)' if q.include_vat else '(قبل الضريبة)' }}</b></div>
+      <div><span>المبلغ قبل الضريبة</span><b><span class="num">{{ q.subtotal_text }}</span> ر.س</b></div>
+      <div><span>ضريبة القيمة المضافة ({{ q.vat_rate_text }}%)</span><b><span class="num">{{ q.vat_text }}</span> ر.س</b></div>
+    </div>
+    <div class="total"><span>الإجمالي شامل الضريبة</span><b><span class="num">{{ q.total_text }}</span><small>ر.س</small></b></div>
+    {% if q.notes %}<div class="offer" style="background:#f5f8fd;border-color:#c9d6ee;color:#34425a">{{ q.notes }}</div>{% endif %}
+    <div class="btns">
+      <a class="btn primary" href="{{ url_for('quote_public_pdf', token=token) }}" target="_blank" rel="noopener"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>عرض ملف العرض</a>
+      <a class="btn" href="{{ url_for('quote_public_pdf', token=token, download=1) }}"><svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>تحميل PDF</a>
+    </div>
+    {% if state == 'open' and r.valid_until %}<div class="rows" style="margin-top:8px;text-align:center;display:block">العرض صالح حتى <b>{{ q.valid_until_text }}</b></div>{% endif %}
+  </div>
+
+  {# ===================== الرد على العرض ===================== #}
+  {% if state == 'responded' or done %}
+    {% if r.status == 'مقبول' %}
+    <div class="msg ok"><div class="ic">✓</div><h3>شكرًا لكم، تم استلام موافقتكم على العرض</h3>
+      <p>{% if r.response_name %}بواسطة {{ r.response_name }} — {% endif %}{{ r.response_at|ar_date if r.response_at else '' }}<br>سيتواصل معكم فريقنا قريبًا لاستكمال إجراءات الاشتراك.</p></div>
+    {% elif r.status == 'مرفوض' %}
+    <div class="msg bad"><div class="ic">✕</div><h3>تم استلام ردّكم، شكرًا لوقتكم</h3>
+      <p>{% if r.response_reason %}السبب: {{ r.response_reason }}<br>{% endif %}يسعدنا خدمتكم في أي وقت، ولا تترددوا في التواصل معنا.</p></div>
+    {% else %}
+    <div class="msg info"><div class="ic">✓</div><h3>تم استلام ردّكم</h3><p>شكرًا لكم.</p></div>
+    {% endif %}
+  {% elif state == 'converted' %}
+    <div class="msg ok"><div class="ic">✓</div><h3>تم تفعيل اشتراككم</h3><p>شكرًا لثقتكم — نتمنى لكم تجربة موفقة مع نظام {{ q.product }}.</p></div>
+  {% elif state == 'expired' %}
+    <div class="msg info"><div class="ic">!</div><h3>انتهت صلاحية هذا العرض</h3><p>للحصول على عرض محدّث، يسعدنا تواصلكم معنا عبر الوسائل أدناه.</p></div>
+  {% elif state == 'closed' %}
+    <div class="msg info"><div class="ic">!</div><h3>هذا العرض مغلق</h3><p>للاستفسار يسعدنا تواصلكم معنا عبر الوسائل أدناه.</p></div>
+  {% else %}
+  <div class="card" id="respond">
+    <h2>ما رأيكم في العرض؟</h2>
+    <div class="choice">
+      <button type="button" class="btn ok" data-open="accept"><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>موافقة على العرض</button>
+      <button type="button" class="btn bad" data-open="reject"><svg viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>رفض العرض</button>
+    </div>
+
+    <form class="panel accept" id="p-accept" method="post" action="{{ url_for('quote_public_respond', token=token) }}">
+      <input type="hidden" name="action" value="accept">
+      <input class="hp" type="text" name="website" tabindex="-1" autocomplete="off">
+      <label class="f" for="a-name">الاسم *</label>
+      <input type="text" id="a-name" name="name" required maxlength="200" placeholder="اسم الشخص الموافق">
+      <label class="f" for="a-note">ملاحظة (اختياري)</label>
+      <textarea id="a-note" name="note" maxlength="1000" placeholder="مثال: نرغب ببدء الاشتراك من بداية الشهر القادم"></textarea>
+      <label class="agree"><input type="checkbox" name="agree" value="1" required><span>أوافق على عرض السعر بالإجمالي <b><span class="num">{{ q.total_text }}</span> ر.س</b> شامل الضريبة، وعلى الشروط الواردة في العرض.</span></label>
+      <div class="btns"><button class="btn ok" type="submit">تأكيد الموافقة</button></div>
+    </form>
+
+    <form class="panel reject" id="p-reject" method="post" action="{{ url_for('quote_public_respond', token=token) }}">
+      <input type="hidden" name="action" value="reject">
+      <input class="hp" type="text" name="website" tabindex="-1" autocomplete="off">
+      <label class="f" for="r-reason">سبب الرفض (اختياري)</label>
+      <select id="r-reason" name="reason"><option value="">— اختر السبب —</option>{% for x in reject_reasons %}<option>{{ x }}</option>{% endfor %}</select>
+      <label class="f" for="r-name">الاسم (اختياري)</label>
+      <input type="text" id="r-name" name="name" maxlength="200">
+      <label class="f" for="r-note">ملاحظة (اختياري)</label>
+      <textarea id="r-note" name="note" maxlength="1000" placeholder="يسعدنا معرفة ما يمكننا تحسينه"></textarea>
+      <div class="btns"><button class="btn bad" type="submit" style="background:var(--bad);color:#fff">تأكيد الرفض</button></div>
+    </form>
+  </div>
+  {% endif %}
+
+  <div class="foot">
+    <b>{{ co.name }}</b><br>
+    {% if co.phone %}<span class="num">{{ co.phone }}</span>{% endif %}{% if co.email %} • <a href="mailto:{{ co.email }}">{{ co.email }}</a>{% endif %}{% if co.website %} • <a href="https://{{ co.website|replace('https://','')|replace('http://','') }}" target="_blank" rel="noopener">{{ co.website }}</a>{% endif %}
+  </div>
+</div>
+<script>
+document.querySelectorAll('[data-open]').forEach(function(b){
+  b.addEventListener('click', function(){
+    var t = b.getAttribute('data-open');
+    document.querySelectorAll('.panel').forEach(function(p){ p.classList.toggle('show', p.id === 'p-' + t); });
+    var f = document.getElementById('p-' + t); if (f) { f.scrollIntoView({behavior:'smooth', block:'center'}); var i = f.querySelector('input[type=text]:not(.hp),select'); if (i) setTimeout(function(){ i.focus(); }, 350); }
+  });
+});
+document.querySelectorAll('form.panel').forEach(function(f){
+  f.addEventListener('submit', function(){ var s = f.querySelector('button[type=submit]'); if (s) { s.disabled = true; s.textContent = 'جاري الإرسال...'; } });
+});
+</script>
+</body>
+</html>

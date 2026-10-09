@@ -25,7 +25,7 @@
 
 <section class="panel">
   <div class="panel-header">
-    <div><h2>{% if tab=='converted' %}العروض التي تحوّلت لاشتراك{% else %}قائمة العروض{% endif %}</h2><p>{% if tab=='converted' %}عملاء اعتمدوا العرض وتم تفعيل اشتراكهم — افتح ملف المشترك مباشرة.{% else %}ابحث باسم المنشأة أو رقم العرض أو الجوال.{% endif %}</p></div>
+    <div><h2>{% if tab=='converted' %}العروض التي تحوّلت لاشتراك{% else %}قائمة العروض{% endif %}</h2><p>{% if tab=='converted' %}عملاء اعتمدوا العرض وتم تفعيل اشتراكهم — افتح ملف المشترك مباشرة.{% else %}ابحث باسم المنشأة أو الإيميل أو الجوال.{% endif %}</p></div>
   </div>
   <details class="panel-body" style="padding-bottom:0">
     <summary class="cell-sub" style="cursor:pointer;font-weight:700">ما معنى كل حالة؟</summary>
@@ -35,7 +35,7 @@
   </details>
   <div class="panel-body">
     <form class="filters" method="get">{% if tab=='converted' %}<input type="hidden" name="tab" value="converted">{% endif %}
-      <div class="field"><label>بحث</label><input name="q" value="{{ q }}" placeholder="اسم المنشأة، رقم العرض، جهة الاتصال أو الجوال"></div>
+      <div class="field"><label>بحث</label><input name="q" value="{{ q }}" placeholder="اسم المنشأة، الإيميل، جهة الاتصال أو الجوال"></div>
       <div class="field"><label>الحالة</label><select name="status"><option value="">كل الحالات</option>{% for s in quote_statuses %}<option value="{{ s }}" {% if status==s %}selected{% endif %}>{{ status_info[s].label }}</option>{% endfor %}</select></div>
       <button class="btn btn-dark">بحث</button>
       <a class="btn btn-light" href="{{ url_for('quotes') }}">مسح</a>
@@ -46,7 +46,6 @@
     <table class="table">
       <thead>
         <tr>
-          <th>رقم العرض</th>
           <th>المنشأة</th>
           <th>الموظفون</th>
           <th>الاشتراك</th>
@@ -59,18 +58,17 @@
       <tbody>
       {% for r in items %}
         <tr>
-          <td class="nowrap"><div class="cell-main"><a href="{{ url_for('quote_edit', quote_id=r.id) }}">{{ r.number }}</a></div><div class="cell-sub">{{ r.created_by_name or '' }}</div></td>
           <td>
             <div class="client-cell">
               <div class="avatar">{{ r.company_name[:2] }}</div>
-              <div><div class="client-name">{{ r.company_name }}</div><div class="client-sub">{{ r.contact_name or r.mobile or r.email or '—' }}</div></div>
+              <div><div class="client-name"><a href="{{ url_for('quote_edit', quote_id=r.id) }}" style="color:inherit">{{ r.company_name }}</a></div><div class="client-sub">{{ r.email or r.mobile or r.contact_name or '—' }}{% if r.created_by_name %} • {{ r.created_by_name }}{% endif %}</div></div>
             </div>
           </td>
           <td><div class="cell-main">{{ r.employee_count }} موظف</div><div class="cell-sub">{{ r.users_count }} مستخدم</div></td>
           <td><div class="cell-main">{{ r.cycle_label }}{% if r.bonus_months %} <span class="cell-sub">+ {{ r.bonus_months }} شهر مجانًا</span>{% endif %}</div><div class="cell-sub">{{ [('بصمة الإصبع' if r.fingerprint else ''), ('بصمة الوجه' if r.face else ''), ('بصمة الصوت' if r.voice else '')]|select|join(' • ') }}</div></td>
           <td class="nowrap"><div class="cell-main"><b>{{ r.total_text }}</b> ر.س</div></td>
           <td class="nowrap">{% if r.converted_subscription_id %}<div class="cell-main">حتى {{ r.subscription_end|ar_date if r.subscription_end else '—' }}</div><div class="cell-sub">من {{ r.subscription_start|ar_date if r.subscription_start else '—' }}</div>{% else %}<div class="cell-main">{{ r.quote_date|ar_date }}</div>{% if r.last_sent_at %}<div class="cell-sub">أُرسل {{ 'بريد' if r.last_sent_channel=='email' else 'واتساب' }}</div>{% endif %}{% endif %}</td>
-          <td>{% set si = status_info.get(r.status, {'label': r.status, 'badge': 'muted', 'desc': ''}) %}<span class="badge {{ si.badge }}" title="{{ si.desc }}">{{ si.label }}</span></td>
+          <td>{% set si = status_info.get(r.status, {'label': r.status, 'badge': 'muted', 'desc': ''}) %}<span class="badge {{ si.badge }}" title="{{ si.desc }}">{{ si.label }}</span>{% if r.response_at %}<div class="cell-sub" style="margin-top:3px">{{ '🔔 ' if not r.response_seen else '' }}ردّ العميل عبر الرابط</div>{% endif %}</td>
           <td>
             <div class="actions">
               <a class="icon-btn" title="فتح / تعديل" href="{{ url_for('quote_edit', quote_id=r.id) }}"><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></a>
@@ -80,7 +78,7 @@
           </td>
         </tr>
       {% else %}
-        <tr><td colspan="8"><div class="empty-state">{% if tab=='converted' %}لا يوجد عروض تحوّلت لاشتراك بعد — افتح العرض واضغط (تحويل لاشتراك فعلي) بعد اشتراك العميل.{% else %}لا توجد عروض أسعار بعد.{% endif %}{% if can('quotes.create') %} <a href="{{ url_for('quote_new') }}">أنشئ أول عرض</a>{% endif %}</div></td></tr>
+        <tr><td colspan="7"><div class="empty-state">{% if tab=='converted' %}لا يوجد عروض تحوّلت لاشتراك بعد — افتح العرض واضغط (تحويل لاشتراك فعلي) بعد اشتراك العميل.{% else %}لا توجد عروض أسعار بعد.{% endif %}{% if can('quotes.create') %} <a href="{{ url_for('quote_new') }}">أنشئ أول عرض</a>{% endif %}</div></td></tr>
       {% endfor %}
       </tbody>
     </table>

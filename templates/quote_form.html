@@ -29,6 +29,21 @@
 .qf-sum-row{display:flex;justify-content:space-between;padding:9px 15px;border-bottom:1px solid var(--line-soft);font-size:11px}
 .qf-sum-row span{color:var(--muted)}
 .qf-sum-row b{font-weight:800}
+.qf-mode-note{padding:9px 15px;font-size:10.5px;line-height:1.7;font-weight:700;background:var(--gold-soft);color:#7c6318;border-bottom:1px solid var(--line-soft)}
+.qf-mode-note.ex{background:var(--green-100);color:var(--green-800)}
+.qf-calc{padding:10px 15px 12px;display:flex;flex-direction:column;gap:6px;font-size:11px;background:var(--surface-soft)}
+.qf-calc div{display:flex;justify-content:space-between;gap:8px}
+.qf-calc span{color:var(--muted)}
+.qf-calc b{font-weight:800}
+.qf-calc .plus b{color:var(--warning)}
+.qf-calc .eq{border-top:1.5px dashed var(--line);padding-top:7px;font-size:12.5px}
+.qf-calc .eq span{color:var(--text);font-weight:800}
+.qf-calc .eq b{color:var(--green-700);font-size:14px}
+.qf-vatmode{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;border:1px dashed var(--line);border-radius:12px;background:var(--surface-soft)}
+.qf-vatmode-q{font-size:11.5px;font-weight:800}
+.qf-vatmode small{font-weight:600;opacity:.8}
+@keyframes qf-flash{0%{transform:scale(1)}40%{transform:scale(1.06)}100%{transform:scale(1)}}
+.qf-flash{animation:qf-flash .45s ease;display:inline-block}
 .qf-badge{display:inline-block;margin-top:6px;background:rgba(255,255,255,.18);border-radius:99px;padding:3px 10px;font-size:10px;font-weight:700}
 .qf-total-field{position:relative}
 .qf-total-field .reset{position:absolute;left:8px;top:29px;font-size:10px;border:0;background:var(--gold-soft);color:#7c6318;border-radius:6px;padding:3px 7px;cursor:pointer;display:none}
@@ -58,13 +73,23 @@
 .qf-convert h3{margin:0;font-size:13px;font-weight:800;color:var(--green-900)}
 .qf-convert .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .qf-convert.done{border-color:var(--line);background:var(--surface-soft)}
+.qf-response{border-radius:14px;padding:13px;border:1.5px solid var(--line);background:var(--surface-soft)}
+.qf-response h3{margin:0 0 6px;font-size:13px;font-weight:800}
+.qf-response.ok{border-color:var(--green-700);background:var(--green-100)}
+.qf-response.ok h3{color:var(--green-800)}
+.qf-response.bad{border-color:var(--danger);background:var(--danger-soft)}
+.qf-response.bad h3{color:var(--danger)}
+.qf-link{border:1px dashed var(--line);border-radius:12px;padding:10px 12px;background:var(--surface-soft)}
+.qf-link label{display:block;font-size:10.5px;font-weight:800;margin-bottom:5px}
+.qf-link-row{display:flex;gap:6px}
+.qf-link-row input{flex:1;min-width:0;font-size:10.5px;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--text)}
 .qf-meta{font-size:10px;color:var(--muted);line-height:1.9;padding:10px 13px;border:1px dashed var(--line);border-radius:12px;background:var(--surface-soft)}
 </style>
 
 <div class="topbar">
   <div>
-    <h1>{% if quote %}عرض سعر {{ quote.number }}{% else %}عرض سعر جديد{% endif %}</h1>
-    <p>{% if quote %}{{ quote.company_name }} — عدّل البيانات ثم احفظ، وبعدها صدّر PDF أو أرسله للعميل.{% else %}أدخل بيانات العميل والباقة والسعر، ثم احفظ لتتمكن من التصدير والإرسال.{% endif %}</p>
+    <h1>{% if quote %}عرض سعر — {{ quote.company_name }}{% else %}عرض سعر جديد{% endif %}</h1>
+    <p>{% if quote %}عدّل البيانات ثم احفظ، وبعدها صدّر PDF أو أرسله للعميل.{% else %}أدخل بيانات العميل والباقة والسعر، ثم احفظ لتتمكن من التصدير والإرسال.{% endif %}</p>
   </div>
   <div class="actions">
     <a class="btn btn-light" href="{{ url_for('quotes') }}">رجوع للقائمة</a>
@@ -136,14 +161,15 @@
       <div class="field"><label id="period_label">عدد السنوات</label><input type="number" min="1" max="120" name="period_count" id="period_count" value="{{ v.period_count or 1 }}"></div>
       <div class="field"><label>شهور إضافية مجانًا (عرض)</label><input type="number" min="0" max="60" name="bonus_months" id="bonus_months" value="{{ v.bonus_months or 0 }}"></div>
 
+      <div class="qf-vatmode" style="grid-column:1/-1">
+        <span class="qf-vatmode-q">سعر الموظف اللي بتدخله:</span>
+        <div class="qf-seg" role="radiogroup">
+          <label><input type="radio" name="prices_include_vat" value="1" {% if v.prices_include_vat %}checked{% endif %}>شامل الضريبة</label>
+          <label><input type="radio" name="prices_include_vat" value="0" {% if not v.prices_include_vat %}checked{% endif %}>قبل الضريبة <small>(تُضاف <span class="vat-r">15</span>%)</small></label>
+        </div>
+      </div>
       <div class="field"><label id="price_label">سعر الموظف سنويًا (ر.س)</label><input type="number" step="0.01" min="0" name="price_per_employee" id="price" value="{{ v.price_per_employee }}"></div>
       <div class="field"><label>نسبة الضريبة %</label><input type="number" step="0.01" min="0" max="100" name="vat_rate" id="vat_rate" value="{{ v.vat_rate }}"></div>
-      <div class="field"><label>طريقة السعر</label>
-        <select name="prices_include_vat" id="include_vat">
-          <option value="1" {% if v.prices_include_vat %}selected{% endif %}>سعر الموظف شامل الضريبة</option>
-          <option value="0" {% if not v.prices_include_vat %}selected{% endif %}>سعر الموظف قبل الضريبة</option>
-        </select>
-      </div>
       <div class="field qf-total-field {% if v.manual_total %}manual{% endif %}" id="total_wrap">
         <label>الإجمالي شامل الضريبة (ر.س)</label>
         <input type="number" step="0.01" min="0" name="total" id="total" value="{{ v.total if v.total is not none else '' }}">
@@ -172,16 +198,39 @@
       <div class="big"><span id="s_total">0</span><span>ر.س</span></div>
       <span class="qf-badge" id="s_duration">—</span>
     </div>
-    <div class="qf-sum-row"><span>عدد الموظفين</span><b id="s_emp">0</b></div>
-    <div class="qf-sum-row"><span>سعر الموظف</span><b id="s_price">0</b></div>
-    <div class="qf-sum-row"><span>قبل الضريبة</span><b id="s_sub">0</b></div>
-    <div class="qf-sum-row" style="border:0"><span>الضريبة</span><b id="s_vat">0</b></div>
+    <div class="qf-mode-note" id="s_mode">—</div>
+    <div class="qf-sum-row"><span>سعر الموظف قبل الضريبة</span><b id="s_price_ex">0</b></div>
+    <div class="qf-sum-row"><span>سعر الموظف شامل الضريبة</span><b id="s_price_inc">0</b></div>
+    <div class="qf-sum-row"><span>عدد الموظفين × المدة</span><b id="s_units">0</b></div>
+    <div class="qf-calc">
+      <div><span>المبلغ قبل الضريبة</span><b id="s_sub">0</b></div>
+      <div class="plus"><span>+ ضريبة القيمة المضافة (<span class="vat-r">15</span>%)</span><b id="s_vat">0</b></div>
+      <div class="eq"><span>= الإجمالي شامل الضريبة</span><b id="s_total2">0</b></div>
+    </div>
   </div>
 
   {% if quote %}
   <div class="qf-actions-grid">
     <a class="btn btn-dark report-export-link" data-export-format="PDF" href="{{ url_for('quote_pdf', quote_id=quote.id, download=1) }}">تحميل PDF</a>
     <a class="btn btn-light" target="_blank" href="{{ url_for('quote_pdf', quote_id=quote.id) }}">معاينة</a>
+  </div>
+
+  {% if quote.response_at %}
+  <div class="qf-response {{ 'ok' if quote.status == 'مقبول' else ('bad' if quote.status == 'مرفوض' else '') }}">
+    <h3>{% if quote.status == 'مقبول' or quote.converted_subscription_id %}✔ العميل وافق على العرض{% elif quote.status == 'مرفوض' %}✕ العميل رفض العرض{% else %}رد العميل{% endif %}</h3>
+    <div class="qf-hint">
+      {% if quote.response_name %}الاسم: <b>{{ quote.response_name }}</b><br>{% endif %}
+      {% if quote.response_reason %}السبب: <b>{{ quote.response_reason }}</b><br>{% endif %}
+      {% if quote.response_note %}ملاحظة: {{ quote.response_note }}<br>{% endif %}
+      وقت الرد: {{ quote.response_at|ar_date }}
+    </div>
+  </div>
+  {% endif %}
+
+  <div class="qf-link">
+    <label>رابط العميل (عرض العرض + الموافقة/الرفض)</label>
+    <div class="qf-link-row"><input type="text" readonly value="{{ respond_link }}" id="respondLink" dir="ltr"><button type="button" class="btn btn-light btn-sm" id="copyRespond">نسخ</button></div>
+    <div class="qf-hint">يُضاف تلقائيًا لرسائل الواتساب والإيميل. يعمل طالما النظام والرابط الخارجي شغّالين.</div>
   </div>
 
   {% if quote.converted_subscription_id %}
@@ -258,7 +307,6 @@
   {% endif %}
 
   <div class="qf-meta">
-    رقم العرض: <b>{{ quote.number }}</b><br>
     أُنشئ بواسطة: {{ quote.created_by_name or '—' }} — {{ quote.created_at|ar_date }}<br>
     {% if quote.last_sent_at %}آخر إرسال: {{ quote.last_sent_at|ar_date }} ({{ 'بريد' if quote.last_sent_channel=='email' else 'واتساب' }}){% else %}لم يُرسل بعد{% endif %}
   </div>
@@ -270,7 +318,7 @@
 
 {% if quote %}
 <form id="dupForm" method="post" action="{{ url_for('quote_duplicate', quote_id=quote.id) }}"></form>
-<form id="delForm" method="post" action="{{ url_for('quote_delete', quote_id=quote.id) }}" data-confirm="حذف عرض السعر {{ quote.number }} نهائيًا؟" data-confirm-label="حذف"></form>
+<form id="delForm" method="post" action="{{ url_for('quote_delete', quote_id=quote.id) }}" data-confirm="حذف عرض سعر {{ quote.company_name }} نهائيًا؟" data-confirm-label="حذف"></form>
 {% endif %}
 
 <script>
@@ -278,22 +326,23 @@
   const $ = id => document.getElementById(id);
   const form = $('quoteForm');
   const emp = $('employee_count'), periods = $('period_count'), bonus = $('bonus_months'),
-        price = $('price'), vat = $('vat_rate'), incl = $('include_vat'), total = $('total'),
+        price = $('price'), vat = $('vat_rate'), total = $('total'),
         mode = $('total_mode'), wrap = $('total_wrap');
   const num = el => { const n = parseFloat(String(el.value || '').replace(/,/g,'')); return isNaN(n) ? 0 : n; };
   const fmt = n => { const r = Math.round(n * 100) / 100; return r.toLocaleString('en-US', {minimumFractionDigits: r % 1 ? 2 : 0, maximumFractionDigits: 2}); };
   const cycle = () => (form.querySelector('input[name="billing_cycle"]:checked') || {}).value || 'annual';
   const monthsText = n => n === 1 ? 'شهر واحد' : n === 2 ? 'شهران' : (n >= 3 && n <= 10 ? n + ' أشهر' : n + ' شهرًا');
 
+  const incOn = () => ((form.querySelector('input[name="prices_include_vat"]:checked') || {}).value || '1') === '1';
   function labels(){
     const annual = cycle() === 'annual';
     $('period_label').textContent = annual ? 'عدد السنوات' : 'عدد الأشهر';
-    $('price_label').textContent = (annual ? 'سعر الموظف سنويًا' : 'سعر الموظف شهريًا') + ' (ر.س)';
+    $('price_label').textContent = (annual ? 'سعر الموظف سنويًا' : 'سعر الموظف شهريًا') + (incOn() ? ' — شامل الضريبة' : ' — قبل الضريبة') + ' (ر.س)';
   }
 
   function calc(fromTotal){
     const units = Math.max(1, num(emp)) * Math.max(1, num(periods));
-    const rate = num(vat) / 100, inc = incl.value === '1';
+    const rate = num(vat) / 100, inc = incOn();
     let t, sub;
     if (mode.value === 'manual') {
       t = num(total); sub = rate ? t / (1 + rate) : t;
@@ -306,20 +355,31 @@
     const annual = cycle() === 'annual';
     const baseMonths = annual ? Math.max(1, num(periods)) * 12 : Math.max(1, num(periods));
     const b = Math.max(0, Math.floor(num(bonus)));
+    const prevTotal = $('s_total').textContent;
     $('s_total').textContent = fmt(t);
+    if (prevTotal !== '0' && prevTotal !== fmt(t)) { const el = $('s_total'); el.classList.remove('qf-flash'); void el.offsetWidth; el.classList.add('qf-flash'); }
     $('s_sub').textContent = fmt(sub) + ' ر.س';
     $('s_vat').textContent = fmt(t - sub) + ' ر.س';
-    $('s_emp').textContent = fmt(Math.max(0, num(emp)));
-    $('s_price').textContent = fmt(num(price)) + ' ر.س' + (annual ? ' / سنة' : ' / شهر');
+    $('s_total2').textContent = fmt(t) + ' ر.س';
+    const per = annual ? ' / سنة' : ' / شهر', p = num(price), pctTxt = fmt(num(vat));
+    const pEx = inc ? (rate ? p / (1 + rate) : p) : p, pInc = inc ? p : p * (1 + rate);
+    $('s_price_ex').textContent = fmt(pEx) + ' ر.س' + per;
+    $('s_price_inc').textContent = fmt(pInc) + ' ر.س' + per;
+    $('s_units').textContent = fmt(Math.max(1, num(emp))) + ' موظف × ' + (annual ? (Math.max(1, num(periods)) === 1 ? 'سنة' : fmt(num(periods)) + ' سنوات') : (Math.max(1, num(periods)) === 1 ? 'شهر' : fmt(num(periods)) + ' أشهر'));
+    document.querySelectorAll('.vat-r').forEach(x => x.textContent = pctTxt);
+    const note = $('s_mode');
+    if (mode.value === 'manual') { note.className = 'qf-mode-note'; note.textContent = 'الإجمالي مُدخل يدويًا، وسعر الموظف محسوب منه تلقائيًا.'; }
+    else if (inc) { note.className = 'qf-mode-note'; note.textContent = 'السعر المُدخل شامل الضريبة: الضريبة (' + pctTxt + '%) محسوبة من داخله، والإجمالي = عدد الموظفين × السعر.'; }
+    else { note.className = 'qf-mode-note ex'; note.textContent = 'السعر المُدخل قبل الضريبة: تُضاف ضريبة ' + pctTxt + '% فوقه، فيصبح سعر الموظف ' + fmt(pInc) + ' ر.س.'; }
     $('s_duration').textContent = (annual ? 'سنوي' : 'شهري') + ' • ' + monthsText(baseMonths) + (b ? ' + ' + monthsText(b) + ' مجانًا' : '');
     wrap.classList.toggle('manual', mode.value === 'manual');
   }
 
-  [emp, periods, price, vat, incl, bonus].forEach(el => el.addEventListener('input', () => {
+  [emp, periods, price, vat, bonus].forEach(el => el.addEventListener('input', () => {
     if (el === price) mode.value = 'auto';
     calc(mode.value === 'manual');
   }));
-  incl.addEventListener('change', () => calc(false));
+  form.querySelectorAll('input[name="prices_include_vat"]').forEach(r => r.addEventListener('change', () => { mode.value = 'auto'; labels(); calc(false); }));
   form.querySelectorAll('input[name="billing_cycle"]').forEach(r => r.addEventListener('change', () => { labels(); calc(false); }));
   total.addEventListener('input', () => { mode.value = 'manual'; calc(true); });
   $('total_reset').addEventListener('click', () => { mode.value = 'auto'; calc(false); });
@@ -420,6 +480,15 @@
     en.value = e.getFullYear() + '-' + pad(e.getMonth() + 1) + '-' + pad(e.getDate());
   });
   {% endif %}
+})();
+
+(function(){
+  const b = document.getElementById('copyRespond'), i = document.getElementById('respondLink');
+  if (!b || !i) return;
+  b.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(i.value); } catch (e) { i.select(); document.execCommand('copy'); }
+    b.textContent = 'تم النسخ ✔'; setTimeout(() => b.textContent = 'نسخ', 1800);
+  });
 })();
 </script>
 {% endblock %}

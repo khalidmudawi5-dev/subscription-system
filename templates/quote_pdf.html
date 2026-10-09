@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<title>عرض سعر {{ q.number }} — {{ q.company_name }}</title>
+<title>عرض سعر — {{ q.company_name }}</title>
 <style>
 {{ assets.font_css|safe }}
 @page{size:A4;margin:0}
@@ -163,7 +163,7 @@ table.bank td{padding:2.8mm 3mm;border-top:1px solid var(--line)}
     <div>{% if co.address %}{{ co.address }}<br>{% endif %}{% if co.phone %}Tel: {{ co.phone }}<br>{% endif %}{% if co.email %}Email: {{ co.email }}{% endif %}</div>
     <div class="web">{{ co.website }}</div>
   </div>
-  <div class="pg">عرض سعر رقم <span class="num">{{ q.number }}</span> • صفحة <span class="num">{{ n }}</span> من <span class="num">4</span></div>
+  <div class="pg">صفحة <span class="num">{{ n }}</span> من <span class="num">4</span></div>
   <div class="bar"><i></i><i></i><i></i><i></i></div>
 </div>
 {% endmacro %}

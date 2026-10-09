@@ -640,6 +640,19 @@ IF COL_LENGTH('dbo.Quotations','SubscriptionStart') IS NULL
     ALTER TABLE dbo.Quotations ADD SubscriptionStart DATE NULL;
 IF COL_LENGTH('dbo.Quotations','SubscriptionEnd') IS NULL
     ALTER TABLE dbo.Quotations ADD SubscriptionEnd DATE NULL;
+-- رد العميل على العرض عبر الرابط العام (موافقة / رفض) — أعمدة إضافية فقط
+IF COL_LENGTH('dbo.Quotations','ResponseAt') IS NULL
+    ALTER TABLE dbo.Quotations ADD ResponseAt DATETIME2 NULL;
+IF COL_LENGTH('dbo.Quotations','ResponseName') IS NULL
+    ALTER TABLE dbo.Quotations ADD ResponseName NVARCHAR(200) NULL;
+IF COL_LENGTH('dbo.Quotations','ResponseReason') IS NULL
+    ALTER TABLE dbo.Quotations ADD ResponseReason NVARCHAR(120) NULL;
+IF COL_LENGTH('dbo.Quotations','ResponseNote') IS NULL
+    ALTER TABLE dbo.Quotations ADD ResponseNote NVARCHAR(1000) NULL;
+IF COL_LENGTH('dbo.Quotations','ResponseIp') IS NULL
+    ALTER TABLE dbo.Quotations ADD ResponseIp NVARCHAR(64) NULL;
+IF COL_LENGTH('dbo.Quotations','ResponseSeen') IS NULL
+    ALTER TABLE dbo.Quotations ADD ResponseSeen BIT NOT NULL CONSTRAINT DF_Quotations_ResponseSeen DEFAULT 1;
 """
     with connect() as con:
         cur = con.cursor()

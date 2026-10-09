@@ -177,26 +177,43 @@ def pdf_assets():
 def html_to_pdf(html_doc: str, browser: str, timeout=120) -> bytes:
     if not browser:
         raise RuntimeError("تعذر العثور على Google Chrome أو Microsoft Edge لإنشاء ملف PDF.")
-    kwargs = {"capture_output": True, "text": True, "timeout": timeout, "stdin": subprocess.DEVNULL}
-    if os.name == "nt":
-        # السيرفر يعمل بالخلفية بدون نافذة — نفس إصلاح tailscale (0xc0000142)
-        kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+    base_kwargs = {"capture_output": True, "text": True, "timeout": timeout, "stdin": subprocess.DEVNULL}
+    # محاولات متتالية: عند تشغيل النظام من المهمة المجدولة (بصلاحيات مرتفعة / بدون سطح مكتب)
+    # قد يرفض Chrome/Edge العمل داخل الـ sandbox أو بنافذة مخفية — فنجرّب بدائل آمنة تلقائيًا.
+    attempts = [
+        {"extra": [], "no_window": True},
+        {"extra": ["--no-sandbox"], "no_window": True},
+        {"extra": ["--no-sandbox"], "no_window": False},
+    ]
+    errors = []
     with tempfile.TemporaryDirectory(prefix="ds_quote_") as tmp:
         root = Path(tmp)
         html_path = root / "quote.html"
-        pdf_path = root / "quote.pdf"
-        profile = root / "profile"
         html_path.write_text(html_doc, encoding="utf-8")
-        cmd = [
-            browser, "--headless=new", "--disable-gpu", "--no-first-run", "--disable-extensions",
-            "--no-pdf-header-footer", "--run-all-compositor-stages-before-draw",
-            f"--user-data-dir={profile}", f"--print-to-pdf={pdf_path}", html_path.resolve().as_uri(),
-        ]
-        result = subprocess.run(cmd, **kwargs)
-        if result.returncode != 0 or not pdf_path.exists() or pdf_path.stat().st_size == 0:
-            detail = (result.stderr or result.stdout or "")[-800:]
-            raise RuntimeError(f"فشل إنشاء PDF من المتصفح. {detail}".strip())
-        return pdf_path.read_bytes()
+        for i, att in enumerate(attempts, 1):
+            pdf_path = root / f"quote_{i}.pdf"
+            profile = root / f"profile_{i}"
+            kwargs = dict(base_kwargs)
+            if os.name == "nt" and att["no_window"]:
+                kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+            cmd = [
+                browser, "--headless=new", "--disable-gpu", "--no-first-run", "--disable-extensions",
+                "--no-pdf-header-footer", *att["extra"],
+                f"--user-data-dir={profile}", f"--print-to-pdf={pdf_path}", html_path.resolve().as_uri(),
+            ]
+            try:
+                result = subprocess.run(cmd, **kwargs)
+            except subprocess.TimeoutExpired:
+                raise
+            except Exception as exc:
+                errors.append(f"#{i}: {type(exc).__name__}: {exc}")
+                continue
+            if pdf_path.exists() and pdf_path.stat().st_size > 0:
+                return pdf_path.read_bytes()
+            detail = (result.stderr or result.stdout or "").strip()[-300:]
+            errors.append(f"#{i}: exit={result.returncode} {detail}")
+        print("PDF browser attempts failed:", " | ".join(errors))
+        raise RuntimeError("فشل إنشاء PDF من المتصفح. " + " | ".join(errors)[-600:])
 
 
 # ---------------------------------------------------------------------------
