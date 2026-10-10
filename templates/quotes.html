@@ -11,11 +11,11 @@
 </div>
 
 <div class="stats-5">
-  <div class="stat-mini"><div class="n">{{ counts.total or 0 }}</div><div class="t">إجمالي العروض</div></div>
-  <div class="stat-mini"><div class="n">{{ counts.draft or 0 }}</div><div class="t">مسودة</div></div>
-  <div class="stat-mini"><div class="n">{{ counts.sent or 0 }}</div><div class="t">مرسلة</div></div>
-  <div class="stat-mini"><div class="n">{{ counts.accepted or 0 }}</div><div class="t">مقبولة — بانتظار الاشتراك</div></div>
-  <div class="stat-mini"><div class="n">{{ counts.converted or 0 }}</div><div class="t">تم الاشتراك ({{ counts.converted_value_text }} ر.س)</div></div>
+  <a class="stat-mini" href="{{ url_for('quotes') }}" style="text-decoration:none;color:inherit;display:block"><div class="n">{{ counts.total or 0 }}</div><div class="t">إجمالي العروض</div></a>
+  <a class="stat-mini" href="{{ url_for('quotes', status='مسودة') }}" style="text-decoration:none;color:inherit;display:block"><div class="n">{{ counts.draft or 0 }}</div><div class="t">مسودة</div></a>
+  <a class="stat-mini" href="{{ url_for('quotes', status='مرسل') }}" style="text-decoration:none;color:inherit;display:block"><div class="n">{{ counts.sent or 0 }}</div><div class="t">مرسلة</div></a>
+  <a class="stat-mini" href="{{ url_for('quotes', status='مقبول') }}" style="text-decoration:none;color:inherit;display:block"><div class="n">{{ counts.accepted or 0 }}</div><div class="t">مقبولة — بانتظار الاشتراك</div></a>
+  <a class="stat-mini" href="{{ url_for('quotes', status='تم الاشتراك') }}" style="text-decoration:none;color:inherit;display:block"><div class="n">{{ counts.converted or 0 }}</div><div class="t">تم الاشتراك ({{ counts.converted_value_text }} ر.س)</div></a>
 </div>
 
 <div class="sys-tabs">

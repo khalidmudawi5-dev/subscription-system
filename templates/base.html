@@ -530,7 +530,7 @@ body.theme-ds_pro_2026 .login-submit{background:linear-gradient(135deg,#2f5fdb,#
       <div class="ds-skel ds-skel-row"></div>
     </div>
     <div class="top-strip">
-      {% if request.endpoint and request.endpoint not in ['dashboard','subscriptions','odoo_clients','leads','quotes','reports','requirements','settings','support','users'] and not has_back %}
+      {% if request.endpoint and (request.endpoint not in ['dashboard','subscriptions','odoo_clients','leads','quotes','reports','requirements','settings','support','users'] or request.args) and not has_back %}
       <a class="btn btn-light btn-sm" href="{{ url_for('dashboard') }}" data-back-btn>رجوع</a>
       {% endif %}
       <div class="welcome"><h1>أهلًا بك، {{ me.name.split(' ')[0] }}</h1><p>لوحة العمل اليومية لمتابعة العملاء والاشتراكات والدعم الفني.</p></div>

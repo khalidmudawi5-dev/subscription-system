@@ -16,11 +16,11 @@
 </div>
 
 <div class="report-stats">
-  <div class="report-stat"><span>النتائج</span><b>{{ metrics.rows }}</b></div>
-  <div class="report-stat"><span>العملاء</span><b>{{ metrics.clients }}</b></div>
-  <div class="report-stat active"><span>نشط</span><b>{{ metrics.active }}</b></div>
-  <div class="report-stat warning"><span>قريب الانتهاء</span><b>{{ metrics.expiring }}</b></div>
-  <div class="report-stat expired"><span>منتهي</span><b>{{ metrics.expired }}</b></div>
+  <a class="report-stat" href="{{ url_for('reports') }}" style="text-decoration:none;color:inherit"><span>النتائج</span><b>{{ metrics.rows }}</b></a>
+  <a class="report-stat" href="{{ url_for('reports') }}" style="text-decoration:none;color:inherit"><span>العملاء</span><b>{{ metrics.clients }}</b></a>
+  <a class="report-stat active" href="{{ url_for('reports', report_type='active_now') }}" style="text-decoration:none;color:inherit"><span>نشط</span><b>{{ metrics.active }}</b></a>
+  <a class="report-stat warning" href="{{ url_for('reports', report_type='expiring_period') }}" style="text-decoration:none;color:inherit"><span>قريب الانتهاء</span><b>{{ metrics.expiring }}</b></a>
+  <a class="report-stat expired" href="{{ url_for('reports', report_type='expired_period') }}" style="text-decoration:none;color:inherit"><span>منتهي</span><b>{{ metrics.expired }}</b></a>
 </div>
 
 <section class="panel report-filter-panel">
