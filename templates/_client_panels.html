@@ -1,13 +1,5 @@
 
   <div class="settings-panel" data-panel="overview">
-    {% if renewal %}
-    <section class="client-info-panel" style="margin-bottom:12px">
-      <div class="client-info-grid">
-        <div class="client-info-item"><div class="k">احتمالية التجديد</div><div class="v">{{ renewal.level }} ({{ renewal.score }}/100)</div></div>
-      </div>
-      <ul style="margin:8px 0 0;padding-inline-start:18px">{% for r in renewal.reasons %}<li>{{ r }}</li>{% endfor %}</ul>
-    </section>
-    {% endif %}
     <section class="client-info-panel">
       <div class="client-info-grid">
         <div class="client-info-item"><div class="k">اسم المنشأة</div><div class="v">{{ client.company_name }}</div></div>
