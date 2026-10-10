@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% block content %}
+{% set has_back = true %}{% extends "base.html" %}{% block content %}
 <div class="topbar">
   <div><h1>توليد تقرير المتطلبات — {{ current_system }}</h1><p>اختر العناصر التي تريد تضمينها، وحدّد قسم كل عنصر في هذا التقرير تحديدًا (يمكن اختيار أقسام مختلفة في كل مرة تولّد فيها تقريرًا جديدًا).</p></div>
   <div class="actions"><a class="btn btn-light" href="{{ url_for('requirements', system=current_system) }}">رجوع لسجل المتطلبات</a></div>
