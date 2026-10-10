@@ -11,3 +11,6 @@ instance/
 data/
 *.rar
 *.bak
+
+# local settings with secrets
+settings.cmd
