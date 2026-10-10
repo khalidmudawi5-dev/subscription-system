@@ -2,6 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
+<meta name="csrf-token" content="{{ csrf_token() }}">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{% block title %}إدارة الاشتراكات{% endblock %}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -706,6 +707,34 @@ document.addEventListener('click', function(ev){
     if (!menu.contains(ev.target)) menu.removeAttribute('open');
   });
 });
+</script>
+<script>
+/* CSRF: يضيف توكن الحماية لكل نموذج POST قبل إرساله، ولكل طلب fetch يغيّر البيانات */
+(function(){
+  var meta = document.querySelector('meta[name="csrf-token"]');
+  if (!meta) return;
+  var token = meta.getAttribute('content');
+  document.addEventListener('submit', function(e){
+    var f = e.target;
+    if (!f || (f.method || '').toLowerCase() !== 'post') return;
+    if (!f.querySelector('input[name="csrf_token"]')) {
+      var i = document.createElement('input');
+      i.type = 'hidden'; i.name = 'csrf_token'; i.value = token;
+      f.appendChild(i);
+    }
+  }, true);
+  var originalFetch = window.fetch;
+  window.fetch = function(input, init){
+    init = init || {};
+    var method = (init.method || 'GET').toUpperCase();
+    if (method !== 'GET' && method !== 'HEAD') {
+      var headers = new Headers(init.headers || {});
+      if (!headers.has('X-CSRF-Token')) headers.set('X-CSRF-Token', token);
+      init.headers = headers;
+    }
+    return originalFetch.call(this, input, init);
+  };
+})();
 </script>
 <script src="{{ url_for('static', filename='js/ds-page-loader.js') }}?v={{ app_version }}" defer></script>
 <script src="{{ url_for('static', filename='js/ds-toast.js') }}?v={{ app_version }}" defer></script>

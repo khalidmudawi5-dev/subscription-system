@@ -511,6 +511,40 @@ def current_user():
     """, (uid,))
 
 
+# ---------------------------------------------------------------------------
+# حماية CSRF: توكن مرتبط بالجلسة يُتحقق منه في كل طلب يغيّر البيانات.
+# الاستثناءات: webhook يستخدم مفتاح API، وصفحة رد العميل العامة تعتمد على توكن عشوائي.
+# ---------------------------------------------------------------------------
+CSRF_EXEMPT_PATHS = {"/api/v1/rasd-tawajud/subscriptions"}
+CSRF_EXEMPT_PREFIXES = ("/q/",)
+CSRF_UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+
+
+def csrf_token():
+    token = session.get("_csrf_token")
+    if not token:
+        token = secrets.token_urlsafe(32)
+        session["_csrf_token"] = token
+    return token
+
+
+@app.context_processor
+def inject_csrf():
+    return {"csrf_token": csrf_token}
+
+
+@app.before_request
+def _csrf_protect():
+    if request.method not in CSRF_UNSAFE_METHODS:
+        return
+    if request.path in CSRF_EXEMPT_PATHS or request.path.startswith(CSRF_EXEMPT_PREFIXES):
+        return
+    expected = session.get("_csrf_token") or ""
+    sent = request.form.get("csrf_token") or request.headers.get("X-CSRF-Token") or ""
+    if not expected or not sent or not secrets.compare_digest(sent, expected):
+        abort(400, description="انتهت صلاحية الصفحة أو الطلب غير صالح. أعد تحميل الصفحة وحاول مرة أخرى.")
+
+
 @app.before_request
 def _ensure_rbac_seeded():
     global _rbac_seeded
