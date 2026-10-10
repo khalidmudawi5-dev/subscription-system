@@ -26,6 +26,21 @@ app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 ERROR_LOG_DIR = BASE_DIR / "data" / "logs"
 ERROR_LOG_DIR.mkdir(parents=True, exist_ok=True)
 ERROR_LOG_PATH = ERROR_LOG_DIR / "ds_errors.log"
+SECURITY_LOG_PATH = ERROR_LOG_DIR / "ds_security.log"
+
+
+def security_log(event, email="", detail=""):
+    # سجل أحداث الأمان: محاولات الدخول الفاشلة والقفل. لا يُكتب فيه أي كلمة مرور.
+    try:
+        ip = request.remote_addr or "-"
+    except Exception:
+        ip = "-"
+    line = f"[{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] {event} email={email or '-'} ip={ip} {detail}".rstrip()
+    try:
+        with SECURITY_LOG_PATH.open("a", encoding="utf-8") as f:
+            f.write(line + "\n")
+    except Exception:
+        pass
 
 
 @app.errorhandler(Exception)
@@ -854,6 +869,7 @@ def login():
         password = request.form.get("password", "")
         wait = _login_seconds_locked(email)
         if wait:
+            security_log("LOGIN_BLOCKED", email, f"wait_seconds={wait}")
             flash(f"تم إيقاف تسجيل الدخول مؤقتاً بسبب محاولات متكررة. حاول بعد {max(1, wait // 60)} دقيقة.", "error")
             return render_template("login.html"), 429
         user = fetchone("""
@@ -863,11 +879,13 @@ def login():
         """, (email,))
         if user and check_password_hash(user["password_hash"], password):
             _login_clear(email)
+            security_log("LOGIN_OK", email)
             session.clear()
             session["user_id"] = user["id"]
             execute("UPDATE dbo.Users SET LastLogin=SYSDATETIME() WHERE Id=?", (user["id"],))
             return redirect(request.args.get("next") or url_for("dashboard"))
         _login_record_failure(email)
+        security_log("LOGIN_FAILED", email)
         flash("البريد أو كلمة المرور غير صحيحة.", "error")
     return render_template("login.html")
 
