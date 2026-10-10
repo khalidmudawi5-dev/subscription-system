@@ -1676,6 +1676,60 @@ def _client_contact_channels(client, contacts):
     }
 
 
+# ---------------------------------------------------------------------------
+# مؤشر احتمالية التجديد: قواعد واضحة وقابلة للتعديل (وليس ذكاءً اصطناعياً).
+# كل عامل يضيف أو ينقص نقاطاً، ويظهر السبب بجانب النتيجة حتى يُفهم القرار.
+# ---------------------------------------------------------------------------
+RENEWAL_BASE = 50
+RENEWAL_HIGH_MIN = 65
+RENEWAL_MEDIUM_MIN = 40
+
+
+def renewal_outlook(days_to_end, subscription_count, overdue_tasks, days_since_contact):
+    """days_to_end: أيام حتى انتهاء أحدث اشتراك (سالب = منتهٍ، None = لا يوجد اشتراك).
+    subscription_count: عدد سجلات الاشتراك (أكثر من 1 = سبق أن جدّد).
+    overdue_tasks: عدد المتابعات المفتوحة المتأخرة.
+    days_since_contact: أيام منذ آخر تواصل (None = لا يوجد تواصل مسجّل)."""
+    score = RENEWAL_BASE
+    reasons = []
+    if days_to_end is None:
+        score -= 20
+        reasons.append("لا يوجد اشتراك مسجّل (-20)")
+    elif days_to_end < 0:
+        score -= 25
+        reasons.append(f"الاشتراك منتهٍ منذ {-days_to_end} يوم (-25)")
+    elif days_to_end <= 30:
+        score -= 10
+        reasons.append(f"الاشتراك ينتهي خلال {days_to_end} يوم (-10)")
+    elif days_to_end > 60:
+        score += 10
+        reasons.append("الاشتراك ممتد لأكثر من 60 يوماً (+10)")
+    if subscription_count >= 2:
+        score += 15
+        reasons.append("سبق أن جدّد الاشتراك (+15)")
+    if overdue_tasks:
+        penalty = min(15, 5 * overdue_tasks)
+        score -= penalty
+        reasons.append(f"{overdue_tasks} متابعة متأخرة (-{penalty})")
+    if days_since_contact is None:
+        score -= 15
+        reasons.append("لا يوجد تواصل مسجّل (-15)")
+    elif days_since_contact <= 30:
+        score += 10
+        reasons.append(f"تواصل قبل {days_since_contact} يوم (+10)")
+    elif days_since_contact > 90:
+        score -= 15
+        reasons.append(f"آخر تواصل قبل {days_since_contact} يوم (-15)")
+    score = max(0, min(100, score))
+    if score >= RENEWAL_HIGH_MIN:
+        level = "مرتفع"
+    elif score >= RENEWAL_MEDIUM_MIN:
+        level = "متوسط"
+    else:
+        level = "منخفض"
+    return {"score": score, "level": level, "reasons": reasons}
+
+
 def _client_details_context(client_id):
     client = fetchone("""
         SELECT c.Id AS id,c.CompanyName AS company_name,c.CompanyNameEn AS company_name_en,
@@ -1765,8 +1819,21 @@ def _client_details_context(client_id):
     timeline = _client_timeline(notes, tasks, communications, opportunities)
     open_tasks = sum(1 for t in tasks if t["status"] == "مفتوحة")
 
+    today_d = date.today()
+    end_dates = [d for d in (safe_date(s["end_date"]) for s in subscriptions) if d]
+    days_to_end = (max(end_dates) - today_d).days if end_dates else None
+    overdue_count = sum(
+        1 for t in tasks
+        if t["status"] == "مفتوحة" and safe_date(t["due_date"]) and safe_date(t["due_date"]) < today_d
+    )
+    contact_dates = [safe_date(r["created_at"]) for r in list(communications) + list(notes)]
+    contact_dates = [d for d in contact_dates if d]
+    days_since_contact = (today_d - max(contact_dates)).days if contact_dates else None
+    renewal = renewal_outlook(days_to_end, len(subscriptions), overdue_count, days_since_contact)
+
     return dict(
         client=client,
+        renewal=renewal,
         subscriptions=subscriptions,
         support_contracts=support_contracts,
         support_tickets=support_tickets,
