@@ -13,10 +13,10 @@
 {% endmacro %}
 
 <div class="stats-5{% if not support_enabled %} cols-4{% endif %}">
-  <div class="stat-mini"><div class="n">{{ summary.clients }}</div><div class="t">{% if is_odoo %}إجمالي عملاء أودو{% else %}إجمالي العملاء{% endif %}</div></div>
-  <div class="stat-mini"><div class="n">{{ summary.active }}</div><div class="t">عملاء نشطون</div></div>
-  <div class="stat-mini"><div class="n">{{ summary.expiring }}</div><div class="t">عملاء ينتهون خلال {{ reminder_days }} يوم</div></div>
-  <div class="stat-mini"><div class="n">{{ summary.expired }}</div><div class="t">عملاء منتهون</div></div>
+  <a class="stat-mini" href="{{ url_for(list_endpoint) }}" style="text-decoration:none;color:inherit;display:block"><div class="n">{{ summary.clients }}</div><div class="t">{% if is_odoo %}إجمالي عملاء أودو{% else %}إجمالي العملاء{% endif %}</div></a>
+  <a class="stat-mini" href="{{ url_for(list_endpoint, state='active') }}" style="text-decoration:none;color:inherit;display:block"><div class="n">{{ summary.active }}</div><div class="t">عملاء نشطون</div></a>
+  <a class="stat-mini" href="{{ url_for(list_endpoint, state='expiring') }}" style="text-decoration:none;color:inherit;display:block"><div class="n">{{ summary.expiring }}</div><div class="t">عملاء ينتهون خلال {{ reminder_days }} يوم</div></a>
+  <a class="stat-mini" href="{{ url_for(list_endpoint, state='expired') }}" style="text-decoration:none;color:inherit;display:block"><div class="n">{{ summary.expired }}</div><div class="t">عملاء منتهون</div></a>
   {% if support_enabled %}
   <div class="stat-mini"><div class="n">{{ summary.support_open }}</div><div class="t">دعم مفتوح</div></div>
   {% endif %}
