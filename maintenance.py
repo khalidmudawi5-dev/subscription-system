@@ -18,7 +18,8 @@ APP_BACKUP_DIR = BACKUP_DIR / "app"
 LOG_DIR = BASE_DIR / "logs"
 APP_PORT = int(os.getenv("APP_PORT", "5088"))
 TASK_NAME = "DS_Production"
-EXCLUDE_TOP = {".venv", "data", "backups", "updates", "logs", "__pycache__"}
+# .git مستثنى: ملفاته للقراءة فقط، ونسخه أو استعادته يفشل بـ Permission denied
+EXCLUDE_TOP = {".venv", "data", "backups", "updates", "logs", "__pycache__", ".git"}
 PRESERVE_FILES = {"settings.cmd"}
 
 
