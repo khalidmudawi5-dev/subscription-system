@@ -800,6 +800,51 @@ def setup():
     return render_template("setup.html")
 
 
+# ---------------------------------------------------------------------------
+# قفل تسجيل الدخول: بعد عدد محدد من المحاولات الفاشلة لنفس البريد يُوقَف الدخول مؤقتاً.
+# يُتتبَّع كل بريد يُدخَل (حتى لو غير مسجّل) حتى لا يعرف المهاجم أي حساب موجود.
+# الحالة في الذاكرة: تُمسح عند إعادة تشغيل الخادم.
+# ---------------------------------------------------------------------------
+LOGIN_MAX_FAILURES = 5
+LOGIN_WINDOW_SECONDS = 15 * 60
+LOGIN_LOCK_SECONDS = 15 * 60
+_login_failures = {}  # email -> (count, window_start_ts, locked_until_ts)
+_login_failures_lock = threading.Lock()
+
+
+def _login_seconds_locked(email):
+    now = time.time()
+    with _login_failures_lock:
+        rec = _login_failures.get(email)
+        if not rec:
+            return 0
+        _count, _start, locked_until = rec
+        if locked_until and now < locked_until:
+            return int(locked_until - now) + 1
+        if locked_until:
+            _login_failures.pop(email, None)
+        return 0
+
+
+def _login_record_failure(email):
+    now = time.time()
+    with _login_failures_lock:
+        if len(_login_failures) > 5000:
+            for key in [k for k, v in _login_failures.items() if v[2] and v[2] < now]:
+                _login_failures.pop(key, None)
+        count, start, _locked = _login_failures.get(email, (0, now, 0))
+        if now - start > LOGIN_WINDOW_SECONDS:
+            count, start = 0, now
+        count += 1
+        locked_until = now + LOGIN_LOCK_SECONDS if count >= LOGIN_MAX_FAILURES else 0
+        _login_failures[email] = (count, start, locked_until)
+
+
+def _login_clear(email):
+    with _login_failures_lock:
+        _login_failures.pop(email, None)
+
+
 @app.route("/login", methods=["GET", "POST"])
 def login():
     if not users_exist():
@@ -807,16 +852,22 @@ def login():
     if request.method == "POST":
         email = request.form.get("email", "").strip().lower()
         password = request.form.get("password", "")
+        wait = _login_seconds_locked(email)
+        if wait:
+            flash(f"تم إيقاف تسجيل الدخول مؤقتاً بسبب محاولات متكررة. حاول بعد {max(1, wait // 60)} دقيقة.", "error")
+            return render_template("login.html"), 429
         user = fetchone("""
             SELECT Id AS id, Name AS name, Email AS email, PasswordHash AS password_hash,
                    Role AS role, IsActive AS active
             FROM dbo.Users WHERE Email=? AND IsActive=1
         """, (email,))
         if user and check_password_hash(user["password_hash"], password):
+            _login_clear(email)
             session.clear()
             session["user_id"] = user["id"]
             execute("UPDATE dbo.Users SET LastLogin=SYSDATETIME() WHERE Id=?", (user["id"],))
             return redirect(request.args.get("next") or url_for("dashboard"))
+        _login_record_failure(email)
         flash("البريد أو كلمة المرور غير صحيحة.", "error")
     return render_template("login.html")
 
