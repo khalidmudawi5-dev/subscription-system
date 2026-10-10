@@ -10,3 +10,7 @@ set SQL_DRIVER=
 
 REM DS web application port. Keep it separate from other local apps.
 set APP_PORT=5088
+
+REM Optional: set to 1 ONLY if DS is opened through HTTPS (e.g. Tailscale Funnel) for all users.
+REM Leave 0 for local/LAN HTTP access, otherwise login will not work over HTTP.
+set APP_SECURE_COOKIES=0

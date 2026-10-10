@@ -22,6 +22,9 @@ app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 25 * 1024 * 1024
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+# فعّل APP_SECURE_COOKIES=1 فقط عندما يُفتح النظام عبر HTTPS (مثل Tailscale Funnel).
+# تفعيله مع HTTP محلي يمنع المتصفح من إرسال الجلسة فيتعطل الدخول.
+app.config["SESSION_COOKIE_SECURE"] = os.getenv("APP_SECURE_COOKIES", "0") == "1"
 
 ERROR_LOG_DIR = BASE_DIR / "data" / "logs"
 ERROR_LOG_DIR.mkdir(parents=True, exist_ok=True)
