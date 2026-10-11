@@ -4120,6 +4120,7 @@ def _requirement_row_query(extra_where="", params=(), offset=None, limit=None):
                r.ExecutionStatus AS execution_status, r.ExecutionDate AS execution_date,
                r.ReleaseStatus AS release_status, r.Comment AS comment,
                r.SystemName AS system_name,
+               (SELECT COUNT(*) FROM dbo.RequirementAttachments a WHERE a.RequirementId = r.Id AND a.IsDeleted = 0) AS attachment_count,
                r.LastReportSection AS last_report_section,
                r.CreatedAt AS created_at, cu.Name AS created_by_name,
                r.UpdatedAt AS updated_at, uu.Name AS updated_by_name
@@ -4370,6 +4371,169 @@ def requirement_delete(requirement_id):
     return redirect(url_for("requirements", system=_normalize_requirement_system(request.values.get("system_name") or request.values.get("system"))))
 
 
+# ===========================================================================
+# مرفقات الصور للمتطلبات (صور فقط: JPG / PNG) — تظهر في ملحق تقرير المتطلبات
+# ===========================================================================
+REQ_ATTACH_MAX_BYTES = 5 * 1024 * 1024
+REQ_ATTACH_LAYOUTS = {"single": 1, "double": 2, "triple": 3}
+REQ_ATTACH_LAYOUT_LABELS = {"single": "صورة واحدة بالصفحة", "double": "صورتان بالصفحة", "triple": "ثلاث صور بالصفحة"}
+
+
+def _requirement_or_404(requirement_id):
+    row = fetchone("SELECT Id AS id, RequirementText AS requirement_text FROM dbo.RequirementLog WHERE Id=? AND IsDeleted=0", (requirement_id,))
+    if not row:
+        abort(404)
+    return row
+
+
+def _detect_image_type(data):
+    """يتحقق من محتوى الملف الفعلي (وليس اسمه فقط) — يرجّع (ext, content_type) أو None."""
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return "png", "image/png"
+    if data[:3] == b"\xff\xd8\xff":
+        return "jpg", "image/jpeg"
+    return None
+
+
+@app.get("/requirements/<int:requirement_id>/attachments")
+@login_required
+@require_permission("requirements.manage")
+def requirement_attachments(requirement_id):
+    req = _requirement_or_404(requirement_id)
+    rows = fetchall(
+        "SELECT Id AS id, FileName AS file_name, SizeBytes AS size_bytes, Layout AS layout, CreatedAt AS created_at "
+        "FROM dbo.RequirementAttachments WHERE RequirementId=? AND IsDeleted=0 ORDER BY Id",
+        (requirement_id,),
+    )
+    return render_template("requirement_attachments.html", requirement=req, attachments=rows,
+                           layouts=REQ_ATTACH_LAYOUT_LABELS, max_mb=REQ_ATTACH_MAX_BYTES // (1024 * 1024))
+
+
+@app.post("/requirements/<int:requirement_id>/attachments/upload")
+@login_required
+@require_permission("requirements.manage")
+def requirement_attachment_upload(requirement_id):
+    _requirement_or_404(requirement_id)
+    f = request.files.get("file")
+    layout = (request.form.get("layout") or "single").strip()
+    if layout not in REQ_ATTACH_LAYOUTS:
+        layout = "single"
+    if not f or not f.filename:
+        flash("اختر ملف صورة أولاً.", "error")
+        return redirect(url_for("requirement_attachments", requirement_id=requirement_id))
+    data = f.read(REQ_ATTACH_MAX_BYTES + 1)
+    if len(data) > REQ_ATTACH_MAX_BYTES:
+        flash(f"حجم الصورة أكبر من الحد المسموح ({REQ_ATTACH_MAX_BYTES // (1024 * 1024)} ميجا).", "error")
+        return redirect(url_for("requirement_attachments", requirement_id=requirement_id))
+    detected = _detect_image_type(data)
+    if not detected:
+        flash("الملف ليس صورة صالحة. المسموح: JPG أو PNG فقط.", "error")
+        return redirect(url_for("requirement_attachments", requirement_id=requirement_id))
+    _ext, ctype = detected
+    safe_name = os.path.basename(f.filename)[:255]
+    me = current_user()
+    execute(
+        "INSERT INTO dbo.RequirementAttachments(RequirementId, FileName, ContentType, SizeBytes, Layout, Data, CreatedBy) "
+        "VALUES(?,?,?,?,?,?,?)",
+        (requirement_id, safe_name, ctype, len(data), layout, data, me["id"] if me else None),
+    )
+    audit("إضافة مرفق متطلب", "requirement", requirement_id, safe_name)
+    flash("تم رفع الصورة.", "success")
+    return redirect(url_for("requirement_attachments", requirement_id=requirement_id))
+
+
+@app.post("/requirements/attachments/<int:attachment_id>/layout")
+@login_required
+@require_permission("requirements.manage")
+def requirement_attachment_layout(attachment_id):
+    row = fetchone("SELECT RequirementId AS rid FROM dbo.RequirementAttachments WHERE Id=? AND IsDeleted=0", (attachment_id,))
+    if not row:
+        abort(404)
+    layout = (request.form.get("layout") or "single").strip()
+    if layout not in REQ_ATTACH_LAYOUTS:
+        layout = "single"
+    execute("UPDATE dbo.RequirementAttachments SET Layout=? WHERE Id=?", (layout, attachment_id))
+    flash("تم تحديث طريقة العرض.", "success")
+    return redirect(url_for("requirement_attachments", requirement_id=row["rid"]))
+
+
+@app.post("/requirements/attachments/<int:attachment_id>/delete")
+@login_required
+@require_permission("requirements.manage")
+def requirement_attachment_delete(attachment_id):
+    row = fetchone("SELECT RequirementId AS rid, FileName AS file_name FROM dbo.RequirementAttachments WHERE Id=? AND IsDeleted=0", (attachment_id,))
+    if not row:
+        abort(404)
+    execute("UPDATE dbo.RequirementAttachments SET IsDeleted=1 WHERE Id=?", (attachment_id,))
+    audit("حذف مرفق متطلب", "requirement", row["rid"], row["file_name"])
+    flash("تم حذف المرفق.", "success")
+    return redirect(url_for("requirement_attachments", requirement_id=row["rid"]))
+
+
+@app.get("/requirements/attachments/<int:attachment_id>/file")
+@login_required
+@require_permission("requirements.view")
+def requirement_attachment_file(attachment_id):
+    row = fetchone("SELECT ContentType AS ctype, Data AS data FROM dbo.RequirementAttachments WHERE Id=? AND IsDeleted=0", (attachment_id,))
+    if not row:
+        abort(404)
+    resp = Response(bytes(row["data"]), mimetype=row["ctype"])
+    resp.headers["Cache-Control"] = "private, max-age=3600"
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    return resp
+
+
+def _report_appendix_html(items_by_section):
+    """يبني ملحق المرفقات: يجمع صور المتطلبات المختارة بنفس ترتيب التقرير، ويعرضها
+    بالطريقة التي اختارها المستخدم لكل صورة (صورة / صورتان / ثلاث صور بالصفحة)."""
+    import base64 as _b64
+    esc = lambda v: html_lib.escape(str(v)) if v is not None else ""
+    ordered = []
+    for key, _label in REQUIREMENT_REPORT_SECTIONS:
+        ordered.extend(items_by_section.get(key) or [])
+    if not ordered:
+        return ""
+    ids = [int(it["id"]) for it in ordered]
+    placeholders = ",".join("?" for _ in ids)
+    rows = fetchall(
+        f"SELECT Id AS id, RequirementId AS rid, FileName AS file_name, ContentType AS ctype, Layout AS layout, Data AS data "
+        f"FROM dbo.RequirementAttachments WHERE IsDeleted=0 AND RequirementId IN ({placeholders}) ORDER BY Id",
+        tuple(ids),
+    )
+    by_req = {}
+    for r in rows:
+        by_req.setdefault(r["rid"], []).append(r)
+    if not by_req:
+        return ""
+
+    parts = ["<div class='appendix-title'><h2>ملحق: مرفقات المتطلبات</h2><p>صور داعمة للمتطلبات الواردة في التقرير</p></div>"]
+    number = 0
+    for item in ordered:
+        number += 1
+        atts = by_req.get(int(item["id"]))
+        if not atts:
+            continue
+        head = (
+            f"<div class='att-head'><span class='att-num'>#{number}</span>"
+            f"<span class='att-text'>{esc((item.get('requirement_text') or '')[:220])}</span></div>"
+        )
+        # تقسيم المرفقات إلى صفحات حسب طريقة العرض لكل صورة (نفس المتطلب يتبع أول صورة)
+        parts.append("<div class='att-group'>")
+        i = 0
+        while i < len(atts):
+            layout = atts[i]["layout"] if atts[i]["layout"] in REQ_ATTACH_LAYOUTS else "single"
+            per_page = REQ_ATTACH_LAYOUTS[layout]
+            chunk = atts[i:i + per_page]
+            imgs = []
+            for a in chunk:
+                b64 = _b64.b64encode(bytes(a["data"])).decode("ascii")
+                imgs.append(f"<figure class='att-fig'><img src='data:{a['ctype']};base64,{b64}' alt='{esc(a['file_name'])}'></figure>")
+            parts.append(f"<section class='att-page att-{layout}'>{head}<div class='att-grid'>{''.join(imgs)}</div></section>")
+            i += per_page
+        parts.append("</div>")
+    return "".join(parts)
+
+
 @app.get("/requirements/report/build")
 @login_required
 @require_permission("requirements.export")
@@ -4524,6 +4688,21 @@ _REPORT_CSS = """
   .pri-badge{display:inline-block;font-size:10px;font-weight:700;border-radius:999px;padding:2px 9px}
   .empty{text-align:center;color:var(--muted);padding:44px 0}
 
+  .appendix-title{break-before:page;page-break-before:always;background:var(--brand-dark);color:#fff;border-radius:14px;padding:18px 24px;margin-bottom:16px}
+  .appendix-title h2{margin:0;font-size:18px}
+  .appendix-title p{margin:4px 0 0;font-size:11px;opacity:.85}
+  .att-group + .att-group{break-before:page;page-break-before:always}
+  .att-page + .att-page{break-before:page;page-break-before:always}
+  .att-page{margin-bottom:10px}
+  .att-head{display:flex;gap:10px;align-items:flex-start;border-right:4px solid var(--accent);background:var(--soft);border-radius:8px;padding:8px 12px;margin-bottom:10px;font-size:11px;line-height:1.7}
+  .att-num{font-weight:700;color:var(--brand-dark);white-space:nowrap}
+  .att-text{color:var(--ink)}
+  .att-grid{display:flex;flex-direction:column;gap:10px}
+  .att-fig{margin:0;text-align:center;border:1px solid var(--line);border-radius:10px;padding:8px;background:#fff;break-inside:avoid}
+  .att-fig img{display:block;margin:0 auto;max-width:100%;object-fit:contain}
+  .att-single .att-fig img{max-height:205mm}
+  .att-double .att-fig img{max-height:112mm}
+  .att-triple .att-fig img{max-height:70mm}
   @media print{
     .rhead,.kpis{margin-left:0;margin-right:0}
   }
@@ -4531,7 +4710,7 @@ _REPORT_CSS = """
 
 
 def _build_requirements_report_html(items_by_section, title, subtitle, show_numbers=False,
-                                    report_system=None):
+                                    report_system=None, appendix_html=""):
     esc = lambda v: html_lib.escape(str(v)) if v is not None else ""
     report_system = _normalize_requirement_system(report_system)
     today_s = date.today().isoformat()
@@ -4638,6 +4817,7 @@ def _build_requirements_report_html(items_by_section, title, subtitle, show_numb
 {cover_html}
 {summary_html}
 {body}
+{appendix_html}
 </body></html>"""
 
 
@@ -4647,8 +4827,9 @@ def _build_requirements_report_html(items_by_section, title, subtitle, show_numb
 def requirements_report_preview():
     items_by_section, title, subtitle, show_numbers = _collect_report_selection()
     report_system = _normalize_requirement_system(request.values.get("system"))
+    appendix = _report_appendix_html(items_by_section) if request.values.get("include_appendix") == "1" else ""
     html_doc = _build_requirements_report_html(items_by_section, title, subtitle, show_numbers,
-                                               report_system=report_system)
+                                               report_system=report_system, appendix_html=appendix)
     audit("معاينة تقرير المتطلبات", "requirement_report", None, title)
     return Response(html_doc, mimetype="text/html")
 
@@ -4659,8 +4840,9 @@ def requirements_report_preview():
 def requirements_report_pdf():
     items_by_section, title, subtitle, show_numbers = _collect_report_selection()
     report_system = _normalize_requirement_system(request.values.get("system"))
+    appendix = _report_appendix_html(items_by_section) if request.values.get("include_appendix") == "1" else ""
     html_doc = _build_requirements_report_html(items_by_section, title, subtitle, show_numbers,
-                                               report_system=report_system)
+                                               report_system=report_system, appendix_html=appendix)
     is_ajax = request.headers.get("X-Requested-With") == "XMLHttpRequest"
     browser = _report_browser_executable()
     if not browser:

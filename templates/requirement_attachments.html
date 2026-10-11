@@ -1,0 +1,56 @@
+{% set has_back = true %}{% extends "base.html" %}{% block content %}
+<div class="topbar">
+  <div><h1>مرفقات المتطلب #{{ requirement.id }}</h1><p>{{ requirement.requirement_text[:160] }}{% if requirement.requirement_text|length > 160 %}…{% endif %}</p></div>
+  <div class="actions"><a class="btn btn-light" href="{{ url_for('requirements') }}">رجوع لسجل المتطلبات</a></div>
+</div>
+
+<section class="panel" style="margin-bottom:14px">
+  <div class="panel-header"><div><h2>رفع صورة جديدة</h2><p>المسموح: صور JPG أو PNG فقط، حتى {{ max_mb }} ميجا للصورة الواحدة. تُعرض الصور في ملحق تقرير المتطلبات.</p></div></div>
+  <div class="panel-body">
+    <form method="post" action="{{ url_for('requirement_attachment_upload', requirement_id=requirement.id) }}" enctype="multipart/form-data" class="no-page-loader">
+      <div class="setting-row">
+        <div class="field"><label>الصورة</label><input type="file" name="file" accept="image/png,image/jpeg,.png,.jpg,.jpeg" required></div>
+        <div class="field"><label>طريقة العرض في الملحق</label>
+          <select name="layout">{% for key, label in layouts.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select>
+        </div>
+      </div>
+      <div class="actions"><button type="submit" class="btn btn-primary">رفع الصورة</button></div>
+    </form>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="panel-header"><div><h2>الصور المرفقة ({{ attachments|length }})</h2></div></div>
+  <div class="panel-body">
+    {% if attachments %}
+    <div class="att-manage-grid">
+      {% for a in attachments %}
+      <div class="att-manage-card">
+        <a href="{{ url_for('requirement_attachment_file', attachment_id=a.id) }}" target="_blank" rel="noopener"><img src="{{ url_for('requirement_attachment_file', attachment_id=a.id) }}" alt="{{ a.file_name }}"></a>
+        <div class="att-manage-meta">
+          <div class="cell-main">{{ a.file_name }}</div>
+          <div class="req-meta">{{ (a.size_bytes / 1024)|round(0)|int }} كيلوبايت</div>
+        </div>
+        <form method="post" action="{{ url_for('requirement_attachment_layout', attachment_id=a.id) }}" class="no-page-loader" style="display:flex;gap:6px;align-items:center">
+          <select name="layout" style="flex:1">{% for key, label in layouts.items() %}<option value="{{ key }}" {% if a.layout == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+          <button type="submit" class="btn btn-light">حفظ</button>
+        </form>
+        <form method="post" action="{{ url_for('requirement_attachment_delete', attachment_id=a.id) }}" class="no-page-loader" data-confirm="حذف هذه الصورة؟" style="margin-top:6px">
+          <button type="submit" class="btn btn-light" style="width:100%">حذف</button>
+        </form>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+      <div class="empty-state">لا توجد صور مرفقة بهذا المتطلب بعد.</div>
+    {% endif %}
+  </div>
+</section>
+
+<style>
+.att-manage-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px}
+.att-manage-card{border:1px solid var(--line);border-radius:12px;padding:10px;background:#fff;display:flex;flex-direction:column;gap:8px}
+.att-manage-card img{width:100%;height:160px;object-fit:contain;background:#f5f8f8;border-radius:8px}
+.att-manage-meta{min-width:0}
+</style>
+{% endblock %}

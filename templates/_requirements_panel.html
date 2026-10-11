@@ -88,6 +88,9 @@
         </td>
         {% if can('requirements.manage') %}
         <td class="nowrap">
+          <a class="icon-btn" href="{{ url_for('requirement_attachments', requirement_id=r.id) }}" title="المرفقات ({{ r.attachment_count or 0 }})" style="text-decoration:none">
+            <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-8 8"/></svg>{% if r.attachment_count %}<span style="font-size:10px;font-weight:700">{{ r.attachment_count }}</span>{% endif %}
+          </a>
           <button type="button" class="icon-btn req-edit-btn" title="تعديل" data-req='{{ {
             "id": r.id, "client_or_team": r.client_or_team, "requirement_text": r.requirement_text,
             "status": r.status, "priority": r.priority, "requirement_type": r.requirement_type,

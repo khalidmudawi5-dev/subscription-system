@@ -584,6 +584,26 @@ BEGIN
     CREATE INDEX IX_PasswordResets_TokenHash ON dbo.PasswordResets(TokenHash);
 END;
 
+-- مرفقات الصور للمتطلبات: تُخزَّن داخل قاعدة البيانات حتى تدخل في النسخ الاحتياطي
+-- لقاعدة البيانات. Layout = طريقة عرض الصورة في ملحق التقرير (1 أو 2 أو 3 صور بالصفحة).
+IF OBJECT_ID('dbo.RequirementAttachments','U') IS NULL
+BEGIN
+    CREATE TABLE dbo.RequirementAttachments(
+        Id INT IDENTITY(1,1) PRIMARY KEY,
+        RequirementId INT NOT NULL,
+        FileName NVARCHAR(255) NOT NULL,
+        ContentType NVARCHAR(100) NOT NULL,
+        SizeBytes INT NOT NULL,
+        Layout NVARCHAR(10) NOT NULL CONSTRAINT DF_ReqAttach_Layout DEFAULT 'single',
+        Data VARBINARY(MAX) NOT NULL,
+        CreatedBy INT NULL,
+        CreatedAt DATETIME2 NOT NULL CONSTRAINT DF_ReqAttach_CreatedAt DEFAULT SYSDATETIME(),
+        IsDeleted BIT NOT NULL CONSTRAINT DF_ReqAttach_IsDeleted DEFAULT 0,
+        CONSTRAINT FK_ReqAttach_Requirement FOREIGN KEY(RequirementId) REFERENCES dbo.RequirementLog(Id)
+    );
+    CREATE INDEX IX_ReqAttach_Requirement ON dbo.RequirementAttachments(RequirementId);
+END;
+
 -- تصنيف المتطلب حسب النظام (رصد التواجد / رصد الفوترة / رصد اللجان) — عمود
 -- إضافي فقط ويقبل NULL، ما يمسّ أي عمود أو بيانات موجودة. كل الصفوف المسجّلة
 -- قبل هذا التعديل هي متطلبات "رصد التواجد" (الوحدة كانت مخصصة له وحده)، فتُعبّأ
