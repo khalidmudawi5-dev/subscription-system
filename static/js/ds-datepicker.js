@@ -89,6 +89,11 @@
       }
     }
     syncDisplay();
+    // مزامنة النص المعروض مع قيمة الحقل الحقيقية عند تغييرها من كود خارجي
+    // (مثلاً تعبئة نموذج التعديل أو form.reset()). بدونها يبقى التاريخ القديم
+    // ظاهرًا للمستخدم بينما الحقل فارغ، فيُحفظ بدون تاريخ.
+    field._dsSync = syncDisplay;
+    nativeInput.addEventListener("change", syncDisplay);
 
     function setValue(y, m, d) {
       nativeInput.value = isoOf(y, m, d);
@@ -264,6 +269,13 @@
 
     display.addEventListener("click", function (e) { e.stopPropagation(); open(); });
   }
+
+  // form.reset() يحدث بعد حدث reset مباشرة، لذلك نؤجل المزامنة قليلًا.
+  document.addEventListener("reset", function () {
+    setTimeout(function () {
+      document.querySelectorAll(".ds-date-field").forEach(function (f) { if (f._dsSync) f._dsSync(); });
+    }, 0);
+  }, true);
 
   function init() {
     var inputs = document.querySelectorAll('input[type="date"]:not(.ds-date-native)');
