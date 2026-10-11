@@ -900,6 +900,28 @@ def logout():
 
 
 PASSWORD_RESET_MINUTES = 30
+# حد طلبات استعادة كلمة المرور: لكل بريد 3 طلبات، ولكل عنوان IP 10 طلبات خلال 15 دقيقة
+FORGOT_EMAIL_MAX = 3
+FORGOT_IP_MAX = 10
+FORGOT_WINDOW_SECONDS = 15 * 60
+_forgot_hits = {}  # (bucket, key) -> [timestamps]
+_forgot_hits_lock = threading.Lock()
+
+
+def _forgot_allow(bucket, key, max_hits):
+    """يسجّل محاولة ويرجّع True إذا كانت ضمن الحد، وFalse إذا تجاوزه.
+    نافذة منزلقة (sliding window) في الذاكرة، تُصفّر تلقائيًا بعد انتهاء المدة."""
+    now = time.time()
+    k = (bucket, key or "-")
+    with _forgot_hits_lock:
+        if len(_forgot_hits) > 5000:
+            for old_key in [kk for kk, v in _forgot_hits.items() if not v or v[-1] < now - FORGOT_WINDOW_SECONDS]:
+                _forgot_hits.pop(old_key, None)
+        recent = [t for t in _forgot_hits.get(k, []) if t > now - FORGOT_WINDOW_SECONDS]
+        allowed = len(recent) < max_hits
+        recent.append(now)
+        _forgot_hits[k] = recent
+    return allowed
 
 
 def _hash_reset_token(token):
@@ -926,6 +948,12 @@ def forgot_password():
         user = None
         if email and "@" in email:
             user = fetchone("SELECT Id AS id, Name AS name, Email AS email FROM dbo.Users WHERE Email=? AND IsActive=1", (email,))
+        email_ok = _forgot_allow("email", email, FORGOT_EMAIL_MAX)
+        ip_ok = _forgot_allow("ip", request.remote_addr, FORGOT_IP_MAX)
+        if user and not (email_ok and ip_ok):
+            # تجاوز الحد: لا نرسل شيئًا، ونعرض الرسالة العامة نفسها حتى لا يُكشف الأمر
+            security_log("PASSWORD_RESET_RATE_LIMITED", email)
+            user = None
         if user:
             # أي طلب جديد يُلغي الروابط القديمة غير المستخدمة لنفس الحساب
             execute("UPDATE dbo.PasswordResets SET UsedAt=SYSDATETIME() WHERE UserId=? AND UsedAt IS NULL", (user["id"],))

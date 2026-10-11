@@ -105,3 +105,20 @@ def test_login_page_links_to_forgot_password(app_module, monkeypatch):
     resp = app_module.app.test_client().get("/login")
     assert "نسيت كلمة المرور".encode() in resp.data
     assert b"dscs_logo.png" in resp.data
+
+
+def test_forgot_is_rate_limited_per_email(app_module, monkeypatch):
+    app_module.users_exist = lambda: True
+    app_module._forgot_hits.clear()
+    user = {"id": 7, "name": "Tester", "email": "limit@example.com"}
+    sent = []
+    monkeypatch.setattr(app_module, "fetchone", lambda sql, params=(): user if params and params[0] == "limit@example.com" else None)
+    monkeypatch.setattr(app_module, "execute", lambda sql, params=(): None)
+    monkeypatch.setattr(app_module, "send_password_reset_email", lambda *a, **k: sent.append(a) or (True, "ok"))
+    client = _client_with_token(app_module)
+    for _ in range(5):
+        resp = client.post("/forgot-password", data={"email": "limit@example.com", "csrf_token": TOKEN})
+        assert resp.status_code == 200
+        assert "ستصلك رسالة".encode() in resp.data
+    assert len(sent) == app_module.FORGOT_EMAIL_MAX
+    app_module._forgot_hits.clear()
