@@ -3,13 +3,13 @@ from werkzeug.security import generate_password_hash, check_password_hash
 from functools import wraps
 from datetime import date, datetime, timedelta
 from urllib.parse import quote
-import io, csv, os, re, secrets, subprocess, tempfile, shutil, html as html_lib, random, uuid, mimetypes, time, traceback, threading
+import hashlib, io, csv, os, re, secrets, subprocess, tempfile, shutil, html as html_lib, random, uuid, mimetypes, time, traceback, threading
 from pathlib import Path
 from openpyxl import load_workbook
 from werkzeug.exceptions import HTTPException, InternalServerError
 
 from db import initialize_all, connect, fetchone, fetchall, execute, execute_many, DB_NAME, SQL_SERVER
-from notification_service import run_auto_reminders, log_manual_open, send_manual_reminder
+from notification_service import run_auto_reminders, log_manual_open, send_manual_reminder, send_password_reset_email
 from odoo_leads_sync import sync_once as sync_odoo_leads_once
 import quote_service as qsvc
 
@@ -897,6 +897,73 @@ def login():
 def logout():
     session.clear()
     return redirect(url_for("login"))
+
+
+PASSWORD_RESET_MINUTES = 30
+
+
+def _hash_reset_token(token):
+    return hashlib.sha256((token or "").encode("utf-8")).hexdigest()
+
+
+def _find_valid_reset(token):
+    """يرجّع بيانات الرمز إذا كان صالحًا (موجود، غير مستخدم، غير منتهٍ، والحساب فعّال)."""
+    if not token or len(token) > 200:
+        return None
+    return fetchone("""
+        SELECT pr.Id AS id, pr.UserId AS user_id, u.Email AS email
+        FROM dbo.PasswordResets pr
+        JOIN dbo.Users u ON u.Id = pr.UserId
+        WHERE pr.TokenHash = ? AND pr.UsedAt IS NULL AND pr.ExpiresAt > SYSDATETIME() AND u.IsActive = 1
+    """, (_hash_reset_token(token),))
+
+
+@app.route("/forgot-password", methods=["GET", "POST"])
+def forgot_password():
+    sent_notice = None
+    if request.method == "POST":
+        email = request.form.get("email", "").strip().lower()
+        user = None
+        if email and "@" in email:
+            user = fetchone("SELECT Id AS id, Name AS name, Email AS email FROM dbo.Users WHERE Email=? AND IsActive=1", (email,))
+        if user:
+            # أي طلب جديد يُلغي الروابط القديمة غير المستخدمة لنفس الحساب
+            execute("UPDATE dbo.PasswordResets SET UsedAt=SYSDATETIME() WHERE UserId=? AND UsedAt IS NULL", (user["id"],))
+            token = secrets.token_urlsafe(32)
+            execute(
+                "INSERT INTO dbo.PasswordResets(UserId, TokenHash, ExpiresAt) VALUES(?,?,DATEADD(MINUTE,?,SYSDATETIME()))",
+                (user["id"], _hash_reset_token(token), PASSWORD_RESET_MINUTES),
+            )
+            link = url_for("reset_password_token", token=token, _external=True)
+            ok, detail = send_password_reset_email(user["email"], user["name"], link)
+            security_log("PASSWORD_RESET_REQUESTED", email, "sent" if ok else f"not_sent: {detail}")
+        else:
+            security_log("PASSWORD_RESET_UNKNOWN_EMAIL", email)
+        # رسالة واحدة دائمًا، حتى لا يعرف أحد من خلالها إن كان البريد مسجلاً
+        sent_notice = "إذا كان البريد مسجلًا لدينا، ستصلك رسالة تحتوي على رابط استعادة كلمة المرور خلال دقائق."
+    return render_template("forgot_password.html", sent_notice=sent_notice)
+
+
+@app.route("/reset-password/<token>", methods=["GET", "POST"])
+def reset_password_token(token):
+    reset = _find_valid_reset(token)
+    if not reset:
+        return render_template("reset_password.html", invalid=True), 400
+    if request.method == "POST":
+        password = request.form.get("password", "")
+        confirm = request.form.get("confirm_password", "")
+        if len(password) < 8:
+            flash("كلمة المرور الجديدة لا تقل عن 8 أحرف.", "error")
+        elif password != confirm:
+            flash("كلمتا المرور غير متطابقتين.", "error")
+        else:
+            execute("UPDATE dbo.Users SET PasswordHash=? WHERE Id=?", (generate_password_hash(password), reset["user_id"]))
+            execute("UPDATE dbo.PasswordResets SET UsedAt=SYSDATETIME() WHERE UserId=? AND UsedAt IS NULL", (reset["user_id"],))
+            _login_clear(reset["email"])
+            security_log("PASSWORD_RESET_DONE", reset["email"])
+            flash("تم تغيير كلمة المرور بنجاح. سجّل الدخول بكلمة المرور الجديدة.", "success")
+            return redirect(url_for("login"))
+    return render_template("reset_password.html", invalid=False, token=token)
 
 
 @app.get("/")

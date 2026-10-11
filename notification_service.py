@@ -426,3 +426,50 @@ def send_manual_reminder(subscription_id, channel):
             ("يدوي مباشر: " + label, subscription_id),
         )
     return ok, response
+
+
+def send_password_reset_email(recipient, name, reset_link):
+    """يرسل رابط استعادة كلمة المرور عبر إعدادات SMTP الحالية في النظام.
+    يرجّع (True, رسالة) عند القبول، أو (False, سبب الفشل)."""
+    cfg = _settings()
+    host = (cfg.get("smtp_host") or "").strip()
+    sender = (cfg.get("smtp_sender_email") or cfg.get("smtp_username") or "").strip()
+    if not host or not sender or not recipient:
+        return False, "إعداد SMTP غير مكتمل."
+
+    port = _int(cfg.get("smtp_port"), 587, 1, 65535)
+    username = (cfg.get("smtp_username") or "").strip()
+    password = cfg.get("smtp_password") or ""
+    security = (cfg.get("smtp_security") or "tls").strip().lower()
+
+    body = (
+        f"مرحبًا {name or ''}،\n\n"
+        "وصلنا طلب لاستعادة كلمة المرور الخاصة بحسابك في النظام.\n"
+        f"اضغط على الرابط التالي لتعيين كلمة مرور جديدة (صالح لمدة 30 دقيقة):\n{reset_link}\n\n"
+        "إذا لم تطلب ذلك، تجاهل هذه الرسالة ولن يتغير شيء في حسابك.\n"
+    )
+    msg = EmailMessage()
+    msg["Subject"] = "استعادة كلمة المرور"
+    msg["From"] = f'{cfg.get("smtp_sender_name") or "إدارة الحلول الرقمية ونجاح العملاء"} <{sender}>'
+    msg["To"] = recipient
+    msg.set_content(body)
+
+    context = ssl.create_default_context()
+    try:
+        if security == "ssl":
+            with smtplib.SMTP_SSL(host, port, timeout=20, context=context) as smtp:
+                if username:
+                    smtp.login(username, password)
+                smtp.send_message(msg)
+        else:
+            with smtplib.SMTP(host, port, timeout=20) as smtp:
+                smtp.ehlo()
+                if security == "tls":
+                    smtp.starttls(context=context)
+                    smtp.ehlo()
+                if username:
+                    smtp.login(username, password)
+                smtp.send_message(msg)
+        return True, "SMTP accepted message"
+    except Exception as exc:
+        return False, f"SMTP error: {type(exc).__name__}: {exc}"

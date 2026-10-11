@@ -20,9 +20,9 @@
         <div class="login-feature"><i></i> مزامنة تلقائية للفرص مع Odoo CRM وفوترة فورية عند كل اشتراك</div>
       </div>
     {% else %}
-      <div class="login-national-mark"><span>95</span> اليوم الوطني السعودي</div>
-      <h2>عزّنا بطموحنا،<br>وعملنا يصنع الأثر.</h2>
-      <p>منصة إدارة العملاء والاشتراكات والدعم الفني بواجهة عملية وهوية موسمية مستوحاة من اليوم الوطني السعودي، مع الحفاظ على بساطة الاستخدام وسرعة الوصول للمعلومة.</p>
+      <div class="login-national-mark"><span>DS</span> إدارة الحلول الرقمية</div>
+      <h2>كل عملائك واشتراكاتهم،<br>في مكان واحد.</h2>
+      <p>منصة إدارة العملاء والاشتراكات والدعم الفني بواجهة عملية وبسيطة، تساعد فريقك على متابعة التجديدات والتنبيهات والتواصل مع العملاء من شاشة واحدة.</p>
       <div class="login-features">
         <div class="login-feature"><i></i> متابعة التجديدات والتنبيهات من شاشة واحدة</div>
         <div class="login-feature"><i></i> تواصل سريع مع العملاء عبر البريد وواتساب</div>
@@ -33,7 +33,7 @@
   <section class="login-form-side">
     <div class="login-form-wrap">
       <div class="login-card">
-        <div class="login-logo"><img src="{{ url_for('static', filename='ds_logo.svg') }}" alt="DS Logo"></div>
+        <div class="login-logo login-logo-wide"><img src="{{ url_for('static', filename='dscs_logo.png') }}" alt="DSCS"></div>
         <div class="login-brand-name">إدارة الحلول الرقمية ونجاح العملاء</div>
         <h1>تسجيل الدخول</h1>
         <div class="login-welcome">مرحبًا بعودتك 👋</div>
@@ -43,6 +43,7 @@
         <form method="post">
           <div class="field login-field"><label>البريد الإلكتروني</label><div class="login-input-wrap"><span class="login-input-icon"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg></span><input type="email" name="email" required autofocus autocomplete="email"></div></div>
           <div class="field login-field"><label>كلمة المرور</label><div class="login-input-wrap"><span class="login-input-icon"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></span><input type="password" name="password" required autocomplete="current-password"></div></div>
+          <div class="login-forgot"><a href="{{ url_for('forgot_password') }}">نسيت كلمة المرور؟</a></div>
           <button class="btn btn-primary login-submit" type="submit"><span>دخول إلى النظام</span><svg viewBox="0 0 24 24"><path d="M10 17l5-5-5-5"/><path d="M4 12h11"/><path d="M15 4h5v16h-5"/></svg></button>
         </form>
       </div>
