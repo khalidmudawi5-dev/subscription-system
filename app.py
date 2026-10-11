@@ -4347,133 +4347,202 @@ _SECTION_COLORS = {
 }
 
 
+def _report_font_css():
+    """يضمّن خط IBM Plex Sans Arabic (الموجود في static/quote) داخل HTML التقرير
+    كـ data URI، لأن المتصفح الذي يطبع PDF يفتح ملف HTML مؤقت من القرص ولا يستطيع
+    الوصول لروابط /static."""
+    import base64 as _b64
+    base = BASE_DIR / "static" / "quote"
+    files = [
+        ("400", "ibm-plex-sans-arabic-arabic-400-normal.woff2", "U+0600-06FF,U+0750-077F,U+FB50-FDFF,U+FE70-FEFF"),
+        ("700", "ibm-plex-sans-arabic-arabic-700-normal.woff2", "U+0600-06FF,U+0750-077F,U+FB50-FDFF,U+FE70-FEFF"),
+        ("400", "ibm-plex-sans-arabic-latin-400-normal.woff2", "U+0000-00FF,U+2000-206F"),
+        ("700", "ibm-plex-sans-arabic-latin-700-normal.woff2", "U+0000-00FF,U+2000-206F"),
+    ]
+    rules = []
+    for weight, name, unicode_range in files:
+        path = base / name
+        if not path.exists():
+            continue
+        data = _b64.b64encode(path.read_bytes()).decode("ascii")
+        rules.append(
+            "@font-face{font-family:'RPT';font-weight:%s;font-style:normal;"
+            "src:url(data:font/woff2;base64,%s) format('woff2');unicode-range:%s}" % (weight, data, unicode_range)
+        )
+    return "\n".join(rules)
+
+
+_REPORT_CSS = """
+  :root{--brand:#0B5A59;--brand-dark:#063B4A;--accent:#20C07A;--ink:#1c2530;--muted:#66727c;--line:#e2e6ea;--soft:#f5f8f8}
+  @page{size:A4;margin:12mm 11mm}
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{font-family:'RPT','Segoe UI',Tahoma,Arial,sans-serif;color:var(--ink);background:#fff;font-size:11.5px;line-height:1.7;
+    -webkit-print-color-adjust:exact;print-color-adjust:exact}
+
+  /* ---------- الغلاف ---------- */
+  .cover{display:flex;direction:ltr;height:262mm;overflow:hidden;page-break-after:always;break-after:page}
+  .cover-left{width:36%;background:linear-gradient(165deg,var(--brand-dark),var(--brand));display:flex;align-items:center;justify-content:center;
+    -webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .logo-mark{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.22);border-radius:22px;padding:24px 34px;text-align:center}
+  .logo-text{color:#fff;font-size:40px;font-weight:700;letter-spacing:.5px;display:block}
+  .logo-rule{width:44px;height:3px;background:var(--accent);border-radius:3px;margin:10px auto 12px}
+  .logo-caption{color:rgba(255,255,255,.88);font-size:13px;font-weight:700}
+  .cover-right{flex:1;direction:rtl;padding:58px 58px 48px;display:flex;flex-direction:column}
+  .cover-badge{align-self:flex-end;background:#e7f4f1;color:var(--brand-dark);border-radius:999px;padding:7px 16px;font-size:12px;font-weight:700}
+  .cover-spacer{flex:1}
+  .cover-title{margin:0;font-size:34px;line-height:1.5;font-weight:700;color:var(--brand-dark)}
+  .cover-subtitle{margin:14px 0 0;font-size:14px;color:var(--muted);line-height:1.9}
+  .cover-rule{width:110px;height:4px;background:var(--accent);border-radius:4px;margin-top:22px}
+
+  /* ---------- رأس التقرير وملخصه ---------- */
+  .rhead{background:var(--brand-dark);color:#fff;border-radius:14px;padding:20px 24px;display:flex;justify-content:space-between;align-items:center;gap:16px;
+    margin-bottom:16px;break-after:avoid}
+  .rhead h1{margin:0;font-size:20px;font-weight:700}
+  .rhead p{margin:4px 0 0;font-size:11.5px;opacity:.85}
+  .rhead-tag{background:var(--accent);color:var(--brand-dark);border-radius:999px;padding:5px 12px;font-size:11px;font-weight:700;white-space:nowrap}
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:18px;break-inside:avoid}
+  .kpi{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--soft);border-top:3px solid var(--brand)}
+  .kpi b{display:block;font-size:20px;color:var(--brand-dark)}
+  .kpi span{font-size:11px;color:var(--muted)}
+
+  /* ---------- الأقسام والجداول ---------- */
+  .sec{margin-bottom:18px}
+  .sec-head{color:#fff;border-radius:10px 10px 0 0;padding:10px 16px;font-size:13.5px;font-weight:700;display:flex;justify-content:space-between;align-items:center;
+    break-after:avoid;break-inside:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .sec-count{background:rgba(255,255,255,.22);border-radius:999px;padding:1px 10px;font-size:11px}
+  table{width:100%;border-collapse:collapse;table-layout:fixed;border:1px solid var(--line);border-top:0;border-radius:0 0 10px 10px}
+  thead{display:table-header-group}
+  th{background:#f0f4f5;color:var(--brand-dark);font-size:11px;font-weight:700;padding:8px 8px;border-bottom:1px solid var(--line);text-align:right}
+  td{padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top;font-size:11px;word-break:break-word}
+  tr{break-inside:avoid;page-break-inside:avoid}
+  tbody tr:nth-child(even) td{background:#fbfcfc}
+  .c-num{text-align:center;width:34px;color:var(--muted);font-weight:700}
+  .c-date{width:84px;color:var(--muted);white-space:nowrap}
+  .c-pri{width:74px}
+  .c-type{width:66px}
+  .c-client{width:112px;color:var(--muted);font-weight:700}
+  .req-text{white-space:pre-wrap;font-size:11.5px;line-height:1.75;color:var(--ink)}
+  .req-meta{margin-top:6px;font-size:10.5px;color:#3d4a55;line-height:1.7}
+  .req-meta b{color:var(--brand-dark)}
+  .req-goal{margin-top:5px;background:#eef6f5;border-radius:6px;padding:5px 8px;color:#1f4f4e}
+  .pri-badge{display:inline-block;font-size:10px;font-weight:700;border-radius:999px;padding:2px 9px}
+  .empty{text-align:center;color:var(--muted);padding:44px 0}
+
+  @media print{
+    .rhead,.kpis{margin-left:0;margin-right:0}
+  }
+"""
+
+
 def _build_requirements_report_html(items_by_section, title, subtitle, show_numbers=False,
                                     report_system=None):
     esc = lambda v: html_lib.escape(str(v)) if v is not None else ""
+    report_system = _normalize_requirement_system(report_system)
+    today_s = date.today().isoformat()
 
-    def card_html(item, number=None):
-        pr = item.get("priority") or "—"
+    def fmt_date(value):
+        return value.isoformat() if hasattr(value, "isoformat") else (value or "—")
+
+    def priority_badge(pr):
         bg, fg = _PRIORITY_COLORS.get(pr, ("#eef1ef", "#5c6b62"))
-        req_date = item.get("requirement_date")
-        req_date_s = req_date.isoformat() if hasattr(req_date, "isoformat") else (req_date or "—")
-        solution = f"<div class='card-line'><b>🔧 الحل المقترح:</b> {esc(item.get('proposed_solution'))}</div>" if item.get("proposed_solution") else ""
-        goal_box = f"<div class='card-goal'><b>🎯 الهدف:</b> {esc(item.get('goal'))}</div>" if item.get("goal") else ""
-        client = f"<div class='card-eyebrow'>{esc(item.get('client_or_team'))}</div>" if item.get("client_or_team") else ""
-        num_badge = f"<span class='req-num-badge' style='border-color:{fg};color:{fg}'>#{number}</span>" if number is not None else ""
+        return f"<span class='pri-badge' style='background:{bg};color:{fg}'>{esc(pr)}</span>"
+
+    def row_html(item, number):
+        meta = []
+        if item.get("proposed_solution"):
+            meta.append(f"<div class='req-meta'><b>الحل المقترح:</b> {esc(item.get('proposed_solution'))}</div>")
+        if item.get("goal"):
+            meta.append(f"<div class='req-goal'><b>الهدف:</b> {esc(item.get('goal'))}</div>")
+        num_cell = f"<td class='c-num'>{number}</td>" if show_numbers else ""
         return f"""
-        <div class="req-card" style="border-color:{fg}">
-          <div class="card-top">
-            <div class="card-top-start">{num_badge}<span class="pri-badge" style="background:{bg};color:{fg}">الأولوية: {esc(pr)}</span></div>
-            <span class="card-date">📅 {esc(req_date_s)}</span>
-          </div>
-          {client}
-          <div class="card-body">{esc(item.get('requirement_text'))}</div>
-          {solution}
-          {goal_box}
-        </div>"""
+          <tr>
+            {num_cell}
+            <td><div class='req-text'>{esc(item.get('requirement_text'))}</div>{''.join(meta)}</td>
+            <td class='c-client'>{esc(item.get('client_or_team') or '—')}</td>
+            <td class='c-pri'>{priority_badge(item.get('priority') or '—')}</td>
+            <td class='c-type'>{esc(item.get('requirement_type') or '—')}</td>
+            <td class='c-date'>{esc(fmt_date(item.get('requirement_date')))}</td>
+          </tr>"""
+
+    total = sum(len(items_by_section.get(key) or []) for key, _ in REQUIREMENT_REPORT_SECTIONS)
+    urgent_count = len(items_by_section.get("urgent") or [])
+    features_count = len(items_by_section.get("features") or [])
+    upgrade_count = len(items_by_section.get("upgrade") or [])
+    critical_count = sum(
+        1 for key, _ in REQUIREMENT_REPORT_SECTIONS for it in (items_by_section.get(key) or [])
+        if it.get("priority") in ("حرجة", "عالية")
+    )
 
     sections_html = []
-    running_number = [0]  # ترقيم تسلسلي متواصل عبر كل الأقسام بنفس ترتيب ظهورها في التقرير
-
-    def next_number():
-        running_number[0] += 1
-        return running_number[0]
-
+    running = 0
     for key, label in REQUIREMENT_REPORT_SECTIONS:
         items = items_by_section.get(key) or []
         if not items:
             continue
-        grad, solid = _SECTION_COLORS.get(key, ("#666", "#666"))
-        cards = "".join(card_html(it, next_number() if show_numbers else None) for it in items)
+        _grad, solid = _SECTION_COLORS.get(key, ("#666", "#666"))
+        rows = []
+        for it in items:
+            running += 1
+            rows.append(row_html(it, running))
+        num_th = "<th class='c-num'>#</th>" if show_numbers else ""
         sections_html.append(f"""
-        <div class="req-section">
-          <div class="section-head" style="background:{grad}">{esc(label)} <span class="section-count">{len(items)}</span></div>
-          <div class="req-grid">{cards}</div>
-        </div>""")
+        <section class="sec">
+          <div class="sec-head" style="background:{solid}">
+            <span>{esc(label)}</span><span class="sec-count">{len(items)} متطلب</span>
+          </div>
+          <table>
+            <thead><tr>{num_th}<th>المتطلب</th><th class='c-client'>العميل / الفريق</th><th class='c-pri'>الأولوية</th><th class='c-type'>النوع</th><th class='c-date'>التاريخ</th></tr></thead>
+            <tbody>{''.join(rows)}</tbody>
+          </table>
+        </section>""")
 
     body = "".join(sections_html) or "<div class='empty'>لا توجد عناصر مختارة لهذا التقرير.</div>"
-    system_name = system_settings().get("system_name") or "نظام رصد التواجد"
-    today_s = date.today().isoformat()
-    # اسم النظام الذي بُني له التقرير (رصد التواجد / رصد الفوترة / رصد اللجان) —
-    # يظهر في الغلاف بدل ما كان مكتوبًا ثابتًا "رصد التواجد" في كل التقارير.
-    report_system = _normalize_requirement_system(report_system)
-    # الشعار مشترك بين الأنظمة ("رصد")، والكلمة اللي تحته هي اللي تتغيّر:
-    # "رصد الفوترة" -> "نظام الفوترة".
+
     logo_caption = "نظام " + (report_system[len("رصد "):] if report_system.startswith("رصد ") else report_system)
-    cover_subtitle = esc(subtitle) if subtitle else f"التقرير الدوري للمتطلبات والتحسينات لنظام {report_system} — {today_s}"
+    cover_subtitle = esc(subtitle) if subtitle else f"التقرير الدوري للمتطلبات والتحسينات لنظام {esc(report_system)} — {today_s}"
+    header_sub = esc(subtitle) if subtitle else esc(today_s)
+
     cover_html = f"""
-    <div class="cover-page">
+    <div class="cover">
       <div class="cover-left">
-        <div class="cover-logo">
-          <div class="cover-logo-mark">
-            <span class="cover-logo-text">رصد</span>
-            <svg class="cover-logo-check" viewBox="0 0 24 24" width="26" height="26" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <circle cx="12" cy="12" r="11" stroke="white" stroke-width="1.6"/>
-              <path d="M7 12.5l3 3 7-7" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-          </div>
-          <div class="cover-logo-caption">{esc(logo_caption)}</div>
+        <div class="logo-mark">
+          <span class="logo-text">رصد</span>
+          <div class="logo-rule"></div>
+          <div class="logo-caption">{esc(logo_caption)}</div>
         </div>
       </div>
       <div class="cover-right">
-        <div class="cover-badge">📊 التقرير الدوري لمتطلبات {esc(report_system)}</div>
+        <div class="cover-badge">التقرير الدوري لمتطلبات {esc(report_system)}</div>
         <div class="cover-spacer"></div>
         <h1 class="cover-title">{esc(title)}</h1>
         <p class="cover-subtitle">{cover_subtitle}</p>
         <div class="cover-rule"></div>
-        <div class="cover-spacer-grow"></div>
-        <div class="cover-footer">{esc(system_name)} © {date.today().year}</div>
+        <div class="cover-spacer" style="flex:0.6"></div>
       </div>
     </div>"""
+
+    summary_html = f"""
+    <header class="rhead">
+      <div><h1>{esc(title)}</h1><p>{header_sub}</p></div>
+      <span class="rhead-tag">{esc(report_system)}</span>
+    </header>
+    <div class="kpis">
+      <div class="kpi"><b>{total}</b><span>إجمالي المتطلبات المختارة</span></div>
+      <div class="kpi"><b>{urgent_count}</b><span>مشكلات تحتاج معالجة</span></div>
+      <div class="kpi"><b>{features_count}</b><span>ميزات وتحسينات</span></div>
+      <div class="kpi"><b>{critical_count}</b><span>أولوية عالية أو حرجة</span></div>
+    </div>"""
+
     return f"""<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
 <title>{esc(title)}</title>
 <style>
-  *{{box-sizing:border-box}}
-  body{{font-family:"Segoe UI",Tahoma,Arial,sans-serif;background:#f3f5f7;margin:0;padding:28px;color:#1c2530}}
-  .cover-page{{display:flex;direction:ltr;min-height:277mm;margin:-28px -28px 28px;background:#fff;overflow:hidden;page-break-after:always}}
-  .cover-left{{width:34%;background:linear-gradient(160deg,#1a4fa0,#123a7a);display:flex;align-items:center;justify-content:center;flex-shrink:0}}
-  .cover-logo{{text-align:center}}
-  .cover-logo-mark{{background:rgba(255,255,255,.14);border-radius:20px;padding:22px 30px;display:inline-flex;align-items:center;gap:10px}}
-  .cover-logo-text{{color:#fff;font-size:34px;font-weight:800}}
-  .cover-logo-caption{{color:rgba(255,255,255,.85);font-size:13px;font-weight:700;margin-top:14px;letter-spacing:.3px}}
-  .cover-right{{flex:1;direction:rtl;position:relative;padding:56px 64px;display:flex;flex-direction:column;
-    background-image:radial-gradient(#d7dde3 1.4px,transparent 1.4px);background-size:22px 22px}}
-  .cover-badge{{align-self:flex-end;background:#eef2f8;color:#2a3b52;border:1px solid #dbe2ec;border-radius:999px;
-    padding:9px 18px;font-size:12.5px;font-weight:700}}
-  .cover-spacer{{height:70px}}
-  .cover-spacer-grow{{flex:1}}
-  .cover-title{{margin:0;font-size:38px;line-height:1.35;font-weight:800;color:#132038;max-width:640px}}
-  .cover-subtitle{{margin:16px 0 0;font-size:14px;color:#5b6b80;line-height:1.8}}
-  .cover-rule{{width:120px;height:4px;background:#e8912e;border-radius:4px;margin-top:20px}}
-  .cover-footer{{font-size:11.5px;color:#8a95a0;border-top:1px solid #e6e9ed;padding-top:14px}}
-  @media print{{.cover-page{{min-height:100vh}}}}
-  .report-header{{background:linear-gradient(135deg,#0b1930,#163461);color:#fff;border-radius:16px;padding:26px 30px;margin-bottom:22px}}
-  .report-header h1{{margin:0 0 8px;font-size:24px}}
-  .report-header p{{margin:0;font-size:12.5px;opacity:.85}}
-  .req-section{{margin-bottom:22px;border-radius:14px;overflow:hidden;border:1px solid #e2e6ea;background:#fff}}
-  .section-head{{color:#fff;padding:12px 18px;font-size:15px;font-weight:800;display:flex;align-items:center;gap:10px;
-    break-after:avoid;break-inside:avoid;page-break-after:avoid;page-break-inside:avoid}}
-  .section-count{{background:rgba(255,255,255,.25);border-radius:999px;padding:2px 10px;font-size:11px}}
-  .req-grid{{display:flex;flex-direction:column;gap:12px;padding:16px}}
-  .req-card{{border:1px solid #e2e6ea;border-right:4px solid;border-radius:12px;padding:14px 16px;background:#fbfcfd;
-    break-inside:avoid;page-break-inside:avoid}}
-  .card-top{{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}}
-  .card-top-start{{display:flex;align-items:center;gap:8px}}
-  .req-num-badge{{font-size:10.5px;font-weight:800;border:1.5px solid;border-radius:999px;padding:3px 9px;background:#fff}}
-  .pri-badge{{font-size:10.5px;font-weight:800;border-radius:999px;padding:4px 10px}}
-  .card-date{{font-size:10.5px;color:#66727c}}
-  .card-eyebrow{{font-size:10.5px;color:#66727c;font-weight:700;margin-bottom:4px}}
-  .card-body{{font-size:12.5px;line-height:1.8;white-space:pre-wrap;margin-bottom:8px}}
-  .card-line{{font-size:11.5px;color:#3d4a55;margin-bottom:8px;line-height:1.7}}
-  .card-goal{{font-size:11.5px;background:#eaf2fb;border:1px solid #d3e3f5;border-radius:9px;padding:8px 10px;color:#1c4a73;line-height:1.7}}
-  .empty{{text-align:center;color:#8a95a0;padding:40px}}
-  .report-footer{{text-align:center;font-size:10.5px;color:#8a95a0;margin-top:18px;break-before:avoid}}
-  @media print{{body{{background:#fff;padding:0}}.cover-page{{margin:0 0 28px}}.report-header,.req-section,.report-footer{{margin-left:28px;margin-right:28px}}.report-header{{margin-top:28px;break-after:avoid;page-break-after:avoid}}}}
+{_report_font_css()}
+{_REPORT_CSS}
 </style></head><body>
 {cover_html}
-<div class="report-header"><h1>{esc(title)}</h1><p>{esc(subtitle) or esc(date.today().isoformat())}</p></div>
+{summary_html}
 {body}
-<div class="report-footer">تم إنشاء هذا التقرير من نظام {esc(system_name)} — {today_s}</div>
 </body></html>"""
 
 
