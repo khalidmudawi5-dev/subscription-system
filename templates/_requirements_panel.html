@@ -12,7 +12,7 @@
 <form class="filters ajax-form no-page-loader" method="get" action="{{ url_for('requirements') }}">
   <input type="hidden" name="system" value="{{ current_system }}">
   <input type="hidden" name="per_page" value="{{ per_page }}">
-  <div class="field"><label>بحث</label><input name="q" value="{{ filters.q }}" placeholder="نص المتطلب، العميل/الفريق، أو الهدف"></div>
+  <div class="field"><label>بحث</label><input name="q" value="{{ filters.q }}" placeholder="نص المتطلب، العميل/الفريق، أو الهدف / المشكلة / التحسين"></div>
   <div class="field"><label>حالة المتطلب</label>
     <select name="status"><option value="">الكل</option>{% for s in status_options %}<option value="{{ s }}" {% if filters.status==s %}selected{% endif %}>{{ s }}</option>{% endfor %}</select>
   </div>

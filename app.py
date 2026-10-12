@@ -4727,7 +4727,7 @@ def _build_requirements_report_html(items_by_section, title, subtitle, show_numb
         if item.get("proposed_solution"):
             meta.append(f"<div class='req-meta'><b>الحل المقترح:</b> {esc(item.get('proposed_solution'))}</div>")
         if item.get("goal"):
-            meta.append(f"<div class='req-goal'><b>الهدف:</b> {esc(item.get('goal'))}</div>")
+            meta.append(f"<div class='req-goal'><b>الهدف / المشكلة / التحسين:</b> {esc(item.get('goal'))}</div>")
         num_cell = f"<td class='c-num'>{number}</td>" if show_numbers else ""
         return f"""
           <tr>
