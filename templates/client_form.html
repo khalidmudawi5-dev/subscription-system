@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% block content %}
+{% set has_back = true %}{% extends "base.html" %}{% block content %}
 {% set is_odoo = (customer_type == 'ODOO') %}
 <div class="topbar">
   <div><h1>{% if client %}تعديل {{ client.company_name }}{% else %}{% if is_odoo %}إضافة عميل أودو{% else %}إضافة عميل جديد{% endif %}{% endif %}</h1><p>بيانات المنشأة ووسائل التواصل والاشتراكات.</p></div>

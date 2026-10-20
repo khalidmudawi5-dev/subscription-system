@@ -2,6 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
+<meta name="csrf-token" content="{{ csrf_token() }}">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{% block title %}إدارة الاشتراكات{% endblock %}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -345,6 +346,7 @@ hr{border:0;border-top:1px solid var(--line-soft);margin:15px 0}.muted{color:var
 
 
 
+
 /* v6.9 Professional split-screen login */
 .login-shell-pro{grid-template-columns:minmax(0,1fr) minmax(0,1fr);height:100vh;min-height:680px;overflow:hidden;padding-top:8px;background:#f7f7f2}
 .login-shell-pro .login-identity{min-width:0;height:calc(100vh - 8px);padding:0}
@@ -428,6 +430,20 @@ body.theme-ds_pro_2026 .login-submit{background:linear-gradient(135deg,#2f5fdb,#
 .lead-note-text{margin-top:4px;font-size:10.5px;line-height:1.75;background:var(--surface-soft);border:1px solid var(--line-soft);border-radius:10px;padding:9px 11px;white-space:pre-wrap;word-break:break-word}
 .lead-note.is-system .lead-note-text{background:transparent;border:0;padding:2px 0 0;color:var(--muted);font-style:italic}
 @media(max-width:1000px){.lead-layout{grid-template-columns:1fr}.lead-chatter{position:static}}
+/* ===== شعار DSCS وتنسيق صفحة الدخول (تحديث الهوية) ===== */
+.brand-mark.brand-wordmark{width:auto;height:auto;min-width:0;padding:8px 12px;background:#fff;border-radius:12px;box-shadow:none;overflow:visible;flex-shrink:0}
+.brand-mark.brand-wordmark img{width:auto!important;max-width:none!important;height:26px!important;display:block;object-fit:contain}
+.login-shell-pro{justify-items:stretch;align-items:stretch;place-items:stretch}
+.login-shell-pro .login-identity{padding:54px 56px;justify-content:center;align-items:flex-start;min-height:100%}
+.login-shell-pro .login-identity:after{content:none}
+.login-shell-pro .login-identity-image{padding:0}
+.login-shell-pro .login-form-side{display:flex;align-items:center;justify-content:center}
+.login-shell-pro .login-card .login-logo.login-logo-wide{width:auto;height:auto;min-width:240px;padding:14px 26px;border-radius:18px;margin:0 auto 16px}
+.login-shell-pro .login-card .login-logo.login-logo-wide img{width:auto;height:58px;object-fit:contain}
+.login-forgot{text-align:left;margin:-2px 0 14px;font-size:12px}
+.login-forgot a{color:#0c5a59;font-weight:700;text-decoration:none}
+.login-forgot a:hover{text-decoration:underline}
+
 </style>
 </head>
 <body class="theme-{{ system_settings.ui_theme or 'saudi_beige' }} accent-{{ system_settings.accent_color or 'green' }} {% if system_settings.national_theme_enabled == '1' or system_settings.ui_theme == 'national_95' %}national-theme{% endif %}">
@@ -436,7 +452,7 @@ body.theme-ds_pro_2026 .login-submit{background:linear-gradient(135deg,#2f5fdb,#
 <div class="layout">
   <aside class="sidebar">
     <div class="brand">
-      <div class="brand-mark brand-logo"><img src="{{ url_for('static', filename='ds_logo.svg') }}" alt="DS"></div>
+      <div class="brand-mark brand-logo brand-wordmark"><img src="{{ url_for('static', filename='dscs_logo.png') }}" alt="DSCS"></div>
       <div class="brand-text"><div class="brand-title">{{ system_settings.system_name or 'إدارة الاشتراكات' }}</div><div class="brand-sub">العملاء • التجديدات • الدعم</div></div>
     </div>
 <nav class="nav">
@@ -529,6 +545,9 @@ body.theme-ds_pro_2026 .login-submit{background:linear-gradient(135deg,#2f5fdb,#
       <div class="ds-skel ds-skel-row"></div>
     </div>
     <div class="top-strip">
+      {% if request.endpoint and (request.endpoint not in ['dashboard','subscriptions','odoo_clients','leads','quotes','reports','requirements','settings','support','users'] or request.args) and not has_back %}
+      <a class="btn btn-light btn-sm" href="{{ url_for('dashboard') }}" data-back-btn>رجوع</a>
+      {% endif %}
       <div class="welcome"><h1>أهلًا بك، {{ me.name.split(' ')[0] }}</h1><p>لوحة العمل اليومية لمتابعة العملاء والاشتراكات والدعم الفني.</p></div>
       {% if system_settings.national_chip_enabled == '1' %}<div class="national-chip"><span class="national-dot">↑</span>بمناسبة اليوم الوطني — نتمنى لكم عامًا موفقًا</div>{% endif %}
       <details class="user-menu">
@@ -706,6 +725,44 @@ document.addEventListener('click', function(ev){
     if (!menu.contains(ev.target)) menu.removeAttribute('open');
   });
 });
+</script>
+<script>
+/* زر الرجوع: يعود للصفحة السابقة داخل التطبيق، وإلا يذهب للوحة التحكم عبر href */
+document.addEventListener('click', function(e){
+  var b = e.target.closest ? e.target.closest('[data-back-btn]') : null;
+  if (!b) return;
+  try {
+    if (history.length > 1 && document.referrer && new URL(document.referrer).origin === location.origin) {
+      e.preventDefault(); history.back();
+    }
+  } catch (err) {}
+});
+/* CSRF: يضيف توكن الحماية لكل نموذج POST قبل إرساله، ولكل طلب fetch يغيّر البيانات */
+(function(){
+  var meta = document.querySelector('meta[name="csrf-token"]');
+  if (!meta) return;
+  var token = meta.getAttribute('content');
+  document.addEventListener('submit', function(e){
+    var f = e.target;
+    if (!f || (f.method || '').toLowerCase() !== 'post') return;
+    if (!f.querySelector('input[name="csrf_token"]')) {
+      var i = document.createElement('input');
+      i.type = 'hidden'; i.name = 'csrf_token'; i.value = token;
+      f.appendChild(i);
+    }
+  }, true);
+  var originalFetch = window.fetch;
+  window.fetch = function(input, init){
+    init = init || {};
+    var method = (init.method || 'GET').toUpperCase();
+    if (method !== 'GET' && method !== 'HEAD') {
+      var headers = new Headers(init.headers || {});
+      if (!headers.has('X-CSRF-Token')) headers.set('X-CSRF-Token', token);
+      init.headers = headers;
+    }
+    return originalFetch.call(this, input, init);
+  };
+})();
 </script>
 <script src="{{ url_for('static', filename='js/ds-page-loader.js') }}?v={{ app_version }}" defer></script>
 <script src="{{ url_for('static', filename='js/ds-toast.js') }}?v={{ app_version }}" defer></script>

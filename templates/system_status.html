@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% block content %}
+{% set has_back = true %}{% extends "base.html" %}{% block content %}
 <div class="topbar">
   <div><h1>حالة النظام والصيانة</h1><p>مركز واحد لمتابعة DS وSQL Server وTailscale والنسخ الاحتياطية.</p></div>
   <a class="btn btn-light" href="{{ url_for('settings') }}">العودة للإعدادات</a>

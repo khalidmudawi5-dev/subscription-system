@@ -568,6 +568,42 @@ BEGIN
     CREATE INDEX IX_RequirementLog_IsDeleted ON dbo.RequirementLog(IsDeleted);
 END;
 
+-- استعادة كلمة المرور: يُخزَّن هاش الرمز فقط (SHA-256) وليس الرمز نفسه،
+-- ولكل رمز مدة صلاحية وحالة استخدام (لا يُستخدم أكثر من مرة).
+IF OBJECT_ID('dbo.PasswordResets','U') IS NULL
+BEGIN
+    CREATE TABLE dbo.PasswordResets(
+        Id INT IDENTITY(1,1) PRIMARY KEY,
+        UserId INT NOT NULL,
+        TokenHash CHAR(64) NOT NULL,
+        ExpiresAt DATETIME2 NOT NULL,
+        UsedAt DATETIME2 NULL,
+        CreatedAt DATETIME2 NOT NULL CONSTRAINT DF_PasswordResets_CreatedAt DEFAULT SYSDATETIME(),
+        CONSTRAINT FK_PasswordResets_User FOREIGN KEY(UserId) REFERENCES dbo.Users(Id)
+    );
+    CREATE INDEX IX_PasswordResets_TokenHash ON dbo.PasswordResets(TokenHash);
+END;
+
+-- مرفقات الصور للمتطلبات: تُخزَّن داخل قاعدة البيانات حتى تدخل في النسخ الاحتياطي
+-- لقاعدة البيانات. Layout = طريقة عرض الصورة في ملحق التقرير (1 أو 2 أو 3 صور بالصفحة).
+IF OBJECT_ID('dbo.RequirementAttachments','U') IS NULL
+BEGIN
+    CREATE TABLE dbo.RequirementAttachments(
+        Id INT IDENTITY(1,1) PRIMARY KEY,
+        RequirementId INT NOT NULL,
+        FileName NVARCHAR(255) NOT NULL,
+        ContentType NVARCHAR(100) NOT NULL,
+        SizeBytes INT NOT NULL,
+        Layout NVARCHAR(10) NOT NULL CONSTRAINT DF_ReqAttach_Layout DEFAULT 'single',
+        Data VARBINARY(MAX) NOT NULL,
+        CreatedBy INT NULL,
+        CreatedAt DATETIME2 NOT NULL CONSTRAINT DF_ReqAttach_CreatedAt DEFAULT SYSDATETIME(),
+        IsDeleted BIT NOT NULL CONSTRAINT DF_ReqAttach_IsDeleted DEFAULT 0,
+        CONSTRAINT FK_ReqAttach_Requirement FOREIGN KEY(RequirementId) REFERENCES dbo.RequirementLog(Id)
+    );
+    CREATE INDEX IX_ReqAttach_Requirement ON dbo.RequirementAttachments(RequirementId);
+END;
+
 -- تصنيف المتطلب حسب النظام (رصد التواجد / رصد الفوترة / رصد اللجان) — عمود
 -- إضافي فقط ويقبل NULL، ما يمسّ أي عمود أو بيانات موجودة. كل الصفوف المسجّلة
 -- قبل هذا التعديل هي متطلبات "رصد التواجد" (الوحدة كانت مخصصة له وحده)، فتُعبّأ

@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% block content %}
+{% set has_back = true %}{% extends "base.html" %}{% block content %}
 <div class="topbar">
   <div><h1>{% if lead %}تعديل فرصة — {{ lead.company_name }}{% else %}إضافة فرصة جديدة{% endif %}</h1><p>بيانات الفرصة، مصدرها، وحالتها الحالية.</p></div>
   <div class="actions">

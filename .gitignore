@@ -11,3 +11,10 @@ instance/
 data/
 *.rar
 *.bak
+
+# local settings with secrets
+settings.cmd
+# Archives and temporary deployment copies
+*.zip
+*.rar
+DS_update_forgot_ratelimit/

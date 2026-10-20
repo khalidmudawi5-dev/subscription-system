@@ -3,13 +3,13 @@ from werkzeug.security import generate_password_hash, check_password_hash
 from functools import wraps
 from datetime import date, datetime, timedelta
 from urllib.parse import quote
-import io, csv, os, re, secrets, subprocess, tempfile, shutil, html as html_lib, random, uuid, mimetypes, time, traceback, threading
+import hashlib, io, csv, os, re, secrets, subprocess, tempfile, shutil, html as html_lib, random, uuid, mimetypes, time, traceback, threading
 from pathlib import Path
 from openpyxl import load_workbook
 from werkzeug.exceptions import HTTPException, InternalServerError
 
 from db import initialize_all, connect, fetchone, fetchall, execute, execute_many, DB_NAME, SQL_SERVER
-from notification_service import run_auto_reminders, log_manual_open, send_manual_reminder
+from notification_service import run_auto_reminders, log_manual_open, send_manual_reminder, send_password_reset_email
 from odoo_leads_sync import sync_once as sync_odoo_leads_once
 import quote_service as qsvc
 
@@ -22,10 +22,28 @@ app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 25 * 1024 * 1024
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+# فعّل APP_SECURE_COOKIES=1 فقط عندما يُفتح النظام عبر HTTPS (مثل Tailscale Funnel).
+# تفعيله مع HTTP محلي يمنع المتصفح من إرسال الجلسة فيتعطل الدخول.
+app.config["SESSION_COOKIE_SECURE"] = os.getenv("APP_SECURE_COOKIES", "0") == "1"
 
 ERROR_LOG_DIR = BASE_DIR / "data" / "logs"
 ERROR_LOG_DIR.mkdir(parents=True, exist_ok=True)
 ERROR_LOG_PATH = ERROR_LOG_DIR / "ds_errors.log"
+SECURITY_LOG_PATH = ERROR_LOG_DIR / "ds_security.log"
+
+
+def security_log(event, email="", detail=""):
+    # سجل أحداث الأمان: محاولات الدخول الفاشلة والقفل. لا يُكتب فيه أي كلمة مرور.
+    try:
+        ip = request.remote_addr or "-"
+    except Exception:
+        ip = "-"
+    line = f"[{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] {event} email={email or '-'} ip={ip} {detail}".rstrip()
+    try:
+        with SECURITY_LOG_PATH.open("a", encoding="utf-8") as f:
+            f.write(line + "\n")
+    except Exception:
+        pass
 
 
 @app.errorhandler(Exception)
@@ -511,6 +529,40 @@ def current_user():
     """, (uid,))
 
 
+# ---------------------------------------------------------------------------
+# حماية CSRF: توكن مرتبط بالجلسة يُتحقق منه في كل طلب يغيّر البيانات.
+# الاستثناءات: webhook يستخدم مفتاح API، وصفحة رد العميل العامة تعتمد على توكن عشوائي.
+# ---------------------------------------------------------------------------
+CSRF_EXEMPT_PATHS = {"/api/v1/rasd-tawajud/subscriptions"}
+CSRF_EXEMPT_PREFIXES = ("/q/",)
+CSRF_UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+
+
+def csrf_token():
+    token = session.get("_csrf_token")
+    if not token:
+        token = secrets.token_urlsafe(32)
+        session["_csrf_token"] = token
+    return token
+
+
+@app.context_processor
+def inject_csrf():
+    return {"csrf_token": csrf_token}
+
+
+@app.before_request
+def _csrf_protect():
+    if request.method not in CSRF_UNSAFE_METHODS:
+        return
+    if request.path in CSRF_EXEMPT_PATHS or request.path.startswith(CSRF_EXEMPT_PREFIXES):
+        return
+    expected = session.get("_csrf_token") or ""
+    sent = request.form.get("csrf_token") or request.headers.get("X-CSRF-Token") or ""
+    if not expected or not sent or not secrets.compare_digest(sent, expected):
+        abort(400, description="انتهت صلاحية الصفحة أو الطلب غير صالح. أعد تحميل الصفحة وحاول مرة أخرى.")
+
+
 @app.before_request
 def _ensure_rbac_seeded():
     global _rbac_seeded
@@ -766,6 +818,51 @@ def setup():
     return render_template("setup.html")
 
 
+# ---------------------------------------------------------------------------
+# قفل تسجيل الدخول: بعد عدد محدد من المحاولات الفاشلة لنفس البريد يُوقَف الدخول مؤقتاً.
+# يُتتبَّع كل بريد يُدخَل (حتى لو غير مسجّل) حتى لا يعرف المهاجم أي حساب موجود.
+# الحالة في الذاكرة: تُمسح عند إعادة تشغيل الخادم.
+# ---------------------------------------------------------------------------
+LOGIN_MAX_FAILURES = 5
+LOGIN_WINDOW_SECONDS = 15 * 60
+LOGIN_LOCK_SECONDS = 15 * 60
+_login_failures = {}  # email -> (count, window_start_ts, locked_until_ts)
+_login_failures_lock = threading.Lock()
+
+
+def _login_seconds_locked(email):
+    now = time.time()
+    with _login_failures_lock:
+        rec = _login_failures.get(email)
+        if not rec:
+            return 0
+        _count, _start, locked_until = rec
+        if locked_until and now < locked_until:
+            return int(locked_until - now) + 1
+        if locked_until:
+            _login_failures.pop(email, None)
+        return 0
+
+
+def _login_record_failure(email):
+    now = time.time()
+    with _login_failures_lock:
+        if len(_login_failures) > 5000:
+            for key in [k for k, v in _login_failures.items() if v[2] and v[2] < now]:
+                _login_failures.pop(key, None)
+        count, start, _locked = _login_failures.get(email, (0, now, 0))
+        if now - start > LOGIN_WINDOW_SECONDS:
+            count, start = 0, now
+        count += 1
+        locked_until = now + LOGIN_LOCK_SECONDS if count >= LOGIN_MAX_FAILURES else 0
+        _login_failures[email] = (count, start, locked_until)
+
+
+def _login_clear(email):
+    with _login_failures_lock:
+        _login_failures.pop(email, None)
+
+
 @app.route("/login", methods=["GET", "POST"])
 def login():
     if not users_exist():
@@ -773,16 +870,25 @@ def login():
     if request.method == "POST":
         email = request.form.get("email", "").strip().lower()
         password = request.form.get("password", "")
+        wait = _login_seconds_locked(email)
+        if wait:
+            security_log("LOGIN_BLOCKED", email, f"wait_seconds={wait}")
+            flash(f"تم إيقاف تسجيل الدخول مؤقتاً بسبب محاولات متكررة. حاول بعد {max(1, wait // 60)} دقيقة.", "error")
+            return render_template("login.html"), 429
         user = fetchone("""
             SELECT Id AS id, Name AS name, Email AS email, PasswordHash AS password_hash,
                    Role AS role, IsActive AS active
             FROM dbo.Users WHERE Email=? AND IsActive=1
         """, (email,))
         if user and check_password_hash(user["password_hash"], password):
+            _login_clear(email)
+            security_log("LOGIN_OK", email)
             session.clear()
             session["user_id"] = user["id"]
             execute("UPDATE dbo.Users SET LastLogin=SYSDATETIME() WHERE Id=?", (user["id"],))
             return redirect(request.args.get("next") or url_for("dashboard"))
+        _login_record_failure(email)
+        security_log("LOGIN_FAILED", email)
         flash("البريد أو كلمة المرور غير صحيحة.", "error")
     return render_template("login.html")
 
@@ -791,6 +897,101 @@ def login():
 def logout():
     session.clear()
     return redirect(url_for("login"))
+
+
+PASSWORD_RESET_MINUTES = 30
+# حد طلبات استعادة كلمة المرور: لكل بريد 3 طلبات، ولكل عنوان IP 10 طلبات خلال 15 دقيقة
+FORGOT_EMAIL_MAX = 3
+FORGOT_IP_MAX = 10
+FORGOT_WINDOW_SECONDS = 15 * 60
+_forgot_hits = {}  # (bucket, key) -> [timestamps]
+_forgot_hits_lock = threading.Lock()
+
+
+def _forgot_allow(bucket, key, max_hits):
+    """يسجّل محاولة ويرجّع True إذا كانت ضمن الحد، وFalse إذا تجاوزه.
+    نافذة منزلقة (sliding window) في الذاكرة، تُصفّر تلقائيًا بعد انتهاء المدة."""
+    now = time.time()
+    k = (bucket, key or "-")
+    with _forgot_hits_lock:
+        if len(_forgot_hits) > 5000:
+            for old_key in [kk for kk, v in _forgot_hits.items() if not v or v[-1] < now - FORGOT_WINDOW_SECONDS]:
+                _forgot_hits.pop(old_key, None)
+        recent = [t for t in _forgot_hits.get(k, []) if t > now - FORGOT_WINDOW_SECONDS]
+        allowed = len(recent) < max_hits
+        recent.append(now)
+        _forgot_hits[k] = recent
+    return allowed
+
+
+def _hash_reset_token(token):
+    return hashlib.sha256((token or "").encode("utf-8")).hexdigest()
+
+
+def _find_valid_reset(token):
+    """يرجّع بيانات الرمز إذا كان صالحًا (موجود، غير مستخدم، غير منتهٍ، والحساب فعّال)."""
+    if not token or len(token) > 200:
+        return None
+    return fetchone("""
+        SELECT pr.Id AS id, pr.UserId AS user_id, u.Email AS email
+        FROM dbo.PasswordResets pr
+        JOIN dbo.Users u ON u.Id = pr.UserId
+        WHERE pr.TokenHash = ? AND pr.UsedAt IS NULL AND pr.ExpiresAt > SYSDATETIME() AND u.IsActive = 1
+    """, (_hash_reset_token(token),))
+
+
+@app.route("/forgot-password", methods=["GET", "POST"])
+def forgot_password():
+    sent_notice = None
+    if request.method == "POST":
+        email = request.form.get("email", "").strip().lower()
+        user = None
+        if email and "@" in email:
+            user = fetchone("SELECT Id AS id, Name AS name, Email AS email FROM dbo.Users WHERE Email=? AND IsActive=1", (email,))
+        email_ok = _forgot_allow("email", email, FORGOT_EMAIL_MAX)
+        ip_ok = _forgot_allow("ip", request.remote_addr, FORGOT_IP_MAX)
+        if user and not (email_ok and ip_ok):
+            # تجاوز الحد: لا نرسل شيئًا، ونعرض الرسالة العامة نفسها حتى لا يُكشف الأمر
+            security_log("PASSWORD_RESET_RATE_LIMITED", email)
+            user = None
+        if user:
+            # أي طلب جديد يُلغي الروابط القديمة غير المستخدمة لنفس الحساب
+            execute("UPDATE dbo.PasswordResets SET UsedAt=SYSDATETIME() WHERE UserId=? AND UsedAt IS NULL", (user["id"],))
+            token = secrets.token_urlsafe(32)
+            execute(
+                "INSERT INTO dbo.PasswordResets(UserId, TokenHash, ExpiresAt) VALUES(?,?,DATEADD(MINUTE,?,SYSDATETIME()))",
+                (user["id"], _hash_reset_token(token), PASSWORD_RESET_MINUTES),
+            )
+            link = url_for("reset_password_token", token=token, _external=True)
+            ok, detail = send_password_reset_email(user["email"], user["name"], link)
+            security_log("PASSWORD_RESET_REQUESTED", email, "sent" if ok else f"not_sent: {detail}")
+        else:
+            security_log("PASSWORD_RESET_UNKNOWN_EMAIL", email)
+        # رسالة واحدة دائمًا، حتى لا يعرف أحد من خلالها إن كان البريد مسجلاً
+        sent_notice = "إذا كان البريد مسجلًا لدينا، ستصلك رسالة تحتوي على رابط استعادة كلمة المرور خلال دقائق."
+    return render_template("forgot_password.html", sent_notice=sent_notice)
+
+
+@app.route("/reset-password/<token>", methods=["GET", "POST"])
+def reset_password_token(token):
+    reset = _find_valid_reset(token)
+    if not reset:
+        return render_template("reset_password.html", invalid=True), 400
+    if request.method == "POST":
+        password = request.form.get("password", "")
+        confirm = request.form.get("confirm_password", "")
+        if len(password) < 8:
+            flash("كلمة المرور الجديدة لا تقل عن 8 أحرف.", "error")
+        elif password != confirm:
+            flash("كلمتا المرور غير متطابقتين.", "error")
+        else:
+            execute("UPDATE dbo.Users SET PasswordHash=? WHERE Id=?", (generate_password_hash(password), reset["user_id"]))
+            execute("UPDATE dbo.PasswordResets SET UsedAt=SYSDATETIME() WHERE UserId=? AND UsedAt IS NULL", (reset["user_id"],))
+            _login_clear(reset["email"])
+            security_log("PASSWORD_RESET_DONE", reset["email"])
+            flash("تم تغيير كلمة المرور بنجاح. سجّل الدخول بكلمة المرور الجديدة.", "success")
+            return redirect(url_for("login"))
+    return render_template("reset_password.html", invalid=False, token=token)
 
 
 @app.get("/")
@@ -3919,6 +4120,7 @@ def _requirement_row_query(extra_where="", params=(), offset=None, limit=None):
                r.ExecutionStatus AS execution_status, r.ExecutionDate AS execution_date,
                r.ReleaseStatus AS release_status, r.Comment AS comment,
                r.SystemName AS system_name,
+               (SELECT COUNT(*) FROM dbo.RequirementAttachments a WHERE a.RequirementId = r.Id AND a.IsDeleted = 0) AS attachment_count,
                r.LastReportSection AS last_report_section,
                r.CreatedAt AS created_at, cu.Name AS created_by_name,
                r.UpdatedAt AS updated_at, uu.Name AS updated_by_name
@@ -4169,6 +4371,169 @@ def requirement_delete(requirement_id):
     return redirect(url_for("requirements", system=_normalize_requirement_system(request.values.get("system_name") or request.values.get("system"))))
 
 
+# ===========================================================================
+# مرفقات الصور للمتطلبات (صور فقط: JPG / PNG) — تظهر في ملحق تقرير المتطلبات
+# ===========================================================================
+REQ_ATTACH_MAX_BYTES = 5 * 1024 * 1024
+REQ_ATTACH_LAYOUTS = {"single": 1, "double": 2, "triple": 3}
+REQ_ATTACH_LAYOUT_LABELS = {"single": "صورة واحدة بالصفحة", "double": "صورتان بالصفحة", "triple": "ثلاث صور بالصفحة"}
+
+
+def _requirement_or_404(requirement_id):
+    row = fetchone("SELECT Id AS id, RequirementText AS requirement_text FROM dbo.RequirementLog WHERE Id=? AND IsDeleted=0", (requirement_id,))
+    if not row:
+        abort(404)
+    return row
+
+
+def _detect_image_type(data):
+    """يتحقق من محتوى الملف الفعلي (وليس اسمه فقط) — يرجّع (ext, content_type) أو None."""
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return "png", "image/png"
+    if data[:3] == b"\xff\xd8\xff":
+        return "jpg", "image/jpeg"
+    return None
+
+
+@app.get("/requirements/<int:requirement_id>/attachments")
+@login_required
+@require_permission("requirements.manage")
+def requirement_attachments(requirement_id):
+    req = _requirement_or_404(requirement_id)
+    rows = fetchall(
+        "SELECT Id AS id, FileName AS file_name, SizeBytes AS size_bytes, Layout AS layout, CreatedAt AS created_at "
+        "FROM dbo.RequirementAttachments WHERE RequirementId=? AND IsDeleted=0 ORDER BY Id",
+        (requirement_id,),
+    )
+    return render_template("requirement_attachments.html", requirement=req, attachments=rows,
+                           layouts=REQ_ATTACH_LAYOUT_LABELS, max_mb=REQ_ATTACH_MAX_BYTES // (1024 * 1024))
+
+
+@app.post("/requirements/<int:requirement_id>/attachments/upload")
+@login_required
+@require_permission("requirements.manage")
+def requirement_attachment_upload(requirement_id):
+    _requirement_or_404(requirement_id)
+    f = request.files.get("file")
+    layout = (request.form.get("layout") or "single").strip()
+    if layout not in REQ_ATTACH_LAYOUTS:
+        layout = "single"
+    if not f or not f.filename:
+        flash("اختر ملف صورة أولاً.", "error")
+        return redirect(url_for("requirement_attachments", requirement_id=requirement_id))
+    data = f.read(REQ_ATTACH_MAX_BYTES + 1)
+    if len(data) > REQ_ATTACH_MAX_BYTES:
+        flash(f"حجم الصورة أكبر من الحد المسموح ({REQ_ATTACH_MAX_BYTES // (1024 * 1024)} ميجا).", "error")
+        return redirect(url_for("requirement_attachments", requirement_id=requirement_id))
+    detected = _detect_image_type(data)
+    if not detected:
+        flash("الملف ليس صورة صالحة. المسموح: JPG أو PNG فقط.", "error")
+        return redirect(url_for("requirement_attachments", requirement_id=requirement_id))
+    _ext, ctype = detected
+    safe_name = os.path.basename(f.filename)[:255]
+    me = current_user()
+    execute(
+        "INSERT INTO dbo.RequirementAttachments(RequirementId, FileName, ContentType, SizeBytes, Layout, Data, CreatedBy) "
+        "VALUES(?,?,?,?,?,?,?)",
+        (requirement_id, safe_name, ctype, len(data), layout, data, me["id"] if me else None),
+    )
+    audit("إضافة مرفق متطلب", "requirement", requirement_id, safe_name)
+    flash("تم رفع الصورة.", "success")
+    return redirect(url_for("requirement_attachments", requirement_id=requirement_id))
+
+
+@app.post("/requirements/attachments/<int:attachment_id>/layout")
+@login_required
+@require_permission("requirements.manage")
+def requirement_attachment_layout(attachment_id):
+    row = fetchone("SELECT RequirementId AS rid FROM dbo.RequirementAttachments WHERE Id=? AND IsDeleted=0", (attachment_id,))
+    if not row:
+        abort(404)
+    layout = (request.form.get("layout") or "single").strip()
+    if layout not in REQ_ATTACH_LAYOUTS:
+        layout = "single"
+    execute("UPDATE dbo.RequirementAttachments SET Layout=? WHERE Id=?", (layout, attachment_id))
+    flash("تم تحديث طريقة العرض.", "success")
+    return redirect(url_for("requirement_attachments", requirement_id=row["rid"]))
+
+
+@app.post("/requirements/attachments/<int:attachment_id>/delete")
+@login_required
+@require_permission("requirements.manage")
+def requirement_attachment_delete(attachment_id):
+    row = fetchone("SELECT RequirementId AS rid, FileName AS file_name FROM dbo.RequirementAttachments WHERE Id=? AND IsDeleted=0", (attachment_id,))
+    if not row:
+        abort(404)
+    execute("UPDATE dbo.RequirementAttachments SET IsDeleted=1 WHERE Id=?", (attachment_id,))
+    audit("حذف مرفق متطلب", "requirement", row["rid"], row["file_name"])
+    flash("تم حذف المرفق.", "success")
+    return redirect(url_for("requirement_attachments", requirement_id=row["rid"]))
+
+
+@app.get("/requirements/attachments/<int:attachment_id>/file")
+@login_required
+@require_permission("requirements.view")
+def requirement_attachment_file(attachment_id):
+    row = fetchone("SELECT ContentType AS ctype, Data AS data FROM dbo.RequirementAttachments WHERE Id=? AND IsDeleted=0", (attachment_id,))
+    if not row:
+        abort(404)
+    resp = Response(bytes(row["data"]), mimetype=row["ctype"])
+    resp.headers["Cache-Control"] = "private, max-age=3600"
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    return resp
+
+
+def _report_appendix_html(items_by_section):
+    """يبني ملحق المرفقات: يجمع صور المتطلبات المختارة بنفس ترتيب التقرير، ويعرضها
+    بالطريقة التي اختارها المستخدم لكل صورة (صورة / صورتان / ثلاث صور بالصفحة)."""
+    import base64 as _b64
+    esc = lambda v: html_lib.escape(str(v)) if v is not None else ""
+    ordered = []
+    for key, _label in REQUIREMENT_REPORT_SECTIONS:
+        ordered.extend(items_by_section.get(key) or [])
+    if not ordered:
+        return ""
+    ids = [int(it["id"]) for it in ordered]
+    placeholders = ",".join("?" for _ in ids)
+    rows = fetchall(
+        f"SELECT Id AS id, RequirementId AS rid, FileName AS file_name, ContentType AS ctype, Layout AS layout, Data AS data "
+        f"FROM dbo.RequirementAttachments WHERE IsDeleted=0 AND RequirementId IN ({placeholders}) ORDER BY Id",
+        tuple(ids),
+    )
+    by_req = {}
+    for r in rows:
+        by_req.setdefault(r["rid"], []).append(r)
+    if not by_req:
+        return ""
+
+    parts = ["<div class='appendix-title'><h2>ملحق: مرفقات المتطلبات</h2><p>صور داعمة للمتطلبات الواردة في التقرير</p></div>"]
+    number = 0
+    for item in ordered:
+        number += 1
+        atts = by_req.get(int(item["id"]))
+        if not atts:
+            continue
+        head = (
+            f"<div class='att-head'><span class='att-num'>#{number}</span>"
+            f"<span class='att-text'>{esc((item.get('requirement_text') or '')[:220])}</span></div>"
+        )
+        # تقسيم المرفقات إلى صفحات حسب طريقة العرض لكل صورة (نفس المتطلب يتبع أول صورة)
+        parts.append("<div class='att-group'>")
+        i = 0
+        while i < len(atts):
+            layout = atts[i]["layout"] if atts[i]["layout"] in REQ_ATTACH_LAYOUTS else "single"
+            per_page = REQ_ATTACH_LAYOUTS[layout]
+            chunk = atts[i:i + per_page]
+            imgs = []
+            for a in chunk:
+                b64 = _b64.b64encode(bytes(a["data"])).decode("ascii")
+                imgs.append(f"<figure class='att-fig'><img src='data:{a['ctype']};base64,{b64}' alt='{esc(a['file_name'])}'></figure>")
+            parts.append(f"<section class='att-page att-{layout}'>{head}<div class='att-grid'>{''.join(imgs)}</div></section>")
+            i += per_page
+        parts.append("</div>")
+    return "".join(parts)
+
+
 @app.get("/requirements/report/build")
 @login_required
 @require_permission("requirements.export")
@@ -4241,133 +4606,218 @@ _SECTION_COLORS = {
 }
 
 
-def _build_requirements_report_html(items_by_section, title, subtitle, show_numbers=False,
-                                    report_system=None):
-    esc = lambda v: html_lib.escape(str(v)) if v is not None else ""
+def _report_font_css():
+    """يضمّن خط IBM Plex Sans Arabic (الموجود في static/quote) داخل HTML التقرير
+    كـ data URI، لأن المتصفح الذي يطبع PDF يفتح ملف HTML مؤقت من القرص ولا يستطيع
+    الوصول لروابط /static."""
+    import base64 as _b64
+    base = BASE_DIR / "static" / "quote"
+    files = [
+        ("400", "ibm-plex-sans-arabic-arabic-400-normal.woff2", "U+0600-06FF,U+0750-077F,U+FB50-FDFF,U+FE70-FEFF"),
+        ("700", "ibm-plex-sans-arabic-arabic-700-normal.woff2", "U+0600-06FF,U+0750-077F,U+FB50-FDFF,U+FE70-FEFF"),
+        ("400", "ibm-plex-sans-arabic-latin-400-normal.woff2", "U+0000-00FF,U+2000-206F"),
+        ("700", "ibm-plex-sans-arabic-latin-700-normal.woff2", "U+0000-00FF,U+2000-206F"),
+    ]
+    rules = []
+    for weight, name, unicode_range in files:
+        path = base / name
+        if not path.exists():
+            continue
+        data = _b64.b64encode(path.read_bytes()).decode("ascii")
+        rules.append(
+            "@font-face{font-family:'RPT';font-weight:%s;font-style:normal;"
+            "src:url(data:font/woff2;base64,%s) format('woff2');unicode-range:%s}" % (weight, data, unicode_range)
+        )
+    return "\n".join(rules)
 
-    def card_html(item, number=None):
-        pr = item.get("priority") or "—"
+
+_REPORT_CSS = """
+  :root{--brand:#0B5A59;--brand-dark:#063B4A;--accent:#20C07A;--ink:#1c2530;--muted:#66727c;--line:#e2e6ea;--soft:#f5f8f8}
+  @page{size:A4;margin:12mm 11mm}
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{font-family:'RPT','Segoe UI',Tahoma,Arial,sans-serif;color:var(--ink);background:#fff;font-size:11.5px;line-height:1.7;
+    -webkit-print-color-adjust:exact;print-color-adjust:exact}
+
+  /* ---------- الغلاف ---------- */
+  .cover{display:flex;direction:ltr;height:262mm;overflow:hidden;page-break-after:always;break-after:page}
+  .cover-left{width:36%;background:linear-gradient(165deg,var(--brand-dark),var(--brand));display:flex;align-items:center;justify-content:center;
+    -webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .logo-mark{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.22);border-radius:22px;padding:24px 34px;text-align:center}
+  .logo-text{color:#fff;font-size:40px;font-weight:700;letter-spacing:.5px;display:block}
+  .logo-rule{width:44px;height:3px;background:var(--accent);border-radius:3px;margin:10px auto 12px}
+  .logo-caption{color:rgba(255,255,255,.88);font-size:13px;font-weight:700}
+  .cover-right{flex:1;direction:rtl;padding:58px 58px 48px;display:flex;flex-direction:column}
+  .cover-badge{align-self:flex-end;background:#e7f4f1;color:var(--brand-dark);border-radius:999px;padding:7px 16px;font-size:12px;font-weight:700}
+  .cover-spacer{flex:1}
+  .cover-title{margin:0;font-size:34px;line-height:1.5;font-weight:700;color:var(--brand-dark)}
+  .cover-subtitle{margin:14px 0 0;font-size:14px;color:var(--muted);line-height:1.9}
+  .cover-rule{width:110px;height:4px;background:var(--accent);border-radius:4px;margin-top:22px}
+
+  /* ---------- رأس التقرير وملخصه ---------- */
+  .rhead{background:var(--brand-dark);color:#fff;border-radius:14px;padding:20px 24px;display:flex;justify-content:space-between;align-items:center;gap:16px;
+    margin-bottom:16px;break-after:avoid}
+  .rhead h1{margin:0;font-size:20px;font-weight:700}
+  .rhead p{margin:4px 0 0;font-size:11.5px;opacity:.85}
+  .rhead-tag{background:var(--accent);color:var(--brand-dark);border-radius:999px;padding:5px 12px;font-size:11px;font-weight:700;white-space:nowrap}
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:18px;break-inside:avoid}
+  .kpi{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--soft);border-top:3px solid var(--brand)}
+  .kpi b{display:block;font-size:20px;color:var(--brand-dark)}
+  .kpi span{font-size:11px;color:var(--muted)}
+
+  /* ---------- الأقسام والجداول ---------- */
+  .sec{margin-bottom:18px}
+  .sec-head{color:#fff;border-radius:10px 10px 0 0;padding:10px 16px;font-size:13.5px;font-weight:700;display:flex;justify-content:space-between;align-items:center;
+    break-after:avoid;break-inside:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .sec-count{background:rgba(255,255,255,.22);border-radius:999px;padding:1px 10px;font-size:11px}
+  table{width:100%;border-collapse:collapse;table-layout:fixed;border:1px solid var(--line);border-top:0;border-radius:0 0 10px 10px}
+  thead{display:table-header-group}
+  th{background:#f0f4f5;color:var(--brand-dark);font-size:11px;font-weight:700;padding:8px 8px;border-bottom:1px solid var(--line);text-align:right}
+  td{padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top;font-size:11px;word-break:break-word}
+  tr{break-inside:avoid;page-break-inside:avoid}
+  tbody tr:nth-child(even) td{background:#fbfcfc}
+  .c-num{text-align:center;width:34px;color:var(--muted);font-weight:700}
+  .c-date{width:84px;color:var(--muted);white-space:nowrap}
+  .c-pri{width:74px}
+  .c-type{width:66px}
+  .c-client{width:112px;color:var(--muted);font-weight:700}
+  .req-text{white-space:pre-wrap;font-size:11.5px;line-height:1.75;color:var(--ink)}
+  .req-meta{margin-top:6px;font-size:10.5px;color:#3d4a55;line-height:1.7}
+  .req-meta b{color:var(--brand-dark)}
+  .req-goal{margin-top:5px;background:#eef6f5;border-radius:6px;padding:5px 8px;color:#1f4f4e}
+  .pri-badge{display:inline-block;font-size:10px;font-weight:700;border-radius:999px;padding:2px 9px}
+  .empty{text-align:center;color:var(--muted);padding:44px 0}
+
+  .appendix-title{break-before:page;page-break-before:always;background:var(--brand-dark);color:#fff;border-radius:14px;padding:18px 24px;margin-bottom:16px}
+  .appendix-title h2{margin:0;font-size:18px}
+  .appendix-title p{margin:4px 0 0;font-size:11px;opacity:.85}
+  .att-group + .att-group{break-before:page;page-break-before:always}
+  .att-page + .att-page{break-before:page;page-break-before:always}
+  .att-page{margin-bottom:10px}
+  .att-head{display:flex;gap:10px;align-items:flex-start;border-right:4px solid var(--accent);background:var(--soft);border-radius:8px;padding:8px 12px;margin-bottom:10px;font-size:11px;line-height:1.7}
+  .att-num{font-weight:700;color:var(--brand-dark);white-space:nowrap}
+  .att-text{color:var(--ink)}
+  .att-grid{display:flex;flex-direction:column;gap:10px}
+  .att-fig{margin:0;text-align:center;border:1px solid var(--line);border-radius:10px;padding:8px;background:#fff;break-inside:avoid}
+  .att-fig img{display:block;margin:0 auto;max-width:100%;object-fit:contain}
+  .att-single .att-fig img{max-height:205mm}
+  .att-double .att-fig img{max-height:112mm}
+  .att-triple .att-fig img{max-height:70mm}
+  @media print{
+    .rhead,.kpis{margin-left:0;margin-right:0}
+  }
+"""
+
+
+def _build_requirements_report_html(items_by_section, title, subtitle, show_numbers=False,
+                                    report_system=None, appendix_html=""):
+    esc = lambda v: html_lib.escape(str(v)) if v is not None else ""
+    report_system = _normalize_requirement_system(report_system)
+    today_s = date.today().isoformat()
+
+    def fmt_date(value):
+        return value.isoformat() if hasattr(value, "isoformat") else (value or "—")
+
+    def priority_badge(pr):
         bg, fg = _PRIORITY_COLORS.get(pr, ("#eef1ef", "#5c6b62"))
-        req_date = item.get("requirement_date")
-        req_date_s = req_date.isoformat() if hasattr(req_date, "isoformat") else (req_date or "—")
-        solution = f"<div class='card-line'><b>🔧 الحل المقترح:</b> {esc(item.get('proposed_solution'))}</div>" if item.get("proposed_solution") else ""
-        goal_box = f"<div class='card-goal'><b>🎯 الهدف:</b> {esc(item.get('goal'))}</div>" if item.get("goal") else ""
-        client = f"<div class='card-eyebrow'>{esc(item.get('client_or_team'))}</div>" if item.get("client_or_team") else ""
-        num_badge = f"<span class='req-num-badge' style='border-color:{fg};color:{fg}'>#{number}</span>" if number is not None else ""
+        return f"<span class='pri-badge' style='background:{bg};color:{fg}'>{esc(pr)}</span>"
+
+    def row_html(item, number):
+        meta = []
+        if item.get("proposed_solution"):
+            meta.append(f"<div class='req-meta'><b>الحل المقترح:</b> {esc(item.get('proposed_solution'))}</div>")
+        if item.get("goal"):
+            meta.append(f"<div class='req-goal'><b>الهدف / المشكلة / التحسين:</b> {esc(item.get('goal'))}</div>")
+        num_cell = f"<td class='c-num'>{number}</td>" if show_numbers else ""
         return f"""
-        <div class="req-card" style="border-color:{fg}">
-          <div class="card-top">
-            <div class="card-top-start">{num_badge}<span class="pri-badge" style="background:{bg};color:{fg}">الأولوية: {esc(pr)}</span></div>
-            <span class="card-date">📅 {esc(req_date_s)}</span>
-          </div>
-          {client}
-          <div class="card-body">{esc(item.get('requirement_text'))}</div>
-          {solution}
-          {goal_box}
-        </div>"""
+          <tr>
+            {num_cell}
+            <td><div class='req-text'>{esc(item.get('requirement_text'))}</div>{''.join(meta)}</td>
+            <td class='c-client'>{esc(item.get('client_or_team') or '—')}</td>
+            <td class='c-pri'>{priority_badge(item.get('priority') or '—')}</td>
+            <td class='c-type'>{esc(item.get('requirement_type') or '—')}</td>
+            <td class='c-date'>{esc(fmt_date(item.get('requirement_date')))}</td>
+          </tr>"""
+
+    total = sum(len(items_by_section.get(key) or []) for key, _ in REQUIREMENT_REPORT_SECTIONS)
+    urgent_count = len(items_by_section.get("urgent") or [])
+    features_count = len(items_by_section.get("features") or [])
+    upgrade_count = len(items_by_section.get("upgrade") or [])
+    critical_count = sum(
+        1 for key, _ in REQUIREMENT_REPORT_SECTIONS for it in (items_by_section.get(key) or [])
+        if it.get("priority") in ("حرجة", "عالية")
+    )
 
     sections_html = []
-    running_number = [0]  # ترقيم تسلسلي متواصل عبر كل الأقسام بنفس ترتيب ظهورها في التقرير
-
-    def next_number():
-        running_number[0] += 1
-        return running_number[0]
-
+    running = 0
     for key, label in REQUIREMENT_REPORT_SECTIONS:
         items = items_by_section.get(key) or []
         if not items:
             continue
-        grad, solid = _SECTION_COLORS.get(key, ("#666", "#666"))
-        cards = "".join(card_html(it, next_number() if show_numbers else None) for it in items)
+        _grad, solid = _SECTION_COLORS.get(key, ("#666", "#666"))
+        rows = []
+        for it in items:
+            running += 1
+            rows.append(row_html(it, running))
+        num_th = "<th class='c-num'>#</th>" if show_numbers else ""
         sections_html.append(f"""
-        <div class="req-section">
-          <div class="section-head" style="background:{grad}">{esc(label)} <span class="section-count">{len(items)}</span></div>
-          <div class="req-grid">{cards}</div>
-        </div>""")
+        <section class="sec">
+          <div class="sec-head" style="background:{solid}">
+            <span>{esc(label)}</span><span class="sec-count">{len(items)} متطلب</span>
+          </div>
+          <table>
+            <thead><tr>{num_th}<th>المتطلب</th><th class='c-client'>العميل / الفريق</th><th class='c-pri'>الأولوية</th><th class='c-type'>النوع</th><th class='c-date'>التاريخ</th></tr></thead>
+            <tbody>{''.join(rows)}</tbody>
+          </table>
+        </section>""")
 
     body = "".join(sections_html) or "<div class='empty'>لا توجد عناصر مختارة لهذا التقرير.</div>"
-    system_name = system_settings().get("system_name") or "نظام رصد التواجد"
-    today_s = date.today().isoformat()
-    # اسم النظام الذي بُني له التقرير (رصد التواجد / رصد الفوترة / رصد اللجان) —
-    # يظهر في الغلاف بدل ما كان مكتوبًا ثابتًا "رصد التواجد" في كل التقارير.
-    report_system = _normalize_requirement_system(report_system)
-    # الشعار مشترك بين الأنظمة ("رصد")، والكلمة اللي تحته هي اللي تتغيّر:
-    # "رصد الفوترة" -> "نظام الفوترة".
+
     logo_caption = "نظام " + (report_system[len("رصد "):] if report_system.startswith("رصد ") else report_system)
-    cover_subtitle = esc(subtitle) if subtitle else f"التقرير الدوري للمتطلبات والتحسينات لنظام {report_system} — {today_s}"
+    cover_subtitle = esc(subtitle) if subtitle else f"التقرير الدوري للمتطلبات والتحسينات لنظام {esc(report_system)} — {today_s}"
+    header_sub = esc(subtitle) if subtitle else esc(today_s)
+
     cover_html = f"""
-    <div class="cover-page">
+    <div class="cover">
       <div class="cover-left">
-        <div class="cover-logo">
-          <div class="cover-logo-mark">
-            <span class="cover-logo-text">رصد</span>
-            <svg class="cover-logo-check" viewBox="0 0 24 24" width="26" height="26" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <circle cx="12" cy="12" r="11" stroke="white" stroke-width="1.6"/>
-              <path d="M7 12.5l3 3 7-7" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-          </div>
-          <div class="cover-logo-caption">{esc(logo_caption)}</div>
+        <div class="logo-mark">
+          <span class="logo-text">رصد</span>
+          <div class="logo-rule"></div>
+          <div class="logo-caption">{esc(logo_caption)}</div>
         </div>
       </div>
       <div class="cover-right">
-        <div class="cover-badge">📊 التقرير الدوري لمتطلبات {esc(report_system)}</div>
+        <div class="cover-badge">التقرير الدوري لمتطلبات {esc(report_system)}</div>
         <div class="cover-spacer"></div>
         <h1 class="cover-title">{esc(title)}</h1>
         <p class="cover-subtitle">{cover_subtitle}</p>
         <div class="cover-rule"></div>
-        <div class="cover-spacer-grow"></div>
-        <div class="cover-footer">{esc(system_name)} © {date.today().year}</div>
+        <div class="cover-spacer" style="flex:0.6"></div>
       </div>
     </div>"""
+
+    summary_html = f"""
+    <header class="rhead">
+      <div><h1>{esc(title)}</h1><p>{header_sub}</p></div>
+      <span class="rhead-tag">{esc(report_system)}</span>
+    </header>
+    <div class="kpis">
+      <div class="kpi"><b>{total}</b><span>إجمالي المتطلبات المختارة</span></div>
+      <div class="kpi"><b>{urgent_count}</b><span>مشكلات تحتاج معالجة</span></div>
+      <div class="kpi"><b>{features_count}</b><span>ميزات وتحسينات</span></div>
+      <div class="kpi"><b>{critical_count}</b><span>أولوية عالية أو حرجة</span></div>
+    </div>"""
+
     return f"""<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
 <title>{esc(title)}</title>
 <style>
-  *{{box-sizing:border-box}}
-  body{{font-family:"Segoe UI",Tahoma,Arial,sans-serif;background:#f3f5f7;margin:0;padding:28px;color:#1c2530}}
-  .cover-page{{display:flex;direction:ltr;min-height:277mm;margin:-28px -28px 28px;background:#fff;overflow:hidden;page-break-after:always}}
-  .cover-left{{width:34%;background:linear-gradient(160deg,#1a4fa0,#123a7a);display:flex;align-items:center;justify-content:center;flex-shrink:0}}
-  .cover-logo{{text-align:center}}
-  .cover-logo-mark{{background:rgba(255,255,255,.14);border-radius:20px;padding:22px 30px;display:inline-flex;align-items:center;gap:10px}}
-  .cover-logo-text{{color:#fff;font-size:34px;font-weight:800}}
-  .cover-logo-caption{{color:rgba(255,255,255,.85);font-size:13px;font-weight:700;margin-top:14px;letter-spacing:.3px}}
-  .cover-right{{flex:1;direction:rtl;position:relative;padding:56px 64px;display:flex;flex-direction:column;
-    background-image:radial-gradient(#d7dde3 1.4px,transparent 1.4px);background-size:22px 22px}}
-  .cover-badge{{align-self:flex-end;background:#eef2f8;color:#2a3b52;border:1px solid #dbe2ec;border-radius:999px;
-    padding:9px 18px;font-size:12.5px;font-weight:700}}
-  .cover-spacer{{height:70px}}
-  .cover-spacer-grow{{flex:1}}
-  .cover-title{{margin:0;font-size:38px;line-height:1.35;font-weight:800;color:#132038;max-width:640px}}
-  .cover-subtitle{{margin:16px 0 0;font-size:14px;color:#5b6b80;line-height:1.8}}
-  .cover-rule{{width:120px;height:4px;background:#e8912e;border-radius:4px;margin-top:20px}}
-  .cover-footer{{font-size:11.5px;color:#8a95a0;border-top:1px solid #e6e9ed;padding-top:14px}}
-  @media print{{.cover-page{{min-height:100vh}}}}
-  .report-header{{background:linear-gradient(135deg,#0b1930,#163461);color:#fff;border-radius:16px;padding:26px 30px;margin-bottom:22px}}
-  .report-header h1{{margin:0 0 8px;font-size:24px}}
-  .report-header p{{margin:0;font-size:12.5px;opacity:.85}}
-  .req-section{{margin-bottom:22px;border-radius:14px;overflow:hidden;border:1px solid #e2e6ea;background:#fff}}
-  .section-head{{color:#fff;padding:12px 18px;font-size:15px;font-weight:800;display:flex;align-items:center;gap:10px;
-    break-after:avoid;break-inside:avoid;page-break-after:avoid;page-break-inside:avoid}}
-  .section-count{{background:rgba(255,255,255,.25);border-radius:999px;padding:2px 10px;font-size:11px}}
-  .req-grid{{display:flex;flex-direction:column;gap:12px;padding:16px}}
-  .req-card{{border:1px solid #e2e6ea;border-right:4px solid;border-radius:12px;padding:14px 16px;background:#fbfcfd;
-    break-inside:avoid;page-break-inside:avoid}}
-  .card-top{{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}}
-  .card-top-start{{display:flex;align-items:center;gap:8px}}
-  .req-num-badge{{font-size:10.5px;font-weight:800;border:1.5px solid;border-radius:999px;padding:3px 9px;background:#fff}}
-  .pri-badge{{font-size:10.5px;font-weight:800;border-radius:999px;padding:4px 10px}}
-  .card-date{{font-size:10.5px;color:#66727c}}
-  .card-eyebrow{{font-size:10.5px;color:#66727c;font-weight:700;margin-bottom:4px}}
-  .card-body{{font-size:12.5px;line-height:1.8;white-space:pre-wrap;margin-bottom:8px}}
-  .card-line{{font-size:11.5px;color:#3d4a55;margin-bottom:8px;line-height:1.7}}
-  .card-goal{{font-size:11.5px;background:#eaf2fb;border:1px solid #d3e3f5;border-radius:9px;padding:8px 10px;color:#1c4a73;line-height:1.7}}
-  .empty{{text-align:center;color:#8a95a0;padding:40px}}
-  .report-footer{{text-align:center;font-size:10.5px;color:#8a95a0;margin-top:18px;break-before:avoid}}
-  @media print{{body{{background:#fff;padding:0}}.cover-page{{margin:0 0 28px}}.report-header,.req-section,.report-footer{{margin-left:28px;margin-right:28px}}.report-header{{margin-top:28px;break-after:avoid;page-break-after:avoid}}}}
+{_report_font_css()}
+{_REPORT_CSS}
 </style></head><body>
 {cover_html}
-<div class="report-header"><h1>{esc(title)}</h1><p>{esc(subtitle) or esc(date.today().isoformat())}</p></div>
+{summary_html}
 {body}
-<div class="report-footer">تم إنشاء هذا التقرير من نظام {esc(system_name)} — {today_s}</div>
+{appendix_html}
 </body></html>"""
 
 
@@ -4377,8 +4827,9 @@ def _build_requirements_report_html(items_by_section, title, subtitle, show_numb
 def requirements_report_preview():
     items_by_section, title, subtitle, show_numbers = _collect_report_selection()
     report_system = _normalize_requirement_system(request.values.get("system"))
+    appendix = _report_appendix_html(items_by_section) if request.values.get("include_appendix") == "1" else ""
     html_doc = _build_requirements_report_html(items_by_section, title, subtitle, show_numbers,
-                                               report_system=report_system)
+                                               report_system=report_system, appendix_html=appendix)
     audit("معاينة تقرير المتطلبات", "requirement_report", None, title)
     return Response(html_doc, mimetype="text/html")
 
@@ -4389,8 +4840,9 @@ def requirements_report_preview():
 def requirements_report_pdf():
     items_by_section, title, subtitle, show_numbers = _collect_report_selection()
     report_system = _normalize_requirement_system(request.values.get("system"))
+    appendix = _report_appendix_html(items_by_section) if request.values.get("include_appendix") == "1" else ""
     html_doc = _build_requirements_report_html(items_by_section, title, subtitle, show_numbers,
-                                               report_system=report_system)
+                                               report_system=report_system, appendix_html=appendix)
     is_ajax = request.headers.get("X-Requested-With") == "XMLHttpRequest"
     browser = _report_browser_executable()
     if not browser:

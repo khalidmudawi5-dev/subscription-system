@@ -50,7 +50,7 @@
         </div>
         <div class="field"><label>sprint</label><input type="text" name="sprint" id="rf-sprint"></div>
       </div>
-      <div class="field"><label>الهدف</label><textarea name="goal" id="rf-goal" rows="2"></textarea></div>
+      <div class="field"><label>الهدف / المشكلة / التحسين</label><textarea name="goal" id="rf-goal" rows="2"></textarea></div>
       <div class="field"><label>الحل المقترح</label><textarea name="proposed_solution" id="rf-solution" rows="2"></textarea></div>
       <div class="setting-row">
         <div class="field"><label>حالة التنفيذ</label>
@@ -122,12 +122,15 @@ function openRequirementForm(data){
     document.getElementById('rf-exec-date').value = data.execution_date || '';
     document.getElementById('rf-release').value = data.release_status || '';
     document.getElementById('rf-comment').value = data.comment || '';
+    // إشعار حقول التاريخ ليُحدَّث النص المعروض في منتقي التاريخ
+    ['rf-date', 'rf-exec-date'].forEach(function(id){ document.getElementById(id).dispatchEvent(new Event('change')); });
   } else {
     document.getElementById('requirement-form-title').textContent = 'إضافة متطلب';
     form.action = REQ_ADD_URL;
     // المتطلب الجديد يُسجَّل على النظام المفتوح حاليًا (التاب النشط) افتراضيًا،
     // والمستخدم يقدر يغيّره من القائمة قبل الحفظ.
     document.getElementById('rf-system').value = currentSystem();
+    ['rf-date', 'rf-exec-date'].forEach(function(id){ document.getElementById(id).dispatchEvent(new Event('change')); });
   }
   document.getElementById('requirement-overlay').classList.add('show');
 }

@@ -11,11 +11,11 @@
 </div>
 
 <div class="stats-5">
-  <div class="stat-mini"><div class="n">{{ counts.total or 0 }}</div><div class="t">إجمالي الفرص</div></div>
-  <div class="stat-mini"><div class="n">{{ counts.new_count or 0 }}</div><div class="t">جديدة</div></div>
-  <div class="stat-mini"><div class="n">{{ counts.contacted_count or 0 }}</div><div class="t">تم التواصل</div></div>
-  <div class="stat-mini"><div class="n">{{ counts.qualified_count or 0 }}</div><div class="t">مؤهلة</div></div>
-  <div class="stat-mini"><div class="n">{{ counts.converted_count or 0 }}</div><div class="t">تحولت لعميل</div></div>
+  <a class="stat-mini" href="{{ url_for('leads') }}" style="text-decoration:none;color:inherit;display:block"><div class="n">{{ counts.total or 0 }}</div><div class="t">إجمالي الفرص</div></a>
+  <a class="stat-mini" href="{{ url_for('leads', status='جديدة') }}" style="text-decoration:none;color:inherit;display:block"><div class="n">{{ counts.new_count or 0 }}</div><div class="t">جديدة</div></a>
+  <a class="stat-mini" href="{{ url_for('leads', status='تم التواصل') }}" style="text-decoration:none;color:inherit;display:block"><div class="n">{{ counts.contacted_count or 0 }}</div><div class="t">تم التواصل</div></a>
+  <a class="stat-mini" href="{{ url_for('leads', status='مؤهلة') }}" style="text-decoration:none;color:inherit;display:block"><div class="n">{{ counts.qualified_count or 0 }}</div><div class="t">مؤهلة</div></a>
+  <a class="stat-mini" href="{{ url_for('leads', status='تحولت لعميل') }}" style="text-decoration:none;color:inherit;display:block"><div class="n">{{ counts.converted_count or 0 }}</div><div class="t">تحولت لعميل</div></a>
 </div>
 
 <section class="panel">
