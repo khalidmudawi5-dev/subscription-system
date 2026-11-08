@@ -16,6 +16,6 @@ jobs:
         # pyodbc is not needed: tests replace the database layer with mocks
         run: pip install Flask==3.1.0 openpyxl==3.1.5 waitress==3.0.2 pytest==8.3.4 pyflakes==3.2.0
       - name: Lint
-        run: python -m pyflakes *.py tests/*.py
+        run: python -m pyflakes *.py ds/*.py tests/*.py
       - name: Run tests
         run: python -m pytest -q

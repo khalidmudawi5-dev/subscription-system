@@ -1,104 +1,45 @@
-from flask import Flask, render_template, request, redirect, url_for, session, flash, abort, Response, send_file, g, jsonify
+from flask import render_template, request, redirect, url_for, session, flash, abort, Response, send_file, jsonify
 from werkzeug.security import generate_password_hash, check_password_hash
-from functools import wraps
 from datetime import date, datetime, timedelta
 from urllib.parse import quote
-import hashlib, io, csv, os, re, secrets, subprocess, shutil, html as html_lib, random, uuid, time, traceback, threading
+import hashlib, io, csv, os, re, secrets, subprocess, shutil, html as html_lib, uuid, time, traceback, threading
 from pathlib import Path
 from openpyxl import load_workbook
-from werkzeug.exceptions import HTTPException, InternalServerError
 from db import initialize_all, connect, fetchone, fetchall, execute, execute_many, DB_NAME, SQL_SERVER
 from notification_service import run_auto_reminders, log_manual_open, send_manual_reminder, send_password_reset_email
 from odoo_leads_sync import sync_once as sync_odoo_leads_once
 import quote_service as qsvc
 import notification_service as nsvc
-APP_VERSION = "7.10.0"
-BASE_DIR = Path(__file__).resolve().parent
-APP_PORT = int(os.getenv("APP_PORT", "5088"))
-TASK_NAME = "DS_Production"
-app = Flask(__name__)
-app.config["MAX_CONTENT_LENGTH"] = 25 * 1024 * 1024
-app.config["SESSION_COOKIE_HTTPONLY"] = True
-app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
-# فعّل APP_SECURE_COOKIES=1 فقط عندما يُفتح النظام عبر HTTPS (مثل Tailscale Funnel).
-# تفعيله مع HTTP محلي يمنع المتصفح من إرسال الجلسة فيتعطل الدخول.
-app.config["SESSION_COOKIE_SECURE"] = os.getenv("APP_SECURE_COOKIES", "0") == "1"
 
-# APP_BEHIND_PROXY=1 عند تشغيل النظام خلف IIS/Nginx (رابط الدومين العام): يقرأ عنوان IP
-# الحقيقي للمستخدم من X-Forwarded-For والبروتوكول (https) من X-Forwarded-Proto.
-# بدونه يظهر كل الزوار كـ 127.0.0.1 فتتعطل حدود الطلبات حسب IP وسجل الأمان.
-# لا تفعّله إذا كان النظام يُفتح مباشرة بدون بوابة، وإلا يقدر أي أحد يزوّر عنوانه.
-BEHIND_PROXY = os.getenv("APP_BEHIND_PROXY", "0") == "1"
-if BEHIND_PROXY:
-    from werkzeug.middleware.proxy_fix import ProxyFix
-    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)
+# الكود المشترك بين كل الأقسام يعيش في الحزمة ds (راجع ds/__init__.py).
+from ds.config import (
+    APP_VERSION, BASE_DIR, APP_PORT, LOCAL_DESKTOP, SETUP_TOKEN,
+    UPLOAD_ROOT, ALLOWED_ATTACHMENT_EXTENSIONS,
+)
+from ds.web import app
+from ds.rbac import (
+    ROLE_RANK, ROLE_LABELS, MODULES, MODULE_ACTIONS, _all_permission_keys,
+    has_permission, _ensure_rbac_seeded,
+)
+from ds.settings_store import (
+    DEFAULT_SETTINGS, system_settings, get_setting, get_int_setting, get_bool_setting, save_setting,
+    support_module_enabled, get_account_owner_options, get_account_owner_usage, choose_random_owner,
+)
+from ds.security import (
+    security_log, _log_unhandled_error, _security_headers, _password_fingerprint, current_user,
+    inject_csrf, _csrf_protect, users_exist, login_required, require_permission, audit,
+)
+from ds.utils import safe_date, days_left, display_state, ar_date_filter, normalize_phone, reminder_text
 
-# DS_LOCAL_DESKTOP=1 (الافتراضي): النظام يعمل على جهاز المستخدم نفسه، فأزرار Outlook
-# والحافظة تفتح البرامج مباشرة على هذا الجهاز. على سيرفر سحابي اجعلها 0: الأزرار تحمّل
-# الرسالة (.eml) أو ملف PDF على جهاز المستخدم بدل تشغيل برامج على السيرفر.
-LOCAL_DESKTOP = os.getenv("DS_LOCAL_DESKTOP", "1") == "1"
-
-# APP_SETUP_TOKEN: رمز يُطلب في صفحة إنشاء أول مدير (/setup) عند فتحها من جهاز آخر
-# غير السيرفر نفسه. بدون الرمز لا تقبل الصفحة إلا الطلبات من 127.0.0.1.
-SETUP_TOKEN = (os.getenv("APP_SETUP_TOKEN") or "").strip()
-ERROR_LOG_DIR = BASE_DIR / "data" / "logs"
-ERROR_LOG_DIR.mkdir(parents=True, exist_ok=True)
-ERROR_LOG_PATH = ERROR_LOG_DIR / "ds_errors.log"
-SECURITY_LOG_PATH = ERROR_LOG_DIR / "ds_security.log"
+# تسجيل الـ hooks بنفس الترتيب الذي كانت عليه قبل تقسيم الكود (الترتيب يحدد تنفيذها).
+app.register_error_handler(Exception, _log_unhandled_error)
+app.after_request(_security_headers)
+app.context_processor(inject_csrf)
+app.before_request(_csrf_protect)
+app.before_request(_ensure_rbac_seeded)
+app.add_template_filter(ar_date_filter, "ar_date")
 
 
-def security_log(event, email="", detail=""):
-    # سجل أحداث الأمان: محاولات الدخول الفاشلة والقفل. لا يُكتب فيه أي كلمة مرور.
-    try:
-        ip = request.remote_addr or "-"
-    except Exception:
-        ip = "-"
-    line = f"[{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] {event} email={email or '-'} ip={ip} {detail}".rstrip()
-    try:
-        with SECURITY_LOG_PATH.open("a", encoding="utf-8") as f:
-            f.write(line + "\n")
-    except Exception:
-        pass
-
-
-@app.errorhandler(Exception)
-def _log_unhandled_error(exc):
-    # سجل أي خطأ غير متوقع في ملف دائم (data/logs/ds_errors.log) حتى لو الكونسول
-    # ما بيّن شي (مثلاً عند التشغيل المخفي/التلقائي). لا يغيّر الاستجابة اللي يشوفها المستخدم.
-    if isinstance(exc, HTTPException):
-        return exc
-    try:
-        with ERROR_LOG_PATH.open("a", encoding="utf-8") as f:
-            f.write(f"\n[{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] {request.method} {request.path}\n")
-            f.write(traceback.format_exc())
-            f.write("\n")
-    except Exception:
-        pass
-    return InternalServerError()
-@app.after_request
-def _security_headers(resp):
-    # nosniff: يمنع المتصفح من تنفيذ ملف مرفوع كـ HTML حتى لو كان نوعه مضللًا.
-    resp.headers.setdefault("X-Content-Type-Options", "nosniff")
-    resp.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
-    resp.headers.setdefault("Referrer-Policy", "same-origin")
-    if request.path.startswith(("/reset-password/", "/q/")):
-        # روابط تحتوي رموزًا سرية: لا تُخزَّن ولا تُرسل في Referer
-        resp.headers["Referrer-Policy"] = "no-referrer"
-        resp.headers.setdefault("Cache-Control", "no-store")
-    return resp
-
-
-UPLOAD_ROOT = Path(__file__).resolve().parent / "data" / "uploads" / "odoo"
-UPLOAD_ROOT.mkdir(parents=True, exist_ok=True)
-ALLOWED_ATTACHMENT_EXTENSIONS = {"pdf", "xlsx", "xls", "png", "jpg", "jpeg", "webp"}
-_secret_file = Path(__file__).resolve().parent / "data" / ".secret_key"
-if os.getenv("APP_SECRET_KEY"):
-    app.secret_key = os.getenv("APP_SECRET_KEY")
-elif _secret_file.exists():
-    app.secret_key = _secret_file.read_text(encoding="utf-8").strip()
-else:
-    app.secret_key = secrets.token_hex(32)
-    _secret_file.write_text(app.secret_key, encoding="utf-8")
 LEAD_STATUSES = ["جديدة", "تم التواصل", "مؤهلة", "تحولت لعميل", "مرفوضة"]
 LEAD_SOURCES = ["يدوي", "Meta Ads", "Google Ads", "Odoo CRM", "أخرى"]
 LEAD_PERIODS = ["شهري", "سنوي", "باقة مخصصة"]
@@ -129,395 +70,6 @@ KSA_MAJOR_CITIES = [
     "الأفلاج", "بقيق", "رأس تنورة", "النعيرية", "طريف", "الوجه", "ضباء", "أملج",
     "بدر", "خيبر", "العلا", "صبيا", "أبو عريش", "صامطة", "الدرب", "شرورة", "الطوال",
 ]
-
-
-def support_module_enabled():
-    return get_setting("support_module_enabled", "0") == "1"
-ROLE_RANK = {"viewer": 1, "staff": 2, "manager": 3, "admin": 4}
-ROLE_LABELS = {"viewer": "مشاهدة فقط", "staff": "موظف متابعة", "manager": "مدير", "admin": "مدير النظام"}
-
-# ===========================================================================
-# RBAC — الأدوار والصلاحيات (Phase 1 من تطوير CRM)
-# ---------------------------------------------------------------------------
-# طبقة صلاحيات إضافية فوق الأدوار الحالية (viewer/staff/manager/admin) دون أي
-# تغيير على عمود dbo.Users.Role نفسه، وبدون حذف منطق الأدوار القديم — تُخزَّن
-# الصلاحيات في جداول (Roles/Permissions/RolePermissions/UserPermissions) بحيث
-# يمكن لاحقًا إنشاء أدوار مخصصة والتحكم باستثناءات لكل مستخدم من واجهة الإدارة.
-# ===========================================================================
-
-# التبويبات/الوحدات (Modules) — تُستخدم لإظهار/إخفاء التبويب بالكامل من الشريط
-# الجانبي ومنع الوصول المباشر عبر الرابط إن لم تكن لدى المستخدم صلاحية view.
-MODULES = {
-    "clients": "العملاء والاشتراكات",
-    "leads": "الفرص",
-    "quotes": "عروض الأسعار",
-    "odoo_clients": "عملاء أودو",
-    "support": "الدعم الفني",
-    "reports": "التقارير",
-    "settings": "إعدادات النظام",
-    "users": "المستخدمون والصلاحيات",
-    "requirements": "تقرير المتطلبات",
-}
-
-# الصلاحيات على مستوى الإجراء داخل كل وحدة (Action Level)
-MODULE_ACTIONS = {
-    "clients": [
-        ("view", "عرض"), ("create", "إضافة"), ("edit", "تعديل"), ("delete", "حذف"),
-        ("export", "تصدير"), ("contact", "تواصل (اتصال/واتساب/إيميل)"), ("assign", "إسناد لمسؤول"),
-    ],
-    "leads": [
-        ("view", "عرض"), ("create", "إضافة"), ("edit", "تعديل"), ("delete", "حذف"),
-        ("export", "تصدير"), ("contact", "تواصل"), ("assign", "إسناد لمسؤول"), ("change_status", "تغيير الحالة"),
-    ],
-    "quotes": [
-        ("view", "عرض"), ("create", "إنشاء"), ("edit", "تعديل"), ("delete", "حذف"),
-        ("send", "إرسال للعميل (إيميل/واتساب)"),
-    ],
-    "odoo_clients": [("view", "عرض")],
-    "support": [("view", "عرض"), ("create", "إضافة"), ("change_status", "تغيير الحالة / إغلاق")],
-    "reports": [("view", "عرض"), ("export", "تصدير")],
-    "settings": [
-        ("view", "عرض"), ("edit", "تعديل"),
-        ("manage_integrations", "إدارة التكاملات (Odoo، الويب هوك...)"),
-        ("system_control", "التحكم بالنظام (نسخ احتياطي/إعادة تشغيل/قاعدة البيانات)"),
-    ],
-    "users": [
-        ("view", "عرض"), ("create", "إضافة"), ("edit", "تعديل"), ("delete", "حذف"),
-        ("manage_permissions", "إدارة الأدوار والصلاحيات"),
-    ],
-    "requirements": [
-        ("view", "عرض"), ("manage", "إضافة وتعديل وحذف"), ("export", "توليد التقرير"),
-    ],
-}
-
-
-def _all_permission_keys():
-    return [f"{module}.{action}" for module, actions in MODULE_ACTIONS.items() for action, _label in actions]
-
-
-# الصلاحيات الافتراضية للأدوار الأساسية — مطابقة تمامًا لما كان يعمل به النظام
-# سابقًا عبر require_role، حتى لا يفقد أي مستخدم حالي أي وصول كان يملكه.
-_VIEWER_DEFAULT_PERMS = [
-    "clients.view", "clients.export",
-    "leads.view", "leads.export",
-    "quotes.view",
-    "odoo_clients.view",
-    "support.view",
-    "reports.view", "reports.export",
-]
-_STAFF_DEFAULT_PERMS = _VIEWER_DEFAULT_PERMS + [
-    "clients.create", "clients.edit", "clients.contact", "clients.assign",
-    "leads.create", "leads.edit", "leads.contact", "leads.assign", "leads.change_status",
-    "support.create", "support.change_status",
-    "quotes.create", "quotes.edit", "quotes.send",
-]
-_MANAGER_DEFAULT_PERMS = _STAFF_DEFAULT_PERMS + ["clients.delete", "quotes.delete"]
-ROLE_DEFAULT_PERMISSIONS = {
-    "viewer": _VIEWER_DEFAULT_PERMS,
-    "staff": _STAFF_DEFAULT_PERMS,
-    "manager": _MANAGER_DEFAULT_PERMS,
-    "admin": _all_permission_keys(),
-}
-
-
-def seed_rbac_defaults():
-    """يزرع الأدوار الأساسية، وكل مفاتيح الصلاحيات المعروفة، والصلاحيات الافتراضية
-    لكل دور — بشكل متكرر وآمن (idempotent) تمامًا مثل بقية دوال التهيئة في db.py.
-    يُزرع لكل دور صلاحياته الافتراضية مرة واحدة فقط (أول مرة لا يوجد له أي صف في
-    RolePermissions) حتى لا يُستبدل أي تخصيص لاحق يجريه المدير عند إعادة التشغيل."""
-    for role_name, label in ROLE_LABELS.items():
-        if not fetchone("SELECT 1 AS x FROM dbo.Roles WHERE Name=?", (role_name,)):
-            execute("INSERT INTO dbo.Roles(Name,Label,IsSystem) VALUES(?,?,1)", (role_name, label))
-
-    for perm_key in _all_permission_keys():
-        if fetchone("SELECT 1 AS x FROM dbo.Permissions WHERE PermKey=?", (perm_key,)):
-            continue
-        module, action = perm_key.split(".", 1)
-        action_label = dict(MODULE_ACTIONS[module]).get(action, action)
-        execute(
-            "INSERT INTO dbo.Permissions(PermKey,Module,Action,Label) VALUES(?,?,?,?)",
-            (perm_key, module, action, f"{MODULES[module]} — {action_label}"),
-        )
-
-    for role_name, perm_keys in ROLE_DEFAULT_PERMISSIONS.items():
-        existing = fetchone("SELECT COUNT(*) AS c FROM dbo.RolePermissions WHERE RoleName=?", (role_name,))
-        if existing and existing["c"] > 0:
-            continue
-        for perm_key in perm_keys:
-            execute("INSERT INTO dbo.RolePermissions(RoleName,PermKey) VALUES(?,?)", (role_name, perm_key))
-
-    # وحدة "عروض الأسعار" أُضيفت بعد زرع صلاحيات الأدوار الحالية، فتُمنح صلاحياتها
-    # الافتراضية للأدوار الموجودة مرة واحدة فقط (علامة rbac_quotes_granted) — بعدها
-    # أي تعديل يجريه المدير على صلاحيات الدور يبقى كما هو.
-    if not fetchone("SELECT 1 AS x FROM dbo.AppSettings WHERE SettingKey=N'rbac_quotes_granted'"):
-        for role_name, perm_keys in ROLE_DEFAULT_PERMISSIONS.items():
-            for perm_key in perm_keys:
-                if not perm_key.startswith("quotes."):
-                    continue
-                if not fetchone("SELECT 1 AS x FROM dbo.RolePermissions WHERE RoleName=? AND PermKey=?", (role_name, perm_key)):
-                    execute("INSERT INTO dbo.RolePermissions(RoleName,PermKey) VALUES(?,?)", (role_name, perm_key))
-        execute("INSERT INTO dbo.AppSettings(SettingKey,SettingValue) VALUES(N'rbac_quotes_granted',N'1')")
-
-
-_rbac_seeded = False
-_rbac_seed_lock = threading.Lock()
-
-
-def _load_permission_set(user):
-    try:
-        role_perms = {
-            row["PermKey"] for row in fetchall(
-                "SELECT PermKey FROM dbo.RolePermissions WHERE RoleName=?", (user["role"],)
-            )
-        }
-        overrides = fetchall(
-            "SELECT PermKey, Effect FROM dbo.UserPermissions WHERE UserId=?", (user["id"],)
-        )
-    except Exception:
-        return None
-    for row in overrides:
-        if row["Effect"] == "allow":
-            role_perms.add(row["PermKey"])
-        else:
-            role_perms.discard(row["PermKey"])
-    return role_perms
-
-
-def has_permission(user, perm_key):
-    """يتحقق من صلاحية المستخدم لمفتاح 'وحدة.إجراء'. مدير النظام (admin) يملك كل
-    الصلاحيات دائمًا (superuser) حتى لا يقع أي قفل كامل للنظام بالخطأ."""
-    if not user:
-        return False
-    if user.get("role") == "admin":
-        return True
-    if not hasattr(g, "_perm_set"):
-        g._perm_set = _load_permission_set(user)
-    if g._perm_set is None:
-        # فشل عابر (غالبًا أثناء إقلاع النظام قبل اكتمال إنشاء جداول الصلاحيات) —
-        # نتصرف بأمان: نمنع الوصول لغير المدير بدل السماح بشكل غير مقصود.
-        return False
-    return perm_key in g._perm_set
-
-
-def require_permission(perm_key):
-    def decorator(fn):
-        @wraps(fn)
-        def wrapped(*args, **kwargs):
-            user = current_user()
-            if not user:
-                return redirect(url_for("login", next=request.path))
-            if not has_permission(user, perm_key):
-                abort(403)
-            return fn(*args, **kwargs)
-        return wrapped
-    return decorator
-
-
-DEFAULT_SETTINGS = {
-    "system_name": "إدارة الاشتراكات",
-    "organization_name": "",
-    "reminder_days": "15",
-    "support_reminder_days": "15",
-    "page_size": "20",
-    "default_owner": "",
-    "default_owner_odoo": "",
-    "whatsapp_enabled": "1",
-    "email_enabled": "1",
-    "excel_export_enabled": "1",
-    "pdf_export_enabled": "1",
-    "national_theme_enabled": "1",
-    "national_chip_enabled": "1",
-    "odoo_enabled": "1",
-    "support_email": "",
-    "default_country_code": "966",
-    "footer_text": "",
-    "ui_theme": "saudi_beige",
-    "accent_color": "green",
-    "account_owner_pool": "خالد,الهنوف,نورهان,عبدالله",
-    "account_owner_pool_odoo": "",
-    "auto_reminders_enabled": "0",
-    "auto_reminder_days": "1",
-    "auto_reminder_hour": "9",
-    "auto_whatsapp_enabled": "0",
-    "auto_email_enabled": "0",
-    "smtp_host": "",
-    "smtp_port": "587",
-    "smtp_username": "",
-    "smtp_password": "",
-    "smtp_sender_email": "",
-    "smtp_sender_name": "إدارة الحلول الرقمية ونجاح العملاء",
-    "smtp_security": "tls",
-    "smtp_reply_to": "",
-    "odoo_leads_enabled": "0",
-    "odoo_leads_url": "",
-    "odoo_leads_db": "",
-    "odoo_leads_username": "",
-    "odoo_leads_api_key": "",
-    "odoo_leads_sync_interval_minutes": "30",
-    "odoo_leads_default_owner": "",
-    "whatsapp_phone_number_id": "",
-    "whatsapp_access_token": "",
-    "whatsapp_template_name": "",
-    "whatsapp_broadcast_template_name": "",
-    "whatsapp_template_language": "ar",
-    "whatsapp_graph_version": "v23.0",
-    "webhook_api_enabled": "0",
-    "webhook_api_key": "",
-    "support_module_enabled": "0",
-    # عروض الأسعار — بيانات الشركة والحساب البنكي والقيم الافتراضية (قابلة للتعديل من الإعدادات)
-    "quote_company_name": "شركة عالم النظم والبرامج",
-    "quote_cr": "1010248228",
-    "quote_vat_number": "301061787100003",
-    "quote_address": "Riyadh - Al Qasim",
-    "quote_phone": "+966 92 000 8656",
-    "quote_email": "info@worldofss.com",
-    "quote_website": "www.worldofss.com",
-    "quote_bank_name": "مصرف الراجحي",
-    "quote_bank_account_name": "شركة عالم النظم والبرامج",
-    "quote_bank_account_no": "599000010006084544776",
-    "quote_bank_iban": "SA6780000599608014544776",
-    "quote_default_package": "الباقة المخصصة",
-    "quote_default_price": "100",
-    "quote_vat_rate": "15",
-    "quote_validity_days": "30",
-    "quote_public_base_url": "",
-    # رسالة البريد: عناوين تُضاف نسخة (CC) لكل عرض سعر، وتوقيع أسفل القالب (كل سطر = سطر)
-    "quote_email_cc": "",
-    "quote_social_linkedin": "",
-    "quote_social_facebook": "",
-    "quote_social_twitter": "",
-    "quote_email_signature": "إدارة الحلول الرقمية ونجاح العملاء | Digital Solutions and Customer Success\nOdoo Customer Partnerships | إدارة شراكات عملاء Odoo\nWorld of system & software | شركة عالم النظم والبرامج\nPhone : 0533760104\nSite: www.worldofss.com",
-    "quote_terms": "في حال سداد مبلغ الاشتراك يمكنكم إرسال إيصال الدفع عبر وسائل التواصل المعتمدة.\nالأسعار لا تشمل أي تكاليف مرتبطة بالتكامل مع الأنظمة الخارجية، حيث يتم احتسابها بشكل مستقل ومنفصل.",
-}
-
-
-def system_settings():
-    if hasattr(g, "_system_settings"):
-        return g._system_settings
-    values = dict(DEFAULT_SETTINGS)
-    try:
-        for row in fetchall("SELECT SettingKey AS setting_key, SettingValue AS setting_value FROM dbo.AppSettings"):
-            if row["setting_key"] in values:
-                values[row["setting_key"]] = row["setting_value"] if row["setting_value"] is not None else ""
-    except Exception:
-        pass
-    g._system_settings = values
-    return values
-
-
-def get_setting(key, default=None):
-    return system_settings().get(key, DEFAULT_SETTINGS.get(key, default))
-
-
-def get_int_setting(key, default):
-    try:
-        return max(1, int(get_setting(key, str(default))))
-    except (TypeError, ValueError):
-        return default
-
-
-def get_bool_setting(key, default=True):
-    raw = str(get_setting(key, "1" if default else "0")).strip().lower()
-    return raw in {"1", "true", "yes", "on", "نعم"}
-
-
-def _owner_pool_setting_key(customer_type="RASD"):
-    """RASD/الاشتراكات العادية تستخدم القائمة الأصلية، وعملاء أودو لهم قائمة مستقلة."""
-    return "account_owner_pool_odoo" if customer_type == "ODOO" else "account_owner_pool"
-
-
-def get_owner_pool(customer_type="RASD"):
-    if customer_type == "ALL":
-        merged = get_owner_pool("RASD") + get_owner_pool("ODOO")
-        seen = set()
-        result = []
-        for name in merged:
-            key = name.casefold()
-            if key not in seen:
-                seen.add(key)
-                result.append(name)
-        return result
-    setting_key = _owner_pool_setting_key(customer_type)
-    raw = str(get_setting(setting_key, DEFAULT_SETTINGS.get(setting_key, "")) or "")
-    owners = [x.strip() for x in raw.replace("،", ",").split(",") if x.strip()]
-    # The saved list is authoritative. An intentionally empty list must stay empty
-    # instead of silently restoring the original default names.
-    seen = set()
-    result = []
-    for name in owners:
-        key = name.casefold()
-        if key not in seen:
-            seen.add(key)
-            result.append(name)
-    return result
-
-
-def choose_random_owner(customer_type="RASD"):
-    owners = get_owner_pool(customer_type)
-    return random.choice(owners) if owners else ""
-
-
-def get_account_owner_options(customer_type="RASD"):
-    """Return configured owners first, then any legacy owners already used in data.
-    customer_type: "RASD", "ODOO" or "ALL" (merges both pools/both client types)."""
-    owners = []
-    seen = set()
-    for name in get_owner_pool(customer_type):
-        key = name.casefold()
-        if key not in seen:
-            seen.add(key)
-            owners.append(name)
-    try:
-        if customer_type == "ALL":
-            rows = fetchall("""
-                SELECT DISTINCT AccountOwner AS owner
-                FROM dbo.Clients
-                WHERE AccountOwner IS NOT NULL AND LTRIM(RTRIM(AccountOwner))<>N''
-                ORDER BY AccountOwner
-            """)
-        else:
-            rows = fetchall("""
-                SELECT DISTINCT AccountOwner AS owner
-                FROM dbo.Clients
-                WHERE CustomerType=? AND AccountOwner IS NOT NULL AND LTRIM(RTRIM(AccountOwner))<>N''
-                ORDER BY AccountOwner
-            """, (customer_type,))
-        for row in rows:
-            name = str(row.get("owner") or "").strip()
-            if name and name.casefold() not in seen:
-                seen.add(name.casefold())
-                owners.append(name)
-    except Exception:
-        pass
-    return owners
-
-
-def get_account_owner_usage(customer_type="RASD"):
-    """Return {owner_name: number_of_linked_clients} for non-empty account owners.
-    customer_type: "RASD", "ODOO" or "ALL" (counts clients of both types)."""
-    usage = {}
-    try:
-        if customer_type == "ALL":
-            rows = fetchall("""
-                SELECT LTRIM(RTRIM(AccountOwner)) AS owner, COUNT(*) AS clients_count
-                FROM dbo.Clients
-                WHERE AccountOwner IS NOT NULL AND LTRIM(RTRIM(AccountOwner))<>N''
-                GROUP BY LTRIM(RTRIM(AccountOwner))
-            """)
-        else:
-            rows = fetchall("""
-                SELECT LTRIM(RTRIM(AccountOwner)) AS owner, COUNT(*) AS clients_count
-                FROM dbo.Clients
-                WHERE CustomerType=? AND AccountOwner IS NOT NULL AND LTRIM(RTRIM(AccountOwner))<>N''
-                GROUP BY LTRIM(RTRIM(AccountOwner))
-            """, (customer_type,))
-        for row in rows:
-            name = str(row.get("owner") or "").strip()
-            if name:
-                usage[name] = int(row.get("clients_count") or 0)
-    except Exception:
-        pass
-    return usage
 
 
 def _attachment_path(client_id, stored_name):
@@ -555,99 +107,6 @@ def _human_size(value):
         size /= 1024
 
 
-def save_setting(key, value):
-    execute("""
-        MERGE dbo.AppSettings AS target
-        USING (SELECT ? AS SettingKey, ? AS SettingValue) AS source
-        ON target.SettingKey=source.SettingKey
-        WHEN MATCHED THEN UPDATE SET SettingValue=source.SettingValue,UpdatedAt=SYSDATETIME()
-        WHEN NOT MATCHED THEN INSERT(SettingKey,SettingValue) VALUES(source.SettingKey,source.SettingValue);
-    """, (key, value))
-    if hasattr(g, "_system_settings"):
-        delattr(g, "_system_settings")
-
-
-def _password_fingerprint(password_hash):
-    """بصمة قصيرة لهاش كلمة المرور تُحفظ في الجلسة: أي تغيير لكلمة المرور (من المستخدم
-    أو المدير أو رابط الاستعادة) يُبطل كل الجلسات القديمة المفتوحة على أجهزة أخرى."""
-    return hashlib.sha256(f"{app.secret_key}:{password_hash or ''}".encode("utf-8")).hexdigest()[:24]
-
-
-def current_user():
-    """المستخدم الحالي — يُقرأ من القاعدة مرة واحدة فقط لكل طلب (مخزّن في g)."""
-    uid = session.get("user_id")
-    if not uid:
-        return None
-    cached = g.get("_current_user")
-    if cached is not None and cached[0] == uid:
-        return cached[1]
-    row = fetchone("""
-        SELECT Id AS id, Name AS name, Email AS email, Role AS role, IsActive AS active,
-               CreatedAt AS created_at, LastLogin AS last_login, PasswordHash AS password_hash
-        FROM dbo.Users WHERE Id=? AND IsActive=1
-    """, (uid,))
-    if row is not None:
-        if session.get("pwf") != _password_fingerprint(row.get("password_hash")):
-            # كلمة المرور تغيّرت بعد فتح هذه الجلسة (أو جلسة من إصدار أقدم) — خروج إجباري
-            session.clear()
-            row = None
-        else:
-            row.pop("password_hash", None)
-    g._current_user = (uid, row)
-    return row
-
-
-# ---------------------------------------------------------------------------
-# حماية CSRF: توكن مرتبط بالجلسة يُتحقق منه في كل طلب يغيّر البيانات.
-# الاستثناءات: webhook يستخدم مفتاح API، وصفحة رد العميل العامة تعتمد على توكن عشوائي.
-# ---------------------------------------------------------------------------
-CSRF_EXEMPT_PATHS = {"/api/v1/rasd-tawajud/subscriptions"}
-CSRF_EXEMPT_PREFIXES = ("/q/",)
-CSRF_UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
-
-
-def csrf_token():
-    token = session.get("_csrf_token")
-    if not token:
-        token = secrets.token_urlsafe(32)
-        session["_csrf_token"] = token
-    return token
-
-
-@app.context_processor
-def inject_csrf():
-    return {"csrf_token": csrf_token}
-
-
-@app.before_request
-def _csrf_protect():
-    if request.method not in CSRF_UNSAFE_METHODS:
-        return
-    if request.path in CSRF_EXEMPT_PATHS or request.path.startswith(CSRF_EXEMPT_PREFIXES):
-        return
-    expected = session.get("_csrf_token") or ""
-    sent = request.form.get("csrf_token") or request.headers.get("X-CSRF-Token") or ""
-    if not expected or not sent or not secrets.compare_digest(sent, expected):
-        abort(400, description="انتهت صلاحية الصفحة أو الطلب غير صالح. أعد تحميل الصفحة وحاول مرة أخرى.")
-
-
-@app.before_request
-def _ensure_rbac_seeded():
-    global _rbac_seeded
-    if _rbac_seeded:
-        return
-    with _rbac_seed_lock:
-        if _rbac_seeded:
-            return
-        try:
-            seed_rbac_defaults()
-            _rbac_seeded = True
-        except Exception:
-            # جداول RBAC قد لا تكون جاهزة بعد أثناء إقلاع الخادم بالخلفية —
-            # ستتم إعادة المحاولة تلقائيًا مع الطلب التالي دون كسر هذا الطلب.
-            pass
-
-
 @app.context_processor
 def inject_globals():
     user = current_user()
@@ -666,7 +125,6 @@ def inject_globals():
         "modules": MODULES,
         "module_actions": MODULE_ACTIONS,
     }
-
 
 
 def _find_tailscale_exe():
@@ -744,129 +202,6 @@ def _maintenance_status():
         "latest_backup": latest.name if latest else "لا توجد نسخة بعد",
         "latest_backup_time": datetime.fromtimestamp(latest.stat().st_mtime) if latest else None,
     }
-
-
-def users_exist():
-    if g.get("_users_exist"):
-        return True
-    row = fetchone("SELECT CASE WHEN EXISTS(SELECT 1 FROM dbo.Users) THEN 1 ELSE 0 END AS c")
-    exists = bool(row and row["c"])
-    if exists:
-        g._users_exist = True
-    return exists
-
-
-def login_required(fn):
-    @wraps(fn)
-    def wrapped(*args, **kwargs):
-        if not users_exist():
-            return redirect(url_for("setup"))
-        if not current_user():
-            return redirect(url_for("login", next=request.path))
-        return fn(*args, **kwargs)
-    return wrapped
-
-
-def require_role(min_role):
-    def decorator(fn):
-        @wraps(fn)
-        def wrapped(*args, **kwargs):
-            user = current_user()
-            if not user:
-                return redirect(url_for("login"))
-            if ROLE_RANK.get(user["role"], 0) < ROLE_RANK[min_role]:
-                abort(403)
-            return fn(*args, **kwargs)
-        return wrapped
-    return decorator
-
-
-def audit(action, entity=None, entity_id=None, details=None):
-    user = current_user()
-    execute("""
-        INSERT INTO dbo.AuditLogs(UserId,ActionName,EntityName,EntityId,Details)
-        VALUES(?,?,?,?,?)
-    """, (user["id"] if user else None, action, entity, entity_id, details))
-
-
-def safe_date(value):
-    if value is None:
-        return None
-    if isinstance(value, datetime):
-        return value.date()
-    if isinstance(value, date):
-        return value
-    try:
-        return datetime.strptime(str(value)[:10], "%Y-%m-%d").date()
-    except ValueError:
-        return None
-
-
-def days_left(end_date):
-    d = safe_date(end_date)
-    return None if d is None else (d - date.today()).days
-
-
-def display_state(source_status, end_date):
-    """Return one of the three customer-facing states only.
-
-    SourceStatus is kept in the database for compatibility/import history, but the UI
-    intentionally exposes only: نشط / قريب الانتهاء / منتهي.
-    """
-    status = (source_status or "").strip()
-    days = days_left(end_date)
-    if status in {"منتهي", "محذوف"}:
-        return "منتهي", "expired"
-    if days is not None:
-        if days < 0:
-            return "منتهي", "expired"
-        if days <= get_int_setting("reminder_days", 15):
-            return "قريب الانتهاء", "warning"
-    return "نشط", "active"
-
-
-_AR_MONTHS = ["يناير","فبراير","مارس","أبريل","مايو","يونيو","يوليو","أغسطس","سبتمبر","أكتوبر","نوفمبر","ديسمبر"]
-
-
-@app.template_filter("ar_date")
-def ar_date_filter(value):
-    """يعرض أي تاريخ/وقت بأسماء الأشهر العربية بدل الأرقام (19 سبتمبر 2026 بدل 2026-09-19)."""
-    if value in (None, ""):
-        return "—"
-    if isinstance(value, datetime):
-        text = f"{value.day} {_AR_MONTHS[value.month - 1]} {value.year} - {value.strftime('%H:%M')}"
-        return text
-    if isinstance(value, date):
-        return f"{value.day} {_AR_MONTHS[value.month - 1]} {value.year}"
-    text = str(value).strip()
-    m = re.match(r"^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?", text)
-    if m:
-        y, mo, da = int(m.group(1)), int(m.group(2)), int(m.group(3))
-        if 1 <= mo <= 12:
-            formatted = f"{da} {_AR_MONTHS[mo - 1]} {y}"
-            if m.group(4):
-                formatted += f" - {m.group(4)}:{m.group(5)}"
-            return formatted
-    return text or "—"
-
-
-def normalize_phone(phone):
-    if not phone:
-        return ""
-    digits = "".join(c for c in str(phone) if c.isdigit())
-    if digits.startswith("00"):
-        digits = digits[2:]
-    country = str(get_setting("default_country_code", "966") or "966").strip().lstrip("+")
-    if digits.startswith("05") and len(digits) == 10:
-        digits = country + digits[1:]
-    return digits
-
-
-def reminder_text(company, product, end_date, days):
-    end_text = safe_date(end_date).isoformat() if safe_date(end_date) else str(end_date or "")
-    if days is not None and days < 0:
-        return f"السلام عليكم، نود إشعاركم بأن اشتراك {company} في {product} انتهى بتاريخ {end_text}. يسعدنا مساعدتكم في إجراءات التجديد."
-    return f"السلام عليكم، نود تذكيركم بأن اشتراك {company} في {product} سينتهي بتاريخ {end_text}. نأمل التواصل معنا لاستكمال إجراءات التجديد. شكرًا لكم."
 
 
 def _setup_from_server_itself():
@@ -1400,7 +735,6 @@ def dashboard_sections():
         return jsonify(ok=False, message="تعذر تحميل أقسام لوحة المعلومات."), 500
 
 
-
 def _subscription_export_rows(q="", product="", state="", owner="", customer_type="RASD"):
     where = ["c.CustomerType=?"]
     params = [customer_type]
@@ -1776,7 +1110,6 @@ def client_edit(client_id):
         owner_options=get_account_owner_options(client.get("customer_type") or "RASD"),
         cities=get_cities(),
     )
-
 
 
 # ---------------------------------------------------------------------------
@@ -2176,7 +1509,6 @@ def client_opportunity_create(client_id):
     return redirect(url_for("client_details", client_id=client_id, tab="opportunities"))
 
 
-
 @app.post("/clients/<int:client_id>/attachments/upload")
 @login_required
 @require_permission("clients.edit")
@@ -2455,8 +1787,6 @@ def ticket_close(ticket_id):
         return _support_fragment_response("تم إغلاق الطلب.", "success")
     flash("تم إغلاق الطلب.", "success")
     return redirect(url_for("support"))
-
-
 
 
 @app.get("/leads")
@@ -3356,7 +2686,6 @@ def user_edit(user_id):
         return respond("تم حفظ تعديلات المستخدم.", "success")
     except Exception:
         return respond("البريد مستخدم مسبقًا أو تعذر حفظ التعديلات.", "error")
-
 
 
 REPORT_TYPE_LABELS = {
@@ -4520,10 +3849,8 @@ def requirement_edit(requirement_id):
 REQUIREMENT_REORDER_MAX_ROWS = 5000
 
 
-
 class _ReorderConflict(Exception):
     pass
-
 
 
 def _apply_requirement_reorder(system, old_ids, new_ids):
@@ -4559,7 +3886,6 @@ def _apply_requirement_reorder(system, old_ids, new_ids):
         )
         con.commit()
     return updated
-
 
 
 @app.post("/requirements/reorder")
@@ -4961,7 +4287,6 @@ _REPORT_CSS = """
 _REPORT_LOGO_FILE = BASE_DIR / "static" / "img" / "worldofss_logo_horizontal.png"
 
 
-
 _REPORT_CSS_COVER = """
 :root{--brand:#1E63D6;--brand-dark:#0B2A6B;--accent:#F5B52E;--ink:#0F2552;--muted:#5B6B8C;--line:#E3E9F4;--soft:#F4F7FC}
 .rpt-cover,.rpt-intro{position:relative;z-index:2;width:210mm;height:296mm;max-height:296mm;overflow:hidden;background:#fff;
@@ -5012,7 +4337,6 @@ _REPORT_CSS_COVER = """
 """
 
 
-
 _REPORT_CSS_LAYOUT = """
 @page{size:A4;margin:0}
 @page full{size:A4;margin:0}
@@ -5021,7 +4345,6 @@ _REPORT_CSS_LAYOUT = """
 .rpt-main tr,.rpt-main td,.rpt-main th{break-inside:avoid;page-break-inside:avoid}
 .rpt-main thead{display:table-header-group}
 """
-
 
 
 def _report_logo_src():
@@ -5938,11 +5261,9 @@ def _quote_save_pdf(row, subfolder="files"):
     return path
 
 
-
 def _quote_email_cc(extra=""):
     """النسخ الثابتة من الإعدادات + أي عناوين أُدخلت وقت الإرسال."""
     return qsvc.split_emails(get_setting("quote_email_cc"), extra)
-
 
 
 def _quote_email_html(row, message, preview=False):
@@ -6020,7 +5341,6 @@ def quote_email_eml(quote_id):
                             (request.args.get("cc") or "").strip())
     return send_file(io.BytesIO(data), mimetype="message/rfc822", as_attachment=True,
                      download_name=_quote_filename(row)[:-4] + ".eml")
-
 
 
 @app.route("/quotes/<int:quote_id>/email-preview", methods=["GET", "POST"])
@@ -6218,7 +5538,6 @@ def quote_delete(quote_id):
     return redirect(url_for("quotes"))
 
 
-
 BROADCAST_KINDS = {
     "update": {
         "label": "تحديث مجدول للنظام",
@@ -6251,21 +5570,16 @@ BROADCAST_KINDS = {
 }
 
 
-
 BROADCAST_STATES = {"active": "الاشتراكات السارية فقط", "all": "كل المشتركين", "expired": "المنتهية فقط"}
-
 
 
 _AR_WEEKDAYS = ["الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"]
 
 
-
 _broadcast_running = set()
 
 
-
 _broadcast_lock = threading.Lock()
-
 
 
 def _ar_time(value):
@@ -6277,13 +5591,11 @@ def _ar_time(value):
     return f"{(h % 12) or 12}:{m:02d} {suffix}"
 
 
-
 def _broadcast_date_text(raw):
     d = safe_date(raw)
     if not d:
         return ""
     return f"{_AR_WEEKDAYS[d.weekday()]} {d.day} {qsvc.AR_MONTHS[d.month - 1]} {d.year}"
-
 
 
 def _broadcast_time_text(time_from, time_to):
@@ -6295,14 +5607,12 @@ def _broadcast_time_text(time_from, time_to):
     return ""
 
 
-
 def _broadcast_fill(text, values):
     for key, val in values.items():
         text = text.replace("{" + key + "}", val or "")
     text = re.sub(r"[ \t]{2,}", " ", text)
     text = re.sub(r" +([،,.])", r"\1", text)
     return text.strip()
-
 
 
 def _split_emails(raw):
@@ -6314,7 +5624,6 @@ def _split_emails(raw):
     return out
 
 
-
 BROADCAST_COUNTRY_CODES = [
     ("966", "السعودية"), ("971", "الإمارات"), ("965", "الكويت"), ("973", "البحرين"), ("974", "قطر"),
     ("968", "عُمان"), ("20", "مصر"), ("249", "السودان"), ("962", "الأردن"), ("964", "العراق"),
@@ -6323,7 +5632,6 @@ BROADCAST_COUNTRY_CODES = [
     ("91", "الهند"), ("880", "بنغلاديش"), ("63", "الفلبين"), ("62", "إندونيسيا"), ("44", "بريطانيا"),
     ("1", "أمريكا / كندا"),
 ]
-
 
 
 def _manual_phones(raw, country_code):
@@ -6349,7 +5657,6 @@ def _manual_phones(raw, country_code):
     return out
 
 
-
 def _split_phones(raw, cc=None):
     out = []
     cc = cc or get_setting("default_country_code", "966") or "966"
@@ -6358,7 +5665,6 @@ def _split_phones(raw, cc=None):
         if len(digits) >= 9:
             out.append(digits)
     return out
-
 
 
 def _broadcast_clients(product="", state="active", customer_type="RASD", client_ids=None):
@@ -6407,7 +5713,6 @@ def _broadcast_clients(product="", state="active", customer_type="RASD", client_
     return list(clients.values())
 
 
-
 def _broadcast_product_options():
     try:
         return [r["p"] for r in fetchall(
@@ -6416,17 +5721,14 @@ def _broadcast_product_options():
         return []
 
 
-
 def _broadcast_email_body(company, body):
     sender_name = nsvc._settings().get("smtp_sender_name") or "إدارة الحلول الرقمية ونجاح العملاء"
     greeting = f"عميلنا العزيز {company}،" if company else "عميلنا العزيز،"
     return f"{greeting}\n\n{body}\n\nمع خالص التحية،\n{sender_name}"
 
 
-
 def _broadcast_wa_link(phone, company, body):
     return f"https://wa.me/{phone}?text={quote(_broadcast_email_body(company, body))}"
-
 
 
 def _broadcast_worker(campaign_id):
@@ -6490,7 +5792,6 @@ def _broadcast_worker(campaign_id):
             _broadcast_running.discard(campaign_id)
 
 
-
 def _broadcast_refresh_status(campaign_id):
     """مكتمل لما ما يبقى شي — أو "بانتظار واتساب يدوي" لو باقي محادثات واتساب تُفتح يدويًا."""
     left = fetchone("""
@@ -6503,7 +5804,6 @@ def _broadcast_refresh_status(campaign_id):
         execute("UPDATE dbo.BroadcastCampaigns SET Status=N'مكتمل', FinishedAt=SYSDATETIME() WHERE Id=?", (campaign_id,))
 
 
-
 def _start_broadcast(campaign_id):
     with _broadcast_lock:
         if campaign_id in _broadcast_running:
@@ -6511,7 +5811,6 @@ def _start_broadcast(campaign_id):
         _broadcast_running.add(campaign_id)
     threading.Thread(target=_broadcast_worker, args=(campaign_id,), name=f"DS-Broadcast-{campaign_id}", daemon=True).start()
     return True
-
 
 
 def _broadcast_counts(campaign_id):
@@ -6524,7 +5823,6 @@ def _broadcast_counts(campaign_id):
         FROM dbo.BroadcastRecipients WHERE CampaignId=?
     """, (campaign_id,)) or {}
     return {k: int(row.get(k) or 0) for k in ("total", "sent", "failed", "pending", "links")}
-
 
 
 @app.get("/broadcasts")
@@ -6555,7 +5853,6 @@ def broadcasts():
     )
 
 
-
 def _broadcast_form_texts():
     kind = request.form.get("kind") if request.form.get("kind") in BROADCAST_KINDS else "custom"
     values = {
@@ -6565,7 +5862,6 @@ def _broadcast_form_texts():
     subject = _broadcast_fill((request.form.get("subject") or "").strip(), values)[:300]
     body = _broadcast_fill((request.form.get("body") or "").strip(), values)
     return kind, subject, body
-
 
 
 @app.post("/broadcasts/send")
@@ -6681,7 +5977,6 @@ def broadcasts_send():
     return redirect(url_for("broadcast_detail", campaign_id=campaign_id))
 
 
-
 @app.post("/broadcasts/test")
 @login_required
 @require_permission("clients.contact")
@@ -6717,7 +6012,6 @@ def broadcasts_test():
 BROADCAST_IMPORT_MAX_ROWS = 5000
 
 
-
 _IMPORT_HEADERS = {
     "name": ("اسم العميل", "الاسم", "العميل", "اسم", "name", "customer", "client", "company"),
     "phone": ("رقم الجوال", "الجوال", "جوال", "رقم", "الهاتف", "واتساب", "phone", "mobile", "whatsapp"),
@@ -6726,9 +6020,7 @@ _IMPORT_HEADERS = {
 }
 
 
-
 _IMPORT_SAMPLE_ROWS = {("مؤسسة المثال التجارية", "0501234567"), ("شركة النموذج", "+971501234567")}
-
 
 
 def _import_cell(v):
@@ -6737,7 +6029,6 @@ def _import_cell(v):
     if isinstance(v, float) and v.is_integer():
         v = int(v)
     return str(v).strip()
-
 
 
 def _import_header_map(row):
@@ -6751,7 +6042,6 @@ def _import_header_map(row):
                 found[key] = idx
                 break
     return found if ("phone" in found or "email" in found) else None
-
 
 
 def _broadcast_import_rows(file_storage):
@@ -6794,7 +6084,6 @@ def _broadcast_import_rows(file_storage):
         if len(out) >= BROADCAST_IMPORT_MAX_ROWS:
             break
     return out
-
 
 
 @app.get("/broadcasts/import-template.xlsx")
@@ -6859,7 +6148,6 @@ def broadcasts_import_template():
                      mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
 
-
 @app.post("/broadcasts/import")
 @login_required
 @require_permission("clients.contact")
@@ -6877,7 +6165,6 @@ def broadcasts_import():
     if not rows:
         return jsonify(ok=False, error="ما لقيت أي صف فيه جوال أو بريد. تأكد من تعبئة القالب."), 400
     return jsonify(ok=True, rows=rows, truncated=len(rows) >= BROADCAST_IMPORT_MAX_ROWS)
-
 
 
 def _broadcast_form_import_rows(country_code, default_product):
@@ -6899,7 +6186,6 @@ def _broadcast_form_import_rows(country_code, default_product):
                     "product": str(r.get("product") or "").strip()[:200] or default_product,
                     "phone": phones[0] if phones else "", "email": emails[0] if emails else ""})
     return out
-
 
 
 @app.get("/broadcasts/<int:campaign_id>")
@@ -6928,7 +6214,6 @@ def broadcast_detail(campaign_id):
                            counts=_broadcast_counts(campaign_id), running=running, kinds=BROADCAST_KINDS)
 
 
-
 @app.get("/broadcasts/<int:campaign_id>/status")
 @login_required
 @require_permission("clients.contact")
@@ -6936,7 +6221,6 @@ def broadcast_status(campaign_id):
     with _broadcast_lock:
         running = campaign_id in _broadcast_running
     return jsonify(running=running, **_broadcast_counts(campaign_id))
-
 
 
 @app.post("/broadcasts/recipient/<int:recipient_id>/mark-sent")
@@ -6952,7 +6236,6 @@ def broadcast_mark_sent(recipient_id):
             (recipient_id,))
     _broadcast_refresh_status(row["cid"])
     return jsonify(ok=True, **_broadcast_counts(row["cid"]))
-
 
 
 @app.post("/broadcasts/<int:campaign_id>/retry")

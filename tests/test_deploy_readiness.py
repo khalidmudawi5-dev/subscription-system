@@ -1,7 +1,7 @@
 """اختبارات الجاهزية للرفع على الدومين: روابط القوالب، الصفحات الرئيسية، /setup، البوابة (Proxy)،
 وأزرار الجهاز المحلي على السيرفر السحابي."""
 import re
-import sys
+from conftest import fresh_app
 from pathlib import Path
 from unittest import mock
 
@@ -47,6 +47,40 @@ def test_main_pages_render_for_admin(app_module, path):
     client = app_module.app.test_client()
     _login_admin(app_module, client)
     assert client.get(path).status_code == 200
+
+
+class _Row(dict):
+    """صف وهمي يرجع 0 لأي عمود غير موجود — حتى تُعرض الصفحات بقاعدة بيانات فاضية."""
+    def __missing__(self, key):
+        return 0
+
+
+# روابط GET بلا معاملات لا تُرجع صفحة HTML عادية (ملفات/فحوص) أو تحتاج بيانات حقيقية
+_SMOKE_SKIP = {"/logout", "/healthz", "/readyz", "/static/<path:filename>"}
+
+
+def test_every_get_page_renders_for_admin(app_module):
+    """يفتح كل صفحة GET بلا معاملات في الرابط كمدير: أي خطأ 500 بعد نقل كود بين الملفات يظهر هنا."""
+    client = app_module.app.test_client()
+    _login_admin(app_module, client)
+    user_fetch = app_module.fetchone
+
+    def fetchone(sql, params=()):
+        return user_fetch(sql, params) or _Row()
+
+    app_module.fetchone = fetchone
+    rules = sorted(r.rule for r in app_module.app.url_map.iter_rules()
+                   if "GET" in r.methods and not r.arguments and r.rule not in _SMOKE_SKIP)
+    assert len(rules) > 20
+    failures = {}
+    for rule in rules:
+        try:
+            status = client.get(rule).status_code
+        except Exception as exc:  # pragma: no cover - يظهر في رسالة الفشل
+            status = f"{type(exc).__name__}: {exc}"
+        if status not in (200, 302):
+            failures[rule] = status
+    assert not failures, f"صفحات فشلت: {failures}"
 
 
 # --- /setup لا يُفتح من الإنترنت على قاعدة فاضية ---
@@ -108,10 +142,7 @@ def test_setup_allowed_from_server_itself(app_module):
 def _reload_app(monkeypatch, **env):
     for key, value in env.items():
         monkeypatch.setenv(key, value)
-    sys.modules.pop("app", None)
-    import app as module
-    module.app.config.update(TESTING=True)
-    return module
+    return fresh_app()
 
 
 def _seen_ip(module):
