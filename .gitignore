@@ -14,7 +14,11 @@ data/
 
 # local settings with secrets
 settings.cmd
+
+# third-party binaries (download separately — see tools/README.txt)
+tools/*.exe
+
 # Archives and temporary deployment copies
 *.zip
-*.rar
 DS_update_forgot_ratelimit/
+

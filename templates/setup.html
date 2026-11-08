@@ -12,12 +12,18 @@
       <h1>إعداد النظام لأول مرة</h1>
       <p class="login-lead">أنشئ حساب مدير النظام. لا توجد كلمة مرور افتراضية.</p>
       {% with messages=get_flashed_messages(with_categories=true) %}{% for cat,msg in messages %}<div class="notice {{cat}}">{{msg}}</div>{% endfor %}{% endwith %}
+      {% if blocked %}
+      <div class="notice error">إعداد النظام لأول مرة متاح فقط من السيرفر نفسه (http://127.0.0.1)، أو بعد ضبط الرمز APP_SETUP_TOKEN في إعدادات السيرفر.</div>
+      {% else %}
       <form method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="field"><label>اسم المدير</label><input name="name" required></div>
         <div class="field"><label>البريد الإلكتروني</label><input type="email" name="email" required></div>
         <div class="field"><label>كلمة المرور (8 أحرف على الأقل)</label><input type="password" name="password" minlength="8" required></div>
+        {% if need_token %}<div class="field"><label>رمز الإعداد (APP_SETUP_TOKEN)</label><input type="password" name="setup_token" required autocomplete="off"></div>{% endif %}
         <button class="btn btn-primary" style="width:100%;margin-top:6px">إنشاء حساب المدير</button>
       </form>
+      {% endif %}
     </div>
   </section>
 </div>

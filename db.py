@@ -44,6 +44,11 @@ def choose_driver():
     return preferred[0]
 
 
+def _yes_no(env_name, default):
+    value = (os.getenv(env_name, default) or default).strip().lower()
+    return "yes" if value in {"1", "yes", "true", "mandatory", "strict"} else "no"
+
+
 def connection_string(database=None):
     database = database or DB_NAME
     driver = choose_driver()
@@ -51,8 +56,10 @@ def connection_string(database=None):
         f"DRIVER={{{driver}}}",
         f"SERVER={SQL_SERVER}",
         f"DATABASE={database}",
-        "TrustServerCertificate=yes",
-        "Encrypt=no",
+        # SQL_ENCRYPT=yes إلزامي عند نقل القاعدة لسيرفر سحابي (OCI) أو أي اتصال عبر الشبكة.
+        # SQL_TRUST_CERT=no عند وجود شهادة موثوقة على SQL Server (يتحقق من هوية السيرفر).
+        f"Encrypt={_yes_no('SQL_ENCRYPT', 'no')}",
+        f"TrustServerCertificate={_yes_no('SQL_TRUST_CERT', 'yes')}",
     ]
     if SQL_USER:
         parts += [f"UID={SQL_USER}", f"PWD={SQL_PASSWORD}"]
@@ -325,6 +332,9 @@ BEGIN
     CREATE INDEX IX_Invoices_ClientId ON dbo.Invoices(ClientId,CreatedAt DESC);
     CREATE UNIQUE INDEX UX_Invoices_InvoiceNumber ON dbo.Invoices(InvoiceNumber);
 END;
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name='IX_Invoices_PaymentReference' AND object_id=OBJECT_ID('dbo.Invoices'))
+    CREATE INDEX IX_Invoices_PaymentReference ON dbo.Invoices(PaymentReference) WHERE PaymentReference IS NOT NULL;
 
 IF OBJECT_ID('dbo.Leads','U') IS NULL
 BEGIN
@@ -612,6 +622,55 @@ IF COL_LENGTH('dbo.RequirementLog','SystemName') IS NULL
 BEGIN
     ALTER TABLE dbo.RequirementLog ADD SystemName NVARCHAR(100) NULL;
 END;
+
+-- ترتيب العرض اليدوي للمتطلبات (السحب والإفلات في صفحة تقرير المتطلبات).
+-- عمود إضافي فقط ويقبل NULL، ولا يغيّر أي بيانات موجودة. الصفوف التي قيمتها
+-- NULL (كل الصفوف الحالية، وأي متطلب جديد) تظهر أولاً بنفس الترتيب السابق
+-- (الأحدث تاريخًا)، ثم الصفوف المرتبة يدويًا حسب هذا الرقم. هذا رقم تسلسل
+-- للعرض فقط، ولا علاقة له بالمعرّف Id.
+IF COL_LENGTH('dbo.RequirementLog','SortOrder') IS NULL
+BEGIN
+    ALTER TABLE dbo.RequirementLog ADD SortOrder INT NULL;
+END;
+
+-- ---------------------------------------------------------------------
+-- إشعارات المشتركين (Broadcasts): حملة إشعار جماعي (تحديث/صيانة) عبر البريد
+-- وواتساب، وسجل لكل مستلم. جداول جديدة بالكامل — إضافية فقط، ولا تُنشأ إن كانت موجودة.
+-- ---------------------------------------------------------------------
+IF OBJECT_ID('dbo.BroadcastCampaigns','U') IS NULL
+BEGIN
+    CREATE TABLE dbo.BroadcastCampaigns(
+        Id INT IDENTITY(1,1) PRIMARY KEY,
+        Kind NVARCHAR(40) NULL,
+        Subject NVARCHAR(500) NULL,
+        Body NVARCHAR(MAX) NULL,
+        Channels NVARCHAR(100) NULL,
+        ProductFilter NVARCHAR(200) NULL,
+        Status NVARCHAR(50) NOT NULL CONSTRAINT DF_BroadcastCampaigns_Status DEFAULT N'قيد الإرسال',
+        CreatedBy INT NULL,
+        CreatedAt DATETIME2 NOT NULL CONSTRAINT DF_BroadcastCampaigns_CreatedAt DEFAULT SYSDATETIME(),
+        FinishedAt DATETIME2 NULL
+    );
+END;
+
+IF OBJECT_ID('dbo.BroadcastRecipients','U') IS NULL
+BEGIN
+    CREATE TABLE dbo.BroadcastRecipients(
+        Id INT IDENTITY(1,1) PRIMARY KEY,
+        CampaignId INT NOT NULL,
+        ClientId INT NULL,
+        CompanyName NVARCHAR(300) NULL,
+        Product NVARCHAR(120) NULL,
+        Channel NVARCHAR(30) NOT NULL,
+        Recipient NVARCHAR(320) NULL,
+        Status NVARCHAR(20) NOT NULL CONSTRAINT DF_BroadcastRecipients_Status DEFAULT N'pending',
+        Detail NVARCHAR(1000) NULL,
+        SentAt DATETIME2 NULL
+    );
+END;
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name='IX_BroadcastRecipients_Campaign' AND object_id=OBJECT_ID('dbo.BroadcastRecipients'))
+    CREATE INDEX IX_BroadcastRecipients_Campaign ON dbo.BroadcastRecipients(CampaignId, Status);
 
 -- ---------------------------------------------------------------------
 -- عروض الأسعار (Quotations): عرض سعر لعميل حالي أو فرصة أو جهة جديدة،
@@ -1183,7 +1242,12 @@ def seed_requirements_if_needed():
 
 
 def assign_missing_account_owners():
-    """Fill only blank client owners; never overwrite an existing owner."""
+    """Fill only blank client owners; never overwrite an existing owner.
+
+    يعمل مع كل تشغيل للنظام ويعطي أي عميل بدون مسؤول مسؤولًا عشوائيًا. يمكن إيقافه
+    بـ DS_AUTO_ASSIGN_OWNERS=0 (مثلًا أثناء نقل البيانات لسيرفر جديد)."""
+    if os.getenv("DS_AUTO_ASSIGN_OWNERS", "1").strip() == "0":
+        return
     default_owners = ["خالد", "الهنوف", "نورهان", "عبدالله"]
     with connect() as con:
         cur = con.cursor()

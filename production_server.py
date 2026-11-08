@@ -1,6 +1,5 @@
 import os
 import threading
-import time
 import traceback
 from datetime import datetime
 from pathlib import Path
@@ -11,7 +10,10 @@ from db import initialize_all, DB_NAME, SQL_SERVER
 from notification_service import scheduler_loop
 from odoo_leads_sync import scheduler_loop as odoo_leads_scheduler_loop
 
-HOST = os.getenv("APP_HOST", "0.0.0.0")
+# خلف بوابة (APP_BEHIND_PROXY=1) يستمع النظام على 127.0.0.1 فقط افتراضيًا: لو فُتح المنفذ
+# للخارج يقدر أي أحد يتجاوز البوابة ويزوّر ترويسة X-Forwarded-For.
+_BEHIND_PROXY = os.getenv("APP_BEHIND_PROXY", "0") == "1"
+HOST = os.getenv("APP_HOST", "127.0.0.1" if _BEHIND_PROXY else "0.0.0.0")
 PORT = int(os.getenv("APP_PORT", "5088"))
 THREADS = int(os.getenv("APP_THREADS", "8"))
 BASE_DIR = Path(__file__).resolve().parent
@@ -65,8 +67,8 @@ if __name__ == "__main__":
     print("=" * 58, flush=True)
     print(f"SQL Server : {SQL_SERVER}", flush=True)
     print(f"Database   : {DB_NAME}", flush=True)
-    print(f"Local/LAN  : http://0.0.0.0:{PORT}", flush=True)
-    print("Public     : Use Tailscale Funnel", flush=True)
+    print(f"Listen     : http://{HOST}:{PORT}", flush=True)
+    print(f"Proxy mode : {'ON (behind IIS/Nginx)' if _BEHIND_PROXY else 'OFF'}", flush=True)
     print("=" * 58, flush=True)
     _log("Starting HTTP listener immediately; database checks will continue in background.")
     threading.Thread(target=_background_bootstrap, name="DS-Bootstrap", daemon=True).start()

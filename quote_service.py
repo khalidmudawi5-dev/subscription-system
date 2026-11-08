@@ -8,7 +8,6 @@
   باستخدام نفس إعدادات القنوات المحفوظة في صفحة "التذكير التلقائي والقنوات".
 """
 from __future__ import annotations
-
 import base64
 import json
 import os
@@ -16,18 +15,16 @@ import smtplib
 import ssl
 import subprocess
 import tempfile
+import threading
 import uuid
 from decimal import Decimal, ROUND_HALF_UP
 from email.message import EmailMessage
 from pathlib import Path
 from urllib import request as urlrequest
 from urllib.error import HTTPError, URLError
-
-from notification_service import _settings as channel_settings, _int, normalize_phone
-
+from notification_service import _settings as channel_settings, _int, normalize_phone, polish_message
 BASE_DIR = Path(__file__).resolve().parent
 QUOTE_STATIC_DIR = BASE_DIR / "static" / "quote"
-
 QUOTE_STATUSES = ["مسودة", "مرسل", "مقبول", "تم الاشتراك", "مرفوض", "منتهي"]
 # معنى كل حالة (يظهر في القوائم والنموذج) + لون الشارة
 QUOTE_STATUS_INFO = {
@@ -39,7 +36,6 @@ QUOTE_STATUS_INFO = {
     "منتهي": {"label": "منتهي الصلاحية", "desc": "انتهت مدة صلاحية العرض دون رد (يُضبط تلقائيًا).", "badge": "expired"},
 }
 BILLING_CYCLES = {"annual": "سنوي", "monthly": "شهري"}
-
 TWO_PLACES = Decimal("0.01")
 
 
@@ -174,9 +170,31 @@ def pdf_assets():
 # ---------------------------------------------------------------------------
 # HTML -> PDF عبر Chrome / Edge (نفس آلية تقارير النظام)
 # ---------------------------------------------------------------------------
+# حد أقصى لعدد نسخ Chrome/Edge التي تعمل في نفس الوقت لتوليد PDF. كل نسخة تحجز
+# thread من سيرفر Waitress (8 فقط) وقد تستمر دقيقتين؛ بدون هذا الحد بضعة طلبات
+# متزامنة (مثل فتح رابط عرض السعر العام عدة مرات) كانت كفيلة بإيقاف النظام كله.
+PDF_MAX_CONCURRENT = max(1, int(os.getenv("APP_PDF_CONCURRENCY", "2") or 2))
+PDF_WAIT_SECONDS = 45
+_pdf_slots = threading.BoundedSemaphore(PDF_MAX_CONCURRENT)
+
+
+class PdfBusyError(RuntimeError):
+    """كل خانات توليد PDF مشغولة حاليًا — حاول بعد قليل."""
+
+
 def html_to_pdf(html_doc: str, browser: str, timeout=120) -> bytes:
+    """يحوّل HTML إلى PDF عبر Chrome/Edge headless — الدالة الموحدة لكل ملفات PDF في النظام."""
     if not browser:
         raise RuntimeError("تعذر العثور على Google Chrome أو Microsoft Edge لإنشاء ملف PDF.")
+    if not _pdf_slots.acquire(timeout=PDF_WAIT_SECONDS):
+        raise PdfBusyError("النظام يجهّز ملفات PDF أخرى حاليًا. حاول مرة أخرى بعد قليل.")
+    try:
+        return _html_to_pdf_unlocked(html_doc, browser, timeout)
+    finally:
+        _pdf_slots.release()
+
+
+def _html_to_pdf_unlocked(html_doc: str, browser: str, timeout) -> bytes:
     base_kwargs = {"capture_output": True, "text": True, "timeout": timeout, "stdin": subprocess.DEVNULL}
     # محاولات متتالية: عند تشغيل النظام من المهمة المجدولة (بصلاحيات مرتفعة / بدون سطح مكتب)
     # قد يرفض Chrome/Edge العمل داخل الـ sandbox أو بنافذة مخفية — فنجرّب بدائل آمنة تلقائيًا.
@@ -238,7 +256,109 @@ def send_email_with_pdf(recipient, subject, body, pdf_bytes, filename):
     msg["From"] = f'{cfg.get("smtp_sender_name") or "إدارة الحلول الرقمية ونجاح العملاء"} <{sender}>'
     msg["To"] = recipient
     msg.set_content(body)
+    polish_message(msg, cfg, body)
     msg.add_attachment(pdf_bytes, maintype="application", subtype="pdf", filename=filename)
+
+    context = ssl.create_default_context()
+    try:
+        if security == "ssl":
+            with smtplib.SMTP_SSL(host, port, timeout=30, context=context) as smtp:
+                if username:
+                    smtp.login(username, password)
+                smtp.send_message(msg)
+        else:
+            with smtplib.SMTP(host, port, timeout=30) as smtp:
+                smtp.ehlo()
+                if security == "tls":
+                    smtp.starttls(context=context)
+                    smtp.ehlo()
+                if username:
+                    smtp.login(username, password)
+                smtp.send_message(msg)
+        return True, "تم إرسال البريد بنجاح."
+    except Exception as exc:
+        return False, f"تعذر الإرسال عبر SMTP: {type(exc).__name__}: {exc}"
+
+
+
+def split_emails(*values):
+    """يجمع عناوين بريد من نصوص مفصولة بفاصلة/فاصلة منقوطة/سطر — بدون تكرار."""
+    import re as _re
+    out, seen = [], set()
+    for v in values:
+        for part in _re.split(r"[,;\s،]+", str(v or "")):
+            part = part.strip()
+            if "@" in part and part.lower() not in seen:
+                seen.add(part.lower())
+                out.append(part)
+    return out
+
+
+
+def email_images():
+    """صور رسالة البريد: (cid, bytes) — الشعار، شعار رصد، وصورة التوقيع إن وُجدت."""
+    files = {
+        "co_logo": QUOTE_STATIC_DIR / "company_logo.png",
+        "rasd_logo": BASE_DIR / "static" / "img" / "systems" / "rasd-tawajud.png",
+        "signature": QUOTE_STATIC_DIR / "email_signature.png",
+    }
+    return {k: p.read_bytes() for k, p in files.items() if p.exists()}
+
+
+
+def build_quote_mime(headers, text, html, images, pdf_bytes, filename):
+    """بنية رسائل Outlook نفسها: mixed > related > (alternative[نص، HTML] + صور cid مضمّنة) + PDF.
+    الصور داخل related تظهر داخل نص الرسالة ولا تظهر كمرفقات."""
+    from email.mime.multipart import MIMEMultipart
+    from email.mime.text import MIMEText
+    from email.mime.image import MIMEImage
+    from email.mime.application import MIMEApplication
+    from email.policy import SMTP
+    root = MIMEMultipart("mixed", policy=SMTP)
+    for k, v in headers.items():
+        if v:
+            root[k] = v
+    related = MIMEMultipart("related", type="multipart/alternative")
+    alt = MIMEMultipart("alternative")
+    alt.attach(MIMEText(text or " ", "plain", "utf-8"))
+    alt.attach(MIMEText(html, "html", "utf-8"))
+    related.attach(alt)
+    for cid, data in images.items():
+        img = MIMEImage(data, "png")
+        img.add_header("Content-ID", f"<{cid}>")
+        img.add_header("Content-Disposition", "inline")
+        related.attach(img)
+    root.attach(related)
+    pdf = MIMEApplication(pdf_bytes, "pdf")
+    pdf.add_header("Content-Disposition", "attachment", filename=("utf-8", "", filename))
+    root.attach(pdf)
+    return root
+
+
+
+def send_quote_email(recipient, cc, subject, text, html, images, pdf_bytes, filename):
+    """إرسال عرض السعر عبر SMTP برسالة HTML (القالب + التوقيع) ونسخة CC ثابتة."""
+    from notification_service import sender_header
+    from email.utils import formatdate, make_msgid
+    cfg = channel_settings()
+    host = (cfg.get("smtp_host") or "").strip()
+    sender = (cfg.get("smtp_sender_email") or cfg.get("smtp_username") or "").strip()
+    if not host or not sender:
+        return False, "إعداد البريد (SMTP) غير مكتمل. أكمله من: إعدادات النظام ← التذكير التلقائي والقنوات."
+    if not recipient:
+        return False, "أدخل بريد المستلم."
+    port = _int(cfg.get("smtp_port"), 587, 1, 65535)
+    username = (cfg.get("smtp_username") or "").strip()
+    password = cfg.get("smtp_password") or ""
+    security = (cfg.get("smtp_security") or "tls").strip().lower()
+
+    msg = build_quote_mime({
+        "Subject": subject, "From": sender_header(cfg), "To": recipient,
+        "Cc": ", ".join(cc) if cc else "",
+        "Date": formatdate(localtime=True),
+        "Message-ID": make_msgid(domain=sender.split("@", 1)[1] if "@" in sender else None),
+        "Reply-To": (cfg.get("smtp_reply_to") or "").strip() or sender,
+    }, text, html, images, pdf_bytes, filename)
 
     context = ssl.create_default_context()
     try:

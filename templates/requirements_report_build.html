@@ -84,11 +84,12 @@
           <th>قسم التقرير</th>
         </tr>
       </thead>
-      <tbody>
+      {% set reorder_enabled = can('requirements.manage') and requirements|length > 1 %}
+      <tbody{% if reorder_enabled %} class="req-sortable" data-reorder-url="{{ url_for('requirements_reorder') }}" data-system="{{ current_system }}"{% endif %}>
         {% for r in requirements %}
-        <tr data-priority="{{ r.priority or '' }}" data-type="{{ r.requirement_type or '' }}">
+        <tr data-id="{{ r.id }}" data-priority="{{ r.priority or '' }}" data-type="{{ r.requirement_type or '' }}">
           <td><input type="checkbox" name="include" value="{{ r.id }}" class="req-include-check"></td>
-          <td class="text-center nowrap">{{ loop.index }}</td>
+          <td class="text-center nowrap req-seq-cell">{% if reorder_enabled %}<span class="req-drag-handle" title="اسحب لإعادة الترتيب" aria-label="اسحب لإعادة الترتيب"><svg viewBox="0 0 24 24"><circle cx="9" cy="6" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="18" r="1"/></svg></span>{% endif %}<span class="req-seq">{{ loop.index }}</span></td>
           <td>{{ r.client_or_team or '—' }}</td>
           <td class="req-text-cell">{{ r.requirement_text }}</td>
           <td>{{ r.requirement_type or '—' }}</td>
@@ -125,7 +126,22 @@
   </div>
 </form>
 
-<style>.req-text-cell{max-width:320px;white-space:pre-wrap;word-break:break-word;font-size:13px;line-height:1.7}</style>
+<style>.req-text-cell{max-width:320px;white-space:pre-wrap;word-break:break-word;font-size:13px;line-height:1.7}
+/* السحب والإفلات لإعادة ترتيب المتطلبات (نفس صفحة السجل) — الترتيب يُحفظ ويظهر في التقرير */
+.req-seq-cell{white-space:nowrap}
+.req-drag-handle{display:inline-flex;align-items:center;justify-content:center;width:20px;height:26px;margin-inline-end:4px;vertical-align:middle;border-radius:5px;color:#9aa7b8;cursor:grab;touch-action:none}
+.req-drag-handle:hover{background:#EAF1FD;color:#1E63D6}
+.req-drag-handle:active{cursor:grabbing}
+.req-drag-handle svg{width:14px;height:14px;stroke:currentColor;stroke-width:3;fill:none;stroke-linecap:round}
+.req-sortable.req-reorder-off .req-drag-handle{display:none}
+.req-sortable tr.req-dragging{opacity:.4}
+.req-sortable tr.req-dragging td{background:#EAF1FD !important}
+.req-sortable tr.req-drop-before td{box-shadow:inset 0 3px 0 #1E63D6}
+.req-sortable tr.req-drop-after td{box-shadow:inset 0 -3px 0 #1E63D6}
+.req-sortable.req-saving{opacity:.65;pointer-events:none}
+.req-sortable tr.req-just-moved td{animation:reqMoved 1.4s ease-out}
+@keyframes reqMoved{from{background:#FFF4D6}to{background:transparent}}
+</style>
 <script>
 document.addEventListener('DOMContentLoaded', function(){
   // ===== تصفية (أولوية/نوع) + ترقيم صفحات لجدول اختيار المتطلبات =====
@@ -145,7 +161,10 @@ document.addEventListener('DOMContentLoaded', function(){
   const checkAll = document.getElementById('check-all');
 
   if (table && filterPriority && filterType && pageSizeSelect) {
-    const allRows = Array.from(table.querySelectorAll('tbody tr[data-priority]'));
+    // تُقرأ الصفوف بترتيبها الحالي في الجدول (يتغير بعد السحب والإفلات)
+    function currentRows(){ return Array.from(table.querySelectorAll('tbody tr[data-priority]')); }
+    let allRows = currentRows();
+    document.addEventListener('req-build:reordered', function(){ allRows = currentRows(); render(); });
     let currentPage = 1;
 
     function matchesFilter(row){
@@ -171,6 +190,9 @@ document.addEventListener('DOMContentLoaded', function(){
       const end = pageSize > 0 ? start + pageSize : filtered.length;
       const visiblePage = filtered.slice(start, end);
 
+      // السحب يتعطل أثناء تصفية الأولوية/النوع (نفس سلوك صفحة السجل) حتى لا يُرتّب صف بين صفوف مخفية
+      const sortBody = table.querySelector('tbody.req-sortable');
+      if (sortBody) sortBody.classList.toggle('req-reorder-off', !!(filterPriority.value || filterType.value));
       allRows.forEach(function(row){ row.style.display = 'none'; });
       visiblePage.forEach(function(row){ row.style.display = ''; });
 
@@ -322,5 +344,125 @@ document.addEventListener('DOMContentLoaded', function(){
     });
   });
 });
+</script>
+<script>
+// ===================== السحب والإفلات في صفحة توليد التقرير =====================
+// نفس منطق صفحة سجل المتطلبات ونفس مسار الحفظ (/requirements/reorder): الترتيب
+// يُحفظ فورًا في قاعدة البيانات، فيظهر في المعاينة وملف PDF وفي صفحة السجل.
+// السحب من مقبض ⋮⋮ فقط، ولا يمس صناديق الاختيار أو قسم التقرير لكل صف.
+(function(){
+  var dragRow = null, dropTarget = null, dropAfter = false, oldIds = null;
+  function sortableBody(el){ return el && el.closest ? el.closest('tbody.req-sortable') : null; }
+  function rowIds(tbody){
+    return Array.prototype.map.call(tbody.querySelectorAll('tr[data-id]'), function(tr){ return tr.getAttribute('data-id'); });
+  }
+  function renumber(tbody){
+    Array.prototype.forEach.call(tbody.querySelectorAll('tr[data-id]'), function(tr, i){
+      var seq = tr.querySelector('.req-seq');
+      if (seq) seq.textContent = i + 1;
+    });
+    document.dispatchEvent(new Event('req-build:reordered'));
+  }
+  function restoreOrder(tbody, ids){
+    ids.forEach(function(id){
+      var tr = tbody.querySelector('tr[data-id="' + id + '"]');
+      if (tr) tbody.appendChild(tr);
+    });
+    renumber(tbody);
+  }
+  function clearIndicator(){
+    document.querySelectorAll('.req-drop-before, .req-drop-after').forEach(function(tr){
+      tr.classList.remove('req-drop-before', 'req-drop-after');
+    });
+  }
+  function toast(msg, cat){ if (msg && window.DSToast) window.DSToast.show(msg, cat || 'success'); }
+
+  document.addEventListener('mousedown', function(ev){
+    var handle = ev.target.closest && ev.target.closest('.req-drag-handle');
+    var tbody = sortableBody(handle);
+    if (!handle || !tbody || tbody.classList.contains('req-reorder-off')) return;
+    var tr = handle.closest('tr[data-id]');
+    if (tr) tr.setAttribute('draggable', 'true');
+  });
+  document.addEventListener('mouseup', function(){
+    if (dragRow) return;
+    document.querySelectorAll('tbody.req-sortable tr[draggable]').forEach(function(tr){ tr.removeAttribute('draggable'); });
+  });
+
+  document.addEventListener('dragstart', function(ev){
+    var tr = ev.target.closest && ev.target.closest('tr[data-id][draggable]');
+    var tbody = sortableBody(tr);
+    if (!tr || !tbody) return;
+    dragRow = tr;
+    oldIds = rowIds(tbody);
+    ev.dataTransfer.effectAllowed = 'move';
+    try { ev.dataTransfer.setData('text/plain', tr.getAttribute('data-id')); } catch (e) {}
+    setTimeout(function(){ if (dragRow) dragRow.classList.add('req-dragging'); }, 0);
+  });
+
+  document.addEventListener('dragover', function(ev){
+    if (!dragRow) return;
+    var tr = ev.target.closest && ev.target.closest('tr[data-id]');
+    if (!tr || tr.parentNode !== dragRow.parentNode) return;
+    ev.preventDefault();
+    ev.dataTransfer.dropEffect = 'move';
+    var rect = tr.getBoundingClientRect();
+    var after = ev.clientY > rect.top + rect.height / 2;
+    if (tr === dragRow) { clearIndicator(); dropTarget = null; return; }
+    if (dropTarget !== tr || dropAfter !== after) {
+      clearIndicator();
+      tr.classList.add(after ? 'req-drop-after' : 'req-drop-before');
+      dropTarget = tr; dropAfter = after;
+    }
+    var edge = 70;
+    if (ev.clientY < edge) window.scrollBy(0, -18);
+    else if (ev.clientY > window.innerHeight - edge) window.scrollBy(0, 18);
+  });
+
+  document.addEventListener('drop', function(ev){
+    if (!dragRow) return;
+    ev.preventDefault();
+    var tbody = dragRow.parentNode;
+    var target = dropTarget, after = dropAfter, moved = dragRow;
+    clearIndicator();
+    if (!target || target === moved) return;
+    tbody.insertBefore(moved, after ? target.nextSibling : target);
+    var newIds = rowIds(tbody);
+    var before = oldIds.slice();
+    if (newIds.join(',') === before.join(',')) return;
+    renumber(tbody);
+    moved.classList.remove('req-just-moved'); void moved.offsetWidth; moved.classList.add('req-just-moved');
+
+    tbody.classList.add('req-saving');
+    fetch(tbody.getAttribute('data-reorder-url'), {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+      body: JSON.stringify({ system: tbody.getAttribute('data-system'), old_ids: before, new_ids: newIds })
+    }).then(function(resp){
+      return resp.json().catch(function(){ return {}; }).then(function(data){ return { ok: resp.ok, status: resp.status, data: data }; });
+    }).then(function(res){
+      tbody.classList.remove('req-saving');
+      if (res.ok && res.data && res.data.ok) {
+        toast(res.data.message || 'تم حفظ الترتيب الجديد.', 'success');
+      } else {
+        restoreOrder(tbody, before);
+        toast((res.data && res.data.message) || 'تعذّر حفظ الترتيب. لم يتغير شيء، حاول مرة أخرى.', 'error');
+      }
+    }).catch(function(){
+      tbody.classList.remove('req-saving');
+      restoreOrder(tbody, before);
+      toast('تعذّر الاتصال بالخادم، فلم يُحفظ الترتيب. حاول مرة أخرى.', 'error');
+    });
+  });
+
+  document.addEventListener('dragend', function(){
+    if (!dragRow) return;
+    dragRow.classList.remove('req-dragging');
+    dragRow.removeAttribute('draggable');
+    clearIndicator();
+    dragRow = null; dropTarget = null; oldIds = null;
+  });
+})();
 </script>
 {% endblock %}

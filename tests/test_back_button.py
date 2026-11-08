@@ -19,6 +19,7 @@ def test_sub_page_shows_back_button(app_module):
     client = app_module.app.test_client()
     with client.session_transaction() as s:
         s["user_id"] = 1
+        s["pwf"] = app_module._password_fingerprint("")
     assert ANCHOR in client.get("/t/sub").get_data(as_text=True)
 
 
@@ -29,6 +30,7 @@ def test_page_with_local_back_hides_global_button(app_module):
     client = app_module.app.test_client()
     with client.session_transaction() as s:
         s["user_id"] = 1
+        s["pwf"] = app_module._password_fingerprint("")
     assert ANCHOR not in client.get("/t/child").get_data(as_text=True)
 
 
@@ -37,6 +39,7 @@ def test_top_level_page_has_no_back_button(app_module):
     client = app_module.app.test_client()
     with client.session_transaction() as s:
         s["user_id"] = 1
+        s["pwf"] = app_module._password_fingerprint("")
     response = client.get("/leads")
     assert response.status_code == 200
     assert ANCHOR not in response.get_data(as_text=True)

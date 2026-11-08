@@ -1,0 +1,694 @@
+{% extends "base.html" %}{% block content %}
+<div class="topbar bc-top">
+  <div>
+    <h1>إشعارات المشتركين</h1>
+    <p>أرسل إشعار تحديث أو صيانة لكل المشتركين المحددين بالبريد وواتساب بضغطة زر واحدة.</p>
+  </div>
+  <div class="bc-status">
+    <span class="bc-pill {{ 'ok' if channels.email.ready else 'bad' }}" title="{% if channels.email.ready %}{{ channels.email.sender }} — {{ channels.email.host }}:{{ channels.email.port }} ({{ channels.email.security }}){% else %}ينقص: {{ channels.email.missing|join('، ') }}{% endif %}">
+      <i></i> البريد: {{ 'جاهز' if channels.email.ready else 'غير مكتمل' }}</span>
+    <span class="bc-pill {{ 'ok' if channels.whatsapp.ready else 'bad' }}" title="{% if channels.whatsapp.ready %}Template: {{ channels.whatsapp.template }} ({{ channels.whatsapp.language }}){% else %}ينقص: {{ channels.whatsapp.missing|join('، ') }}{% endif %}">
+      <i></i> واتساب API: {{ 'جاهز' if channels.whatsapp.ready else 'غير مكتمل' }}</span>
+    {% if can('settings.view') %}<a class="btn btn-light btn-sm" href="{{ url_for('settings') }}#auto_reminders">إعدادات القنوات</a>{% endif %}
+  </div>
+</div>
+
+{% if not channels.email.ready or not channels.whatsapp.ready %}
+<div class="bc-alert">
+  {% if not channels.email.ready %}<div><b>البريد غير مكتمل</b> — ينقص: {{ channels.email.missing|join('، ') }}</div>{% endif %}
+  {% if not channels.whatsapp.ready %}<div><b>واتساب API غير مكتمل</b> — ينقص: {{ channels.whatsapp.missing|join('، ') }}. تقدر تستخدم الواتساب العادي (بدون API).</div>{% endif %}
+</div>
+{% endif %}
+
+{# نموذج التصفية منفصل (GET) — حقوله مربوطة به بخاصية form عشان تظهر داخل قسم المستلمين #}
+<form method="get" id="bc-filter"></form>
+
+<form method="post" action="{{ url_for('broadcasts_send') }}" id="bc-form">
+  <input type="hidden" name="product" value="{{ product }}">
+  <input type="hidden" name="state" value="{{ state }}">
+  <input type="hidden" name="customer_type" value="{{ customer_type }}">
+
+<div class="bc-layout">
+  <div class="bc-main">
+
+    {# ===== 1) الرسالة ===== #}
+    <section class="panel bc-card">
+      <div class="bc-card-head"><span class="bc-step">1</span><div><h2>محتوى الإشعار</h2><p>اختر نوع الإشعار وحدد الموعد، والنص يتعبّى تلقائياً وتقدر تعدّله.</p></div></div>
+      <div class="panel-body">
+        <div class="bc-grid4">
+          <div class="field"><label>نوع الإشعار</label>
+            <select name="kind" id="bc-kind">{% for k, v in kinds.items() %}<option value="{{ k }}">{{ v.label }}</option>{% endfor %}</select></div>
+          <div class="field"><label>تاريخ التحديث</label><input type="date" name="notice_date" id="bc-date" value="{{ today }}"></div>
+          <div class="field"><label>من الساعة</label><input type="time" name="time_from" id="bc-from"></div>
+          <div class="field"><label>إلى الساعة</label><input type="time" name="time_to" id="bc-to"></div>
+        </div>
+        <div class="field bc-mt"><label>عنوان الإشعار (عنوان الإيميل)</label><input type="text" name="subject" id="bc-subject" maxlength="300"></div>
+        <div class="field bc-mt"><label>نص الإشعار</label><textarea name="body" id="bc-body" rows="5"></textarea></div>
+        <div class="bc-chips">
+          <span class="bc-chips-label">إدراج متغيّر:</span>
+          <button type="button" class="bc-chip" data-ins="{اسم العميل}">اسم العميل</button>
+          <button type="button" class="bc-chip" data-ins="{النظام}">النظام</button>
+          <button type="button" class="bc-chip" data-ins="{التاريخ}">التاريخ</button>
+          <button type="button" class="bc-chip" data-ins="{الوقت}">الوقت</button>
+          <span class="bc-hint">يتعبّى لكل مشترك. الإيميل يبدأ بـ"عميلنا العزيز" وينتهي بالتوقيع تلقائياً.</span>
+        </div>
+
+        <div class="bc-preview">
+          <div class="bc-preview-bar"><span class="bc-dot"></span><span class="bc-dot"></span><span class="bc-dot"></span><b>معاينة لأول مشترك محدد</b></div>
+          <div class="bc-preview-subject" id="bc-preview-subject"></div>
+          <div class="bc-preview-body" id="bc-preview-text"></div>
+        </div>
+      </div>
+    </section>
+
+    {# ===== 2) المستلمون المسجلون ===== #}
+    <section class="panel bc-card">
+      <div class="bc-card-head"><span class="bc-step">2</span><div><h2>المشتركون المسجلون</h2><p>صفِّ القائمة ثم حدد من تبي ترسل لهم.</p></div></div>
+      <div class="panel-body">
+        <div class="bc-filters">
+          <div class="field"><label>نوع العملاء</label>
+            <select name="customer_type" form="bc-filter"><option value="RASD" {% if customer_type=='RASD' %}selected{% endif %}>عملاء رصد</option><option value="ODOO" {% if customer_type=='ODOO' %}selected{% endif %}>عملاء أودو</option></select></div>
+          <div class="field"><label>النظام / المنتج</label>
+            <select name="product" form="bc-filter"><option value="">-- كل الأنظمة --</option>{% for p in products %}<option value="{{ p }}" {% if p==product %}selected{% endif %}>{{ p }}</option>{% endfor %}</select></div>
+          <div class="field"><label>حالة الاشتراك</label>
+            <select name="state" form="bc-filter">{% for k, v in states.items() %}<option value="{{ k }}" {% if k==state %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>
+          <div class="field bc-end"><button class="btn btn-light" type="submit" form="bc-filter">عرض المشتركين</button></div>
+        </div>
+
+        <div class="bc-toolbar">
+          <div class="bc-search"><input type="search" id="bc-search" placeholder="بحث باسم العميل أو البريد أو الجوال"></div>
+          <div class="bc-toolbar-info"><span id="bc-count"></span><span class="bc-sep">•</span><span id="bc-selected"></span></div>
+        </div>
+
+        <div class="table-wrap bc-table-wrap">
+          <table class="table" id="bc-table">
+            <thead><tr>
+              <th class="bc-cb"><input type="checkbox" id="bc-all" checked title="تحديد/إلغاء الكل"></th>
+              <th>العميل</th><th>النظام</th><th>البريد</th><th>الجوال</th>
+            </tr></thead>
+            <tbody>
+            {% for c in clients %}
+              <tr data-search="{{ (c.company_name ~ ' ' ~ (c.emails + c.contact_emails)|join(' ') ~ ' ' ~ (c.phones + c.contact_phones)|join(' '))|lower }}"
+                  data-company="{{ c.company_name }}" data-product="{{ product or c.products|join(' و') }}">
+                <td class="bc-cb"><input type="checkbox" name="client_ids" value="{{ c.id }}" class="bc-row" checked
+                      data-emails="{{ c.emails|length }}" data-cemails="{{ c.contact_emails|length }}"
+                      data-phones="{{ c.phones|length }}" data-cphones="{{ c.contact_phones|length }}"></td>
+                <td class="bc-company">{{ c.company_name }}</td>
+                <td>{% for p in c.products %}<span class="bc-tag">{{ p }}</span>{% endfor %}</td>
+                <td dir="ltr" class="bc-ltr">{{ c.emails|join(', ') or '—' }}{% if c.contact_emails %}<div class="cell-sub">+ {{ c.contact_emails|length }} جهة اتصال</div>{% endif %}</td>
+                <td dir="ltr" class="bc-ltr">{{ c.phones|join(', ') or '—' }}{% if c.contact_phones %}<div class="cell-sub">+ {{ c.contact_phones|length }} جهة اتصال</div>{% endif %}</td>
+              </tr>
+            {% else %}
+              <tr><td colspan="5"><div class="empty-state">لا يوجد مشتركون مطابقون للتصفية.</div></td></tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    {# ===== 3) استيراد قائمة من ملف ===== #}
+    <section class="panel bc-card" id="bc-import-card">
+      <div class="bc-card-head"><span class="bc-step">3</span><div><h2>إرسال لقائمة من ملف Excel</h2><p>حمّل القالب، عبّه بأسماء العملاء والجوالات والإيميلات، وارفعه — تظهر القائمة قدامك وترسلها بضغطة.</p></div></div>
+      <div class="panel-body">
+        <div class="bc-import-top">
+          <a class="bc-tpl" href="{{ url_for('broadcasts_import_template') }}">
+            <span class="bc-tpl-ico">⬇</span>
+            <span><b>تحميل القالب</b><small>ملف Excel جاهز بالأعمدة المطلوبة</small></span>
+          </a>
+          <label class="bc-drop" id="bc-drop">
+            <input type="file" id="bc-import-file" accept=".xlsx,.xlsm,.csv" hidden>
+            <span class="bc-drop-ico">⇪</span>
+            <span><b>ارفع الملف بعد التعبئة</b><small>اسحب الملف هنا أو اضغط للاختيار — xlsx أو csv</small></span>
+          </label>
+        </div>
+        <div class="bc-import-msg" id="bc-import-msg"></div>
+
+        <div class="bc-import-list" id="bc-import-list" hidden>
+          <div class="bc-toolbar">
+            <div class="bc-import-stats">
+              <span class="bc-chipstat" id="bc-imp-file"></span>
+              <span class="bc-chipstat ok" id="bc-imp-ok"></span>
+              <span class="bc-chipstat bad" id="bc-imp-bad"></span>
+            </div>
+            <div class="bc-import-actions">
+              <button type="button" class="bc-link bc-link-muted" id="bc-imp-add">+ إضافة صف</button>
+              <button type="button" class="bc-link" id="bc-imp-clear">مسح القائمة</button>
+            </div>
+          </div>
+          <div class="table-wrap bc-table-wrap bc-imp-wrap">
+            <table class="table bc-imp-table">
+              <thead><tr><th class="bc-cb">#</th><th>اسم العميل</th><th>الجوال</th><th>البريد</th><th>النظام</th><th>الحالة</th><th></th></tr></thead>
+              <tbody id="bc-imp-body"></tbody>
+            </table>
+          </div>
+          <div class="bc-manual-foot">
+            <button type="button" class="btn btn-soft" id="bc-only-import">أرسل لعملاء الملف فقط</button>
+          </div>
+        </div>
+        <input type="hidden" name="import_rows" id="bc-import-rows" value="[]">
+      </div>
+    </section>
+
+    {# ===== 4) إرسال مباشر ===== #}
+    <section class="panel bc-card">
+      <div class="bc-card-head"><span class="bc-step">4</span><div><h2>إرسال مباشر لأرقام أو إيميلات إضافية</h2><p>لأشخاص غير مسجلين بالنظام — كل رقم في صف مستقل.</p></div></div>
+      <div class="panel-body">
+        <div class="bc-grid3">
+          <div class="field"><label>مفتاح الدولة</label>
+            <select name="country_code" id="bc-cc">{% for code, name in country_codes %}<option value="{{ code }}" {% if code==default_cc %}selected{% endif %}>+{{ code }} — {{ name }}</option>{% endfor %}</select></div>
+          <div class="field"><label>اسم المستلم (اختياري)</label><input type="text" name="manual_name" placeholder="يظهر بعد: عميلنا العزيز"></div>
+          <div class="field"><label>النظام في الرسالة</label>
+            <select name="manual_product">{% for p in products %}<option value="{{ p }}" {% if p==product %}selected{% endif %}>{{ p }}</option>{% endfor %}</select></div>
+        </div>
+
+        <div class="bc-lists">
+          <div class="bc-list">
+            <div class="bc-list-head"><b>أرقام الجوال</b><span class="bc-count-badge" id="bc-phones-count">0</span>
+              <button type="button" class="bc-link" id="bc-phones-clear">مسح الكل</button></div>
+            <div class="bc-rows" id="bc-phone-rows"></div>
+            <button type="button" class="bc-add" id="bc-phone-add">+ إضافة رقم</button>
+            <div class="bc-hint">اضغط Enter لإضافة صف جديد. الرقم اللي يبدأ بـ + أو 00 ينرسل مثل ما هو، وغيره ينضاف له مفتاح الدولة. تقدر تلصق عدة أرقام مرة وحدة.</div>
+            <textarea name="manual_phones" id="bc-manual-phones" hidden></textarea>
+          </div>
+          <div class="bc-list">
+            <div class="bc-list-head"><b>الإيميلات</b><span class="bc-count-badge" id="bc-emails-count">0</span>
+              <button type="button" class="bc-link" id="bc-emails-clear">مسح الكل</button></div>
+            <div class="bc-rows" id="bc-email-rows"></div>
+            <button type="button" class="bc-add" id="bc-email-add">+ إضافة إيميل</button>
+            <div class="bc-hint">اختياري — يُرسل لها إذا كان الإرسال بالبريد مفعّلًا.</div>
+            <textarea name="manual_emails" id="bc-manual-emails" hidden></textarea>
+          </div>
+        </div>
+
+        <div class="bc-manual-foot">
+          <button type="button" class="btn btn-soft" id="bc-only-manual">أرسل للأرقام والإيميلات المباشرة فقط</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  {# ===== الشريط الجانبي ===== #}
+  <aside class="bc-side">
+    <section class="panel bc-card">
+      <div class="bc-card-head"><span class="bc-step">5</span><div><h2>قنوات الإرسال</h2></div></div>
+      <div class="panel-body">
+        <label class="bc-switch">
+          <input type="checkbox" name="send_email" value="1" id="bc-send-email" {% if channels.email.ready %}checked{% endif %}>
+          <span class="bc-switch-ui"></span>
+          <span><b>إرسال بالبريد</b><small>{{ channels.email.sender if channels.email.ready else 'إعداد البريد غير مكتمل' }}</small></span>
+        </label>
+
+        <div class="bc-sub-title">واتساب</div>
+        <label class="bc-opt"><input type="radio" name="wa_mode" value="" {% if not channels.whatsapp.ready %}checked{% endif %}>
+          <span><b>بدون واتساب</b></span></label>
+        <label class="bc-opt"><input type="radio" name="wa_mode" value="api" {% if channels.whatsapp.ready %}checked{% endif %}>
+          <span><b>واتساب بزنس API</b><small>تلقائي لكل الأرقام</small></span></label>
+        <label class="bc-opt"><input type="radio" name="wa_mode" value="link">
+          <span><b>واتساب عادي</b><small>يفتح المحادثة وتضغط إرسال</small></span></label>
+        <div class="bc-note" id="bc-wa-note"></div>
+
+        <label class="bc-switch bc-mt">
+          <input type="checkbox" name="include_contacts" value="1" checked>
+          <span class="bc-switch-ui"></span>
+          <span><b>يشمل جهات الاتصال</b><small>المسجلة لكل عميل</small></span>
+        </label>
+      </div>
+    </section>
+
+    <section class="panel bc-card bc-send-card">
+      <div class="panel-body">
+        <div class="bc-stats">
+          <div><span id="bc-st-clients">0</span><small>مشترك</small></div>
+          <div><span id="bc-st-manual">0</span><small>ملف/مباشر</small></div>
+          <div><span id="bc-st-emails">0</span><small>إيميل</small></div>
+          <div><span id="bc-st-wa">0</span><small>واتساب</small></div>
+        </div>
+        <div id="bc-summary" class="bc-summary"></div>
+        <button type="submit" class="btn btn-primary bc-send-btn" id="bc-send">إرسال الإشعار الآن</button>
+      </div>
+    </section>
+
+    <section class="panel bc-card">
+      <details class="bc-test">
+        <summary><span>إرسال تجريبي لك أنت</span><small>جرّبه قبل الإرسال للمشتركين</small></summary>
+        <div class="panel-body">
+          <div class="field"><label>بريدك</label><input type="email" name="test_email" id="bc-test-email" dir="ltr"></div>
+          <div class="field bc-mt"><label>جوالك (واتساب — بمفتاح الدولة المختار)</label><input type="text" name="test_phone" id="bc-test-phone" dir="ltr" placeholder="05xxxxxxxx"></div>
+          <button type="button" class="btn btn-light bc-full bc-mt" id="bc-test-btn">إرسال تجريبي</button>
+          <div id="bc-test-result" class="bc-test-result"></div>
+        </div>
+      </details>
+    </section>
+  </aside>
+</div>
+</form>
+
+{% if campaigns %}
+<div class="panel">
+  <div class="panel-header"><div><h2>آخر الإشعارات المرسلة</h2></div></div>
+  <div class="table-wrap"><table class="table">
+    <thead><tr><th>#</th><th>العنوان</th><th>القنوات</th><th>تم</th><th>فشل</th><th>الحالة</th><th>بواسطة</th><th>التاريخ</th></tr></thead>
+    <tbody>{% for b in campaigns %}
+      <tr><td>{{ b.id }}</td><td><a href="{{ url_for('broadcast_detail', campaign_id=b.id) }}">{{ b.subject }}</a></td>
+        <td>{{ b.channels|replace('email','بريد')|replace('whatsapp_link','واتساب يدوي')|replace('whatsapp','واتساب API')|replace(',','، ') }}</td>
+        <td>{{ b.sent }} / {{ b.total }}</td><td>{% if b.failed %}<span class="badge expired">{{ b.failed }}</span>{% else %}0{% endif %}</td>
+        <td>{{ b.status }}</td><td>{{ b.created_by or '—' }}</td><td class="nowrap">{{ b.created_at.strftime('%Y-%m-%d %H:%M') if b.created_at else '' }}</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+</div>
+{% endif %}
+
+<style>
+.bc-top{align-items:center}
+.bc-status{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.bc-pill{display:inline-flex;align-items:center;gap:7px;padding:6px 12px;border-radius:999px;font-size:12px;font-weight:800;background:var(--surface);border:1px solid var(--line);cursor:help}
+.bc-pill i{width:8px;height:8px;border-radius:50%;background:#20a464;box-shadow:0 0 0 4px rgba(32,164,100,.12)}
+.bc-pill.bad i{background:var(--danger);box-shadow:0 0 0 4px rgba(217,91,96,.12)}
+.bc-alert{background:var(--warning-soft);border:1px solid rgba(188,132,17,.25);color:var(--text);border-radius:12px;padding:10px 14px;margin-bottom:14px;font-size:12.5px;line-height:1.9}
+
+.bc-layout{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:16px;align-items:start}
+.bc-side{position:sticky;top:12px;display:flex;flex-direction:column}
+.bc-card{margin-bottom:16px}
+.bc-card-head{display:flex;align-items:center;gap:12px;padding:14px 16px;border-bottom:1px solid var(--line-soft);background:linear-gradient(180deg,var(--surface-green),var(--surface))}
+.bc-card-head h2{margin:0;font-size:15px;font-weight:800}
+.bc-card-head p{margin:2px 0 0;color:var(--muted);font-size:11.5px}
+.bc-step{flex:0 0 30px;height:30px;border-radius:9px;display:grid;place-items:center;background:var(--green-700);color:#fff;font-weight:800;font-size:14px}
+.bc-mt{margin-top:12px}
+.bc-grid4{display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr;gap:10px}
+.bc-grid3{display:grid;grid-template-columns:220px 1fr 1fr;gap:10px}
+.bc-filters{display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:10px;align-items:end}
+.bc-end{align-self:end}
+
+.bc-chips{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px}
+.bc-chips-label{font-size:11.5px;color:var(--muted);font-weight:700}
+.bc-chip{border:1px dashed var(--green-600);background:var(--green-100);color:var(--green-800);border-radius:999px;padding:4px 11px;font:inherit;font-size:11.5px;font-weight:700;cursor:pointer;transition:.15s}
+.bc-chip:hover{background:var(--green-700);color:#fff;border-style:solid}
+.bc-hint{font-size:11px;color:var(--muted);line-height:1.8}
+.bc-chips .bc-hint{margin-inline-start:6px}
+
+.bc-preview{margin-top:14px;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--surface)}
+.bc-preview-bar{display:flex;align-items:center;gap:5px;padding:8px 12px;background:var(--surface-soft);border-bottom:1px solid var(--line-soft);font-size:11.5px;color:var(--muted)}
+.bc-preview-bar b{margin-inline-start:8px;font-weight:700}
+.bc-dot{width:9px;height:9px;border-radius:50%;background:var(--line)}
+.bc-preview-subject{padding:12px 16px 0;font-weight:800;font-size:14px}
+.bc-preview-body{padding:8px 16px 14px;white-space:pre-wrap;font-size:13px;line-height:1.95}
+
+.bc-toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:14px 0 10px;flex-wrap:wrap}
+.bc-search{flex:1 1 280px;max-width:420px;position:relative}
+.bc-search input{width:100%;border:1px solid var(--line);border-radius:10px;padding:9px 34px 9px 12px;font:inherit;font-size:12.5px;background:var(--surface);color:var(--text);outline:none}
+.bc-search::before{content:"⌕";position:absolute;right:12px;top:50%;transform:translateY(-52%);color:var(--muted);font-size:16px}
+.bc-search input:focus{border-color:var(--green-600);box-shadow:0 0 0 3px var(--green-100)}
+.bc-toolbar-info{font-size:12px;color:var(--muted);display:flex;gap:8px;align-items:center}
+.bc-toolbar-info #bc-selected{color:var(--green-700);font-weight:800}
+.bc-table-wrap{max-height:460px;overflow:auto;border:1px solid var(--line);border-radius:12px}
+.bc-table-wrap thead th{position:sticky;top:0;z-index:1}
+.bc-table-wrap .table{min-width:0}
+.bc-cb{width:40px;text-align:center}
+.bc-cb input{width:16px;height:16px;cursor:pointer}
+.bc-company{font-weight:700}
+.bc-ltr{text-align:right;font-size:12px}
+.bc-tag{display:inline-block;padding:2px 9px;margin:1px;border-radius:999px;background:var(--green-100);color:var(--green-800);font-size:11px;font-weight:700;white-space:nowrap}
+#bc-table tbody tr:has(.bc-row:not(:checked)){opacity:.5}
+
+.bc-lists{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}
+.bc-list{border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--surface-soft)}
+.bc-list-head{display:flex;align-items:center;gap:8px;margin-bottom:10px;font-size:13px}
+.bc-count-badge{min-width:24px;height:22px;padding:0 7px;border-radius:999px;background:var(--green-700);color:#fff;font-size:11.5px;font-weight:800;display:inline-grid;place-items:center}
+.bc-link{margin-inline-start:auto;border:0;background:none;color:var(--danger);font:inherit;font-size:11.5px;cursor:pointer}
+.bc-rows{display:flex;flex-direction:column;gap:7px}
+.bc-item{display:grid;grid-template-columns:26px 1fr auto 30px;gap:7px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:5px 6px;transition:border-color .15s}
+.bc-item:focus-within{border-color:var(--green-600);box-shadow:0 0 0 3px var(--green-100)}
+.bc-item.bad{border-color:var(--danger)}
+.bc-item.dup{border-color:var(--warning)}
+.bc-idx{width:24px;height:24px;border-radius:7px;background:var(--surface-soft);color:var(--muted);display:grid;place-items:center;font-size:11px;font-weight:800}
+.bc-item input{border:0;outline:none;background:transparent;font:inherit;font-size:13px;color:var(--text);padding:5px 4px;width:100%;min-width:0}
+.bc-norm{font-size:11px;white-space:nowrap;direction:ltr;color:var(--muted)}
+.bc-norm.ok{color:#1a7b4d}.bc-norm.bad{color:var(--danger)}.bc-norm.dup{color:var(--warning)}
+.bc-del{width:28px;height:28px;border:0;border-radius:8px;background:transparent;color:var(--muted);font-size:18px;line-height:1;cursor:pointer}
+.bc-del:hover{background:var(--danger-soft);color:var(--danger)}
+.bc-add{margin-top:8px;width:100%;border:1.5px dashed var(--line);background:transparent;border-radius:10px;padding:8px;font:inherit;font-size:12.5px;font-weight:700;color:var(--green-700);cursor:pointer;transition:.15s}
+.bc-add:hover{border-color:var(--green-600);background:var(--green-100)}
+.bc-list .bc-hint{margin-top:8px}
+.bc-manual-foot{display:flex;justify-content:flex-end;margin-top:14px}
+
+.bc-sub-title{font-size:12px;font-weight:800;color:var(--muted);margin:14px 0 7px}
+.bc-switch{display:flex;align-items:center;gap:10px;cursor:pointer;user-select:none}
+.bc-switch input{position:absolute;opacity:0;pointer-events:none}
+.bc-switch-ui{flex:0 0 38px;height:22px;border-radius:999px;background:var(--line);position:relative;transition:.2s}
+.bc-switch-ui::after{content:"";position:absolute;top:3px;right:3px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.2);transition:.2s}
+.bc-switch input:checked + .bc-switch-ui{background:var(--green-700)}
+.bc-switch input:checked + .bc-switch-ui::after{right:19px}
+.bc-switch input:focus-visible + .bc-switch-ui{box-shadow:0 0 0 3px var(--green-100)}
+.bc-switch b,.bc-opt b{display:block;font-size:13px}
+.bc-switch small,.bc-opt small{display:block;font-size:11px;color:var(--muted);direction:auto}
+.bc-opt{display:flex;align-items:center;gap:10px;padding:9px 11px;border:1px solid var(--line);border-radius:10px;margin-bottom:6px;cursor:pointer;transition:.15s}
+.bc-opt input{width:16px;height:16px;accent-color:var(--green-700)}
+.bc-opt:has(input:checked){border-color:var(--green-600);background:var(--green-100)}
+.bc-note{font-size:11.5px;line-height:1.8;color:var(--muted)}
+.bc-note:empty{display:none}
+
+.bc-send-card .panel-body{padding:16px}
+.bc-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center}
+.bc-stats div{background:var(--surface-soft);border:1px solid var(--line-soft);border-radius:10px;padding:8px 2px}
+.bc-stats span{display:block;font-size:19px;font-weight:800;color:var(--green-700);line-height:1.2}
+.bc-stats small{font-size:10.5px;color:var(--muted)}
+.bc-summary{font-size:11.5px;color:var(--muted);margin:10px 0;line-height:1.7;text-align:center}
+.bc-send-btn{width:100%;justify-content:center;padding:12px;font-size:14px;border-radius:11px}
+.bc-full{width:100%;justify-content:center}
+
+.bc-test summary{list-style:none;cursor:pointer;padding:13px 16px;display:flex;flex-direction:column;gap:1px;border-bottom:1px solid var(--line-soft)}
+.bc-test summary::-webkit-details-marker{display:none}
+.bc-test summary span{font-weight:800;font-size:13.5px}
+.bc-test summary span::before{content:"▸ ";display:inline-block;transition:.15s}
+.bc-test[open] summary span::before{transform:rotate(90deg)}
+.bc-test summary small{font-size:11px;color:var(--muted)}
+.bc-test-result{margin-top:10px;font-size:11.5px;line-height:1.8;word-break:break-word}
+.bc-test-result:empty{display:none}
+.bc-test-result > div{padding:7px 9px;border-radius:8px;background:var(--surface-soft);margin-bottom:5px}
+.bc-test-result .ok{color:#1a7b4d;font-weight:800}.bc-test-result .bad{color:var(--danger);font-weight:800}
+
+.bc-import-top{display:grid;grid-template-columns:260px 1fr;gap:12px}
+.bc-tpl,.bc-drop{display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:12px;cursor:pointer;text-decoration:none;color:var(--text);transition:.15s}
+.bc-tpl{border:1px solid var(--line);background:var(--surface-soft)}
+.bc-tpl:hover{border-color:var(--green-600);background:var(--green-100)}
+.bc-drop{border:2px dashed var(--line);background:var(--surface)}
+.bc-drop:hover,.bc-drop.over{border-color:var(--green-600);background:var(--green-100)}
+.bc-drop.busy{opacity:.6;pointer-events:none}
+.bc-tpl b,.bc-drop b{display:block;font-size:13.5px}
+.bc-tpl small,.bc-drop small{display:block;font-size:11.5px;color:var(--muted)}
+.bc-tpl-ico,.bc-drop-ico{flex:0 0 40px;height:40px;border-radius:11px;display:grid;place-items:center;font-size:19px;font-weight:800;background:var(--green-700);color:#fff}
+.bc-drop-ico{background:var(--green-100);color:var(--green-700)}
+.bc-import-msg{font-size:12px;margin-top:10px;padding:8px 12px;border-radius:9px}
+.bc-import-msg:empty{display:none}
+.bc-import-msg.bad{background:var(--danger-soft);color:var(--danger)}
+.bc-import-msg.ok{background:var(--green-100);color:var(--green-800)}
+.bc-import-list{margin-top:4px}
+.bc-import-stats{display:flex;gap:6px;flex-wrap:wrap}
+.bc-chipstat{font-size:11.5px;font-weight:800;padding:4px 10px;border-radius:999px;background:var(--surface-soft);border:1px solid var(--line)}
+.bc-chipstat.ok{background:#e3f2e8;color:#1a7b4d;border-color:transparent}
+.bc-chipstat.bad{background:var(--danger-soft);color:var(--danger);border-color:transparent}
+.bc-chipstat:empty{display:none}
+.bc-import-actions{display:flex;gap:14px}
+.bc-link-muted{color:var(--green-700);margin:0}
+.bc-imp-wrap{max-height:380px}
+.bc-imp-table td{padding-top:5px;padding-bottom:5px;vertical-align:middle}
+.bc-imp-table input,.bc-imp-table select{width:100%;min-width:110px;border:1px solid transparent;border-radius:7px;background:transparent;font:inherit;font-size:12.5px;color:var(--text);padding:6px 8px;outline:none}
+.bc-imp-table input:hover,.bc-imp-table select:hover{border-color:var(--line)}
+.bc-imp-table input:focus,.bc-imp-table select:focus{border-color:var(--green-600);background:var(--surface);box-shadow:0 0 0 3px var(--green-100)}
+.bc-imp-table tbody tr.bad td{background:var(--danger-soft)}
+.bc-imp-table tbody tr.dup td{background:var(--warning-soft)}
+.bc-st{font-size:11px;font-weight:800;white-space:nowrap}
+.bc-st.ok{color:#1a7b4d}.bc-st.bad{color:var(--danger)}.bc-st.dup{color:var(--warning)}
+body .ds-confirm-msg{white-space:pre-line;line-height:1.9}
+@media(max-width:1180px){.bc-layout{grid-template-columns:1fr}.bc-side{position:static}}
+@media(max-width:780px){.bc-grid4,.bc-grid3,.bc-filters,.bc-lists,.bc-import-top{grid-template-columns:1fr}.bc-top{align-items:flex-start}}
+</style>
+<script>
+document.addEventListener('DOMContentLoaded', function(){
+  const KINDS = {{ kinds|tojson }};
+  const AR_DAYS = ['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
+  const AR_MONTHS = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+  const $ = id => document.getElementById(id);
+  // نوافذ النظام بدل نوافذ المتصفح
+  const dsAsk = (m, o) => window.DSConfirm ? window.DSConfirm.ask(m, o) : Promise.resolve(window.confirm(m));
+  const dsWarn = m => window.DSConfirm ? window.DSConfirm.ask(m, {label: 'حسنًا', tone: 'primary', info: true}) : (window.alert(m), Promise.resolve(true));
+  const kind = $('bc-kind'), subject = $('bc-subject'), body = $('bc-body');
+  const rows = Array.from(document.querySelectorAll('#bc-table tbody tr[data-company]'));
+
+  function arTime(v){ if(!v) return ''; let [h,m] = v.split(':').map(Number); return ((h%12)||12) + ':' + String(m).padStart(2,'0') + ' ' + (h<12?'صباحًا':'مساءً'); }
+  function dateText(){ const v = $('bc-date').value; if(!v) return ''; const d = new Date(v+'T00:00:00'); return AR_DAYS[d.getDay()]+' '+d.getDate()+' '+AR_MONTHS[d.getMonth()]+' '+d.getFullYear(); }
+  function timeText(){ const a = arTime($('bc-from').value), b = arTime($('bc-to').value); return a&&b ? 'من الساعة '+a+' حتى الساعة '+b : (a ? 'ابتداءً من الساعة '+a : ''); }
+  function fill(t, vals){ Object.keys(vals).forEach(k => { t = t.split('{'+k+'}').join(vals[k]||''); }); return t.replace(/[ \t]{2,}/g,' ').replace(/ +([،,.])/g,'$1').trim(); }
+
+  function applyKind(){
+    const k = KINDS[kind.value];
+    if (k && (k.subject || k.body)) { subject.value = k.subject; body.value = k.body; }
+    preview();
+  }
+  function preview(){
+    const first = rows.find(r => r.querySelector('.bc-row').checked) || rows[0];
+    const vals = {'اسم العميل': first ? first.dataset.company : 'العميل', 'النظام': first ? first.dataset.product : '', 'التاريخ': dateText(), 'الوقت': timeText()};
+    $('bc-preview-subject').textContent = fill(subject.value, vals) || '(بدون عنوان)';
+    $('bc-preview-text').textContent = 'عميلنا العزيز ' + vals['اسم العميل'] + '،\n' + fill(body.value, vals);
+  }
+
+  // إدراج المتغيرات في مكان المؤشر
+  document.querySelectorAll('.bc-chip').forEach(ch => ch.addEventListener('click', function(){
+    const t = this.dataset.ins, s = body.selectionStart ?? body.value.length, e = body.selectionEnd ?? s;
+    body.value = body.value.slice(0, s) + t + body.value.slice(e);
+    body.focus(); body.selectionStart = body.selectionEnd = s + t.length; preview();
+  }));
+
+  // ===== قوائم الصفوف (رقم/إيميل بكل صف) =====
+  function normPhone(raw){
+    const cc = ($('bc-cc').value || '966').replace(/\D/g,'') || '966';
+    const part = String(raw||'').trim(); if (!part) return null;
+    let d = part.replace(/\D/g,'');
+    if (part.startsWith('+')) {}
+    else if (d.startsWith('00')) d = d.slice(2);
+    else if (d.startsWith(cc) && d.length > cc.length + 7) {}
+    else d = cc + d.replace(/^0+/,'');
+    return (d.length >= 9 && d.length <= 15) ? d : '';
+  }
+  function normEmail(raw){
+    const v = String(raw||'').trim().replace(/^<|>$/g,'').toLowerCase(); if (!v) return null;
+    return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v) ? v : '';
+  }
+  function makeList(o){
+    const box = $(o.box), hidden = $(o.hidden), countEl = $(o.count);
+    function items(){ return Array.from(box.querySelectorAll('.bc-item')); }
+    function add(val, after, focus){
+      const it = document.createElement('div'); it.className = 'bc-item';
+      it.innerHTML = '<span class="bc-idx"></span><input dir="ltr" autocomplete="off"><span class="bc-norm"></span><button type="button" class="bc-del" title="حذف">×</button>';
+      const inp = it.querySelector('input'); inp.type = o.type; inp.placeholder = o.placeholder; inp.value = val || '';
+      if (after && after.nextSibling) box.insertBefore(it, after.nextSibling); else box.appendChild(it);
+      inp.addEventListener('input', sync);
+      inp.addEventListener('keydown', ev => {
+        if (ev.key === 'Enter') { ev.preventDefault(); const nx = it.nextElementSibling; if (nx && !nx.querySelector('input').value) nx.querySelector('input').focus(); else add('', it, true); }
+        else if (ev.key === 'Backspace' && !inp.value && items().length > 1) { ev.preventDefault(); const pv = it.previousElementSibling || it.nextElementSibling; it.remove(); sync(); pv && pv.querySelector('input').focus(); }
+      });
+      inp.addEventListener('paste', ev => {
+        const txt = (ev.clipboardData || window.clipboardData).getData('text');
+        const parts = txt.split(/[\n\r;,،\/\t]+/).map(x => x.trim()).filter(Boolean);
+        if (parts.length < 2) return;
+        ev.preventDefault();
+        let cur = it; inp.value = parts.shift();
+        parts.forEach(p => { cur = add(p, cur, false); });
+        sync();
+      });
+      it.querySelector('.bc-del').addEventListener('click', () => {
+        if (items().length > 1) it.remove(); else inp.value = '';
+        sync();
+      });
+      if (focus) inp.focus();
+      sync();
+      return it;
+    }
+    function sync(){
+      const seen = {}, valid = [];
+      items().forEach((it, i) => {
+        it.querySelector('.bc-idx').textContent = i + 1;
+        const n = o.norm(it.querySelector('input').value), lab = it.querySelector('.bc-norm');
+        it.classList.remove('bad','dup'); lab.className = 'bc-norm';
+        if (n === null) { lab.textContent = ''; return; }
+        if (!n) { it.classList.add('bad'); lab.classList.add('bad'); lab.textContent = o.badText; return; }
+        if (seen[n]) { it.classList.add('dup'); lab.classList.add('dup'); lab.textContent = 'مكرر'; return; }
+        seen[n] = 1; valid.push(it.querySelector('input').value.trim());
+        lab.classList.add('ok'); lab.textContent = o.okText(n);
+      });
+      hidden.value = valid.join('\n');
+      countEl.textContent = valid.length;
+      if (typeof summary === 'function') summary();
+    }
+    $(o.addBtn).addEventListener('click', () => { const last = items().pop(); if (last && !last.querySelector('input').value) last.querySelector('input').focus(); else add('', null, true); });
+    $(o.clearBtn).addEventListener('click', () => { box.innerHTML = ''; add('', null, false); });
+    add('', null, false);
+    return {sync};
+  }
+  const phoneList = makeList({box:'bc-phone-rows', hidden:'bc-manual-phones', count:'bc-phones-count', addBtn:'bc-phone-add', clearBtn:'bc-phones-clear',
+    type:'tel', placeholder:'05xxxxxxxx', norm: normPhone, badText:'رقم غير صحيح', okText: n => '✓ +' + n});
+  const emailList = makeList({box:'bc-email-rows', hidden:'bc-manual-emails', count:'bc-emails-count', addBtn:'bc-email-add', clearBtn:'bc-emails-clear',
+    type:'email', placeholder:'name@example.com', norm: normEmail, badText:'بريد غير صحيح', okText: () => '✓'});
+  $('bc-cc').addEventListener('change', () => { phoneList.sync(); impSync(); });
+
+  // ===== قائمة مستوردة من ملف =====
+  const PRODUCTS = {{ products|tojson }};
+  const CSRF = (document.querySelector('meta[name="csrf-token"]') || {}).content || '';
+  const impBody = $('bc-imp-body'), impHidden = $('bc-import-rows');
+  let imp = [], impFile = '';
+  function esc(v){ const d = document.createElement('div'); d.textContent = v == null ? '' : v; return d.innerHTML; }
+  function impRow(r, i){
+    const tr = document.createElement('tr');
+    const opts = ['<option value="">حسب الصفحة</option>'].concat(PRODUCTS.map(p => '<option'+(p===r.product?' selected':'')+'>'+esc(p)+'</option>'));
+    if (r.product && !PRODUCTS.includes(r.product)) opts.push('<option selected>'+esc(r.product)+'</option>');
+    tr.innerHTML = '<td class="bc-cb"><span class="bc-idx">'+(i+1)+'</span></td>'
+      + '<td><input data-f="name" value="'+esc(r.name)+'" placeholder="اسم العميل"></td>'
+      + '<td><input data-f="phone" dir="ltr" value="'+esc(r.phone)+'" placeholder="05xxxxxxxx"></td>'
+      + '<td><input data-f="email" dir="ltr" value="'+esc(r.email)+'" placeholder="—"></td>'
+      + '<td><select data-f="product">'+opts.join('')+'</select></td>'
+      + '<td><span class="bc-st"></span></td>'
+      + '<td><button type="button" class="bc-del" title="حذف الصف">×</button></td>';
+    tr.querySelectorAll('[data-f]').forEach(el => el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', () => { r[el.dataset.f] = el.value; impSync(); }));
+    tr.querySelector('.bc-del').addEventListener('click', () => { imp.splice(imp.indexOf(r), 1); impRender(); });
+    return tr;
+  }
+  function impRender(){
+    const frag = document.createDocumentFragment();
+    imp.forEach((r, i) => frag.appendChild(impRow(r, i)));
+    impBody.innerHTML = ''; impBody.appendChild(frag);
+    $('bc-import-list').hidden = !imp.length && !impFile;
+    impSync();
+  }
+  function impSync(){
+    const seen = {}, out = []; let bad = 0;
+    Array.from(impBody.rows).forEach((tr, i) => {
+      const r = imp[i]; if (!r) return;
+      const pn = normPhone(r.phone), em = normEmail(r.email), st = tr.querySelector('.bc-st');
+      tr.className = ''; st.className = 'bc-st';
+      const okPhone = !!pn, okEmail = !!em, keys = [okPhone ? 'p'+pn : '', okEmail ? 'e'+em : ''].filter(Boolean);
+      let cls = 'ok', txt;
+      if (!keys.length) { cls = 'bad'; txt = (pn === '' ? 'جوال غير صحيح' : em === '' ? 'بريد غير صحيح' : 'لا يوجد جوال أو بريد'); bad++; }
+      else if (keys.every(k => seen[k])) { cls = 'dup'; txt = 'مكرر'; }
+      else {
+        keys.forEach(k => seen[k] = 1);
+        if (pn === '') { cls = 'dup'; txt = 'الجوال غير صحيح — بريد فقط'; }
+        else if (em === '') { cls = 'dup'; txt = 'البريد غير صحيح — جوال فقط'; }
+        else txt = '✓ ' + (okPhone && okEmail ? 'جوال وبريد' : okPhone ? 'جوال' : 'بريد');
+        out.push({name: r.name, phone: okPhone ? r.phone : '', email: okEmail ? r.email : '', product: r.product});
+      }
+      tr.classList.add(cls); st.classList.add(cls); st.textContent = txt;
+      tr.querySelector('.bc-idx').textContent = i + 1;
+    });
+    impHidden.value = JSON.stringify(out);
+    $('bc-imp-file').textContent = (impFile ? impFile + ' — ' : '') + imp.length + ' صف';
+    $('bc-imp-ok').textContent = out.length ? out.length + ' جاهز للإرسال' : '';
+    $('bc-imp-bad').textContent = bad ? bad + ' يحتاج تصحيح' : '';
+    summary();
+  }
+  function impMsg(t, cls){ const m = $('bc-import-msg'); m.textContent = t || ''; m.className = 'bc-import-msg' + (cls ? ' ' + cls : ''); }
+  function impUpload(file){
+    if (!file) return;
+    if (!/\.(xlsx|xlsm|csv)$/i.test(file.name)) { impMsg('صيغة الملف غير مدعومة — استخدم القالب (xlsx) أو CSV.', 'bad'); return; }
+    const fd = new FormData(); fd.append('file', file); fd.append('csrf_token', CSRF);
+    const drop = $('bc-drop'); drop.classList.add('busy'); impMsg('جاري قراءة الملف...');
+    fetch('{{ url_for("broadcasts_import") }}', {method:'POST', body: fd, credentials:'same-origin', headers:{'X-CSRF-Token': CSRF, 'X-Requested-With':'XMLHttpRequest'}})
+      .then(r => r.json()).then(data => {
+        if (!data.ok) { impMsg(data.error || 'تعذّرت قراءة الملف.', 'bad'); return; }
+        imp = data.rows; impFile = file.name; impRender();
+        impMsg('تم تحميل ' + data.rows.length + ' صف من الملف' + (data.truncated ? ' (الحد الأقصى 5000 صف)' : '') + '. راجع القائمة وعدّل أي صف مباشرة.', 'ok');
+        $('bc-import-list').scrollIntoView({behavior:'smooth', block:'nearest'});
+      }).catch(() => impMsg('تعذّر الاتصال بالخادم.', 'bad'))
+      .finally(() => { drop.classList.remove('busy'); $('bc-import-file').value = ''; });
+  }
+  $('bc-import-file').addEventListener('change', function(){ impUpload(this.files[0]); });
+  const dropEl = $('bc-drop');
+  ['dragenter','dragover'].forEach(t => dropEl.addEventListener(t, ev => { ev.preventDefault(); dropEl.classList.add('over'); }));
+  ['dragleave','drop'].forEach(t => dropEl.addEventListener(t, ev => { ev.preventDefault(); dropEl.classList.remove('over'); }));
+  dropEl.addEventListener('drop', ev => impUpload(ev.dataTransfer.files[0]));
+  $('bc-imp-add').addEventListener('click', () => { imp.push({name:'', phone:'', email:'', product:''}); impRender(); const last = impBody.rows[impBody.rows.length-1]; last && last.querySelector('input').focus(); });
+  $('bc-imp-clear').addEventListener('click', () => {
+    const doClear = () => { imp = []; impFile = ''; impMsg(''); impRender(); };
+    if (!imp.length) return doClear();
+    dsAsk('مسح كل صفوف القائمة المستوردة (' + imp.length + ' صف)؟', {label: 'مسح القائمة'}).then(ok => { if (ok) doClear(); });
+  });
+  function restoreAll(){ phoneList.sync(); emailList.sync(); impSync(); }
+
+  const WA_READY = {{ 'true' if channels.whatsapp.ready else 'false' }};
+  function waMode(){ const r = document.querySelector('input[name=wa_mode]:checked'); return r ? r.value : ''; }
+  function manualCount(id){ return $(id).value.split('\n').filter(x => x.trim()).length; }
+  function waNote(){
+    const m = waMode(), el = $('bc-wa-note');
+    el.textContent = m === 'api' ? (WA_READY ? 'يرسل تلقائياً لكل الأرقام عبر Template الإشعارات.' : 'تنبيه: إعداد واتساب API غير مكتمل — الإرسال بيتوقف. استخدم الواتساب العادي.')
+      : m === 'link' ? 'يفتح محادثة جاهزة لكل رقم وتضغط إرسال بنفسك. أكثر من رقم = تنقّل بزر "فتح التالي".' : '';
+    el.style.color = (m === 'api' && !WA_READY) ? 'var(--danger)' : '';
+  }
+  function summary(){
+    const email = $('bc-send-email').checked;
+    const wa = waMode() !== '';
+    const contacts = document.querySelector('input[name=include_contacts]').checked;
+    let n = 0, e = 0, w = 0;
+    rows.forEach(r => { const cb = r.querySelector('.bc-row'); if(!cb.checked) return; n++;
+      e += (+cb.dataset.emails) + (contacts ? +cb.dataset.cemails : 0);
+      w += (+cb.dataset.phones) + (contacts ? +cb.dataset.cphones : 0); });
+    const mp = manualCount('bc-manual-phones'), me = manualCount('bc-manual-emails');
+    let ir = [], ip = 0, ie = 0;
+    try { ir = JSON.parse($('bc-import-rows').value || '[]'); } catch(_) {}
+    ir.forEach(r => { if (r.phone) ip++; if (r.email) ie++; });
+    if (wa) w += mp + ip; if (email) e += me + ie;
+    $('bc-st-clients').textContent = n;
+    $('bc-st-manual').textContent = mp + me + ir.length;
+    $('bc-st-emails').textContent = email ? e : '—';
+    $('bc-st-wa').textContent = wa ? w : '—';
+    $('bc-summary').textContent = (!email && !wa) ? 'اختر قناة إرسال واحدة على الأقل.' : 'الأعداد تقريبية — يُحذف المكرر تلقائيًا.';
+    $('bc-count').textContent = 'المعروض: ' + rows.length + ' مشترك';
+    $('bc-selected').textContent = 'المحدد: ' + n;
+    return {n, m: mp + me + ir.length, e: email ? e : 0, w: wa ? w : 0};
+  }
+
+  kind.addEventListener('change', applyKind);
+  ['bc-date','bc-from','bc-to','bc-subject','bc-body'].forEach(id => $(id).addEventListener('input', preview));
+  document.querySelectorAll('#bc-send-email, input[name=wa_mode], input[name=include_contacts]').forEach(el => el.addEventListener('change', () => { summary(); waNote(); }));
+  $('bc-only-manual').addEventListener('click', function(){
+    if (!(manualCount('bc-manual-phones') + manualCount('bc-manual-emails'))) { dsWarn('أضف رقم جوال أو بريد صحيح في قسم الإرسال المباشر.'); return; }
+    rows.forEach(r => r.querySelector('.bc-row').checked = false); $('bc-all').checked = false;
+    $('bc-import-rows').value = '[]'; summary();
+    $('bc-form').requestSubmit();
+  });
+  $('bc-only-import').addEventListener('click', function(){
+    impSync();
+    let n = 0; try { n = JSON.parse($('bc-import-rows').value).length; } catch(_) {}
+    if (!n) { dsWarn('ما فيه صفوف صحيحة في القائمة المستوردة.'); return; }
+    rows.forEach(r => r.querySelector('.bc-row').checked = false); $('bc-all').checked = false;
+    $('bc-manual-phones').value = ''; $('bc-manual-emails').value = ''; summary();
+    $('bc-form').requestSubmit();
+  });
+  $('bc-all').addEventListener('change', function(){
+    rows.forEach(r => { if (r.style.display !== 'none') r.querySelector('.bc-row').checked = this.checked; });
+    summary(); preview();
+  });
+  rows.forEach(r => r.querySelector('.bc-row').addEventListener('change', () => { summary(); preview(); }));
+  $('bc-search').addEventListener('input', function(){
+    const q = this.value.trim().toLowerCase();
+    rows.forEach(r => { r.style.display = !q || r.dataset.search.includes(q) ? '' : 'none'; });
+  });
+
+  let bcConfirmed = false;
+  $('bc-form').addEventListener('submit', function(ev){
+    if (bcConfirmed) return;           // تم التأكيد من نافذة النظام
+    ev.preventDefault();
+    const form = this, s = summary();
+    if (!s.n && !s.m) { restoreAll(); dsWarn('حدد مشتركًا أو أضف رقمًا/بريدًا مباشرًا أو ارفع قائمة.'); return; }
+    if (!s.e && !s.w) { restoreAll(); dsWarn('اختر قناة إرسال (بريد أو واتساب) — وتأكد إن فيه رقم/بريد للقناة المختارة.'); return; }
+    const who = [s.n ? s.n + ' مشترك' : '', s.m ? s.m + ' مستلم إضافي (ملف/مباشر)' : ''].filter(Boolean).join(' و');
+    const msgs = [s.e ? s.e + ' إيميل' : '', s.w ? s.w + ' واتساب' : ''].filter(Boolean).join(' و');
+    const subj = subject.value.trim() ? $('bc-preview-subject').textContent.trim() : '';
+    dsAsk('سيتم إرسال الإشعار الآن إلى ' + who + '.\n' + 'تقريبًا ' + msgs + (subj ? '\nالعنوان: ' + subj : '') + '\n\nمتأكد من الإرسال؟',
+          {label: 'إرسال الآن', tone: 'primary'}).then(ok => {
+      if (!ok) { restoreAll(); return; }
+      bcConfirmed = true;
+      $('bc-send').disabled = true; $('bc-send').textContent = 'جاري البدء...';
+      document.querySelectorAll('#bc-only-manual, #bc-only-import').forEach(b => b.disabled = true);
+      HTMLFormElement.prototype.submit.call(form);
+    });
+  });
+
+  $('bc-test-btn').addEventListener('click', function(){
+    const btn = this, out = $('bc-test-result');
+    const fd = new FormData($('bc-form'));
+    btn.disabled = true; out.textContent = 'جاري الإرسال التجريبي...';
+    fetch('{{ url_for("broadcasts_test") }}', {method:'POST', body: fd, credentials:'same-origin', headers:{'X-Requested-With':'XMLHttpRequest'}})
+      .then(r => r.json()).then(data => {
+        out.innerHTML = '';
+        if (data.wa_link) { window.open(data.wa_link, '_blank'); const d = document.createElement('div'); d.innerHTML = '<span class="ok">واتساب: فُتحت المحادثة ✓</span>'; out.appendChild(d); }
+        (data.results||[]).forEach(r => { const d = document.createElement('div');
+          d.innerHTML = '<span class="'+(r.ok?'ok':'bad')+'">'+r.channel+': '+(r.ok?'تم الإرسال ✓':'فشل ✗')+'</span> ';
+          const t = document.createElement('div'); t.textContent = r.ok ? '' : (r.detail||''); d.appendChild(t); out.appendChild(d); });
+      }).catch(() => { out.textContent = 'تعذّر الاتصال بالخادم.'; })
+      .finally(() => { btn.disabled = false; });
+  });
+
+  applyKind(); summary(); waNote();
+});
+</script>
+{% endblock %}

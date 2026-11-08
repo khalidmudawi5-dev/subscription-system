@@ -25,13 +25,81 @@ DEFAULTS = {
     "smtp_sender_email": "",
     "smtp_sender_name": "إدارة الحلول الرقمية ونجاح العملاء",
     "smtp_security": "tls",
+    "smtp_reply_to": "",
     "whatsapp_phone_number_id": "",
     "whatsapp_access_token": "",
     "whatsapp_template_name": "",
+    "whatsapp_broadcast_template_name": "",
     "whatsapp_template_language": "ar",
     "whatsapp_graph_version": "v23.0",
     "default_country_code": "966",
 }
+
+
+# ---------------------------------------------------------------------
+# تحسين وصول البريد (Deliverability): خوادم البريد (Outlook/Gmail) تعطي درجة
+# "سبام" أعلى للرسائل الناقصة الترويسات أو النص الخام فقط. هنا نكمّل الرسالة:
+# Date + Message-ID بدومين المرسل + Reply-To + نسخة HTML عربية (RTL) بجانب
+# النص العادي (multipart/alternative)، واسم المرسل مُرمَّز بشكل صحيح.
+# ---------------------------------------------------------------------
+import html as _html
+import re as _re
+from email.utils import formataddr, formatdate, make_msgid
+
+
+def sender_header(cfg):
+    sender = (cfg.get("smtp_sender_email") or cfg.get("smtp_username") or "").strip()
+    name = (cfg.get("smtp_sender_name") or "إدارة الحلول الرقمية ونجاح العملاء").strip()
+    return formataddr((name, sender))
+
+
+def _text_to_html(body):
+    """HTML عربي RTL متوافق مع Outlook (محرك Word يتجاهل dir على div أحيانًا، فنستخدم
+    جدولًا ونكرر dir/direction/text-align على كل عنصر) ومع Gmail (يحذف تنسيق html/body)."""
+    rtl = "direction:rtl;text-align:right;unicode-bidi:embed;"
+    esc = _html.escape(str(body or ""))
+    esc = _re.sub(r"(https?://[^\s<]+)", r'<a href="\1" style="color:#1E63D6" dir="ltr">\1</a>', esc)
+    paras = "".join(
+        f'<p dir="rtl" align="right" style="margin:0 0 12px;{rtl}">{block.replace(chr(10), "<br>")}</p>'
+        for block in esc.split("\n\n") if block.strip()
+    )
+    return (
+        '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">'
+        '<meta http-equiv="Content-Type" content="text/html; charset=utf-8">'
+        f'<style>body,table,td,p,div{{{rtl}}}</style></head>'
+        f'<body dir="rtl" style="margin:0;padding:0;background:#f4f6f8;{rtl}">'
+        f'<table role="presentation" dir="rtl" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f4f6f8;{rtl}">'
+        '<tr><td align="center" style="padding:24px 12px">'
+        f'<table role="presentation" dir="rtl" width="620" cellpadding="0" cellspacing="0" border="0" '
+        f'style="max-width:620px;width:100%;background:#ffffff;border:1px solid #e3e8ee;border-radius:10px;{rtl}">'
+        f'<tr><td dir="rtl" align="right" style="padding:24px 22px;font-family:Tahoma,Arial,sans-serif;'
+        f'font-size:15px;line-height:1.9;color:#1c2530;{rtl}">'
+        f"{paras}</td></tr></table></td></tr></table></body></html>"
+    )
+
+
+def _rtl_plain(body):
+    """النسخة النصية: علامة RLM (U+200F) في بداية كل سطر حتى يعرضها برنامج البريد من اليمين."""
+    return "\n".join(("\u200f" + line) if line.strip() else line for line in str(body or "").split("\n"))
+
+
+def polish_message(msg, cfg, body):
+    """يُستدعى بعد msg.set_content(body) وقبل أي مرفقات."""
+    sender = (cfg.get("smtp_sender_email") or cfg.get("smtp_username") or "").strip()
+    domain = sender.split("@", 1)[1] if "@" in sender else None
+    if "From" in msg:
+        del msg["From"]
+    msg["From"] = sender_header(cfg)
+    if "Date" not in msg:
+        msg["Date"] = formatdate(localtime=True)
+    if "Message-ID" not in msg:
+        msg["Message-ID"] = make_msgid(domain=domain)
+    reply_to = (cfg.get("smtp_reply_to") or "").strip() or sender
+    if reply_to and "Reply-To" not in msg:
+        msg["Reply-To"] = reply_to
+    msg.set_content(_rtl_plain(body))
+    msg.add_alternative(_text_to_html(body), subtype="html")
+    return msg
 
 
 def _settings():
@@ -188,6 +256,7 @@ def _send_email(cfg, recipient, company, product, end_date, days_before):
     msg["From"] = f'{cfg.get("smtp_sender_name") or "إدارة الحلول الرقمية ونجاح العملاء"} <{sender}>'
     msg["To"] = recipient
     msg.set_content(body)
+    polish_message(msg, cfg, body)
 
     context = ssl.create_default_context()
     try:
@@ -453,6 +522,7 @@ def send_password_reset_email(recipient, name, reset_link):
     msg["From"] = f'{cfg.get("smtp_sender_name") or "إدارة الحلول الرقمية ونجاح العملاء"} <{sender}>'
     msg["To"] = recipient
     msg.set_content(body)
+    polish_message(msg, cfg, body)
 
     context = ssl.create_default_context()
     try:
@@ -473,3 +543,148 @@ def send_password_reset_email(recipient, name, reset_link):
         return True, "SMTP accepted message"
     except Exception as exc:
         return False, f"SMTP error: {type(exc).__name__}: {exc}"
+
+
+# =====================================================================
+# إشعارات المشتركين الجماعية (تحديث النظام / صيانة طارئة)
+# =====================================================================
+def channel_status(cfg=None):
+    """يفحص اكتمال إعدادات البريد وواتساب (بدون إرسال) ويرجع ما ينقص كل قناة."""
+    cfg = cfg or _settings()
+    email_missing = []
+    if not (cfg.get("smtp_host") or "").strip():
+        email_missing.append("SMTP Host")
+    if not (cfg.get("smtp_sender_email") or cfg.get("smtp_username") or "").strip():
+        email_missing.append("بريد المرسل")
+    if (cfg.get("smtp_username") or "").strip() and not (cfg.get("smtp_password") or ""):
+        email_missing.append("كلمة مرور SMTP")
+    wa_missing = []
+    if not (cfg.get("whatsapp_phone_number_id") or "").strip():
+        wa_missing.append("Phone Number ID")
+    if not (cfg.get("whatsapp_access_token") or "").strip():
+        wa_missing.append("Access Token")
+    if not (cfg.get("whatsapp_broadcast_template_name") or "").strip():
+        wa_missing.append("اسم Template الإشعارات")
+    return {
+        "email": {"ready": not email_missing, "missing": email_missing,
+                  "sender": (cfg.get("smtp_sender_email") or cfg.get("smtp_username") or "").strip(),
+                  "host": (cfg.get("smtp_host") or "").strip(), "port": cfg.get("smtp_port"),
+                  "security": cfg.get("smtp_security")},
+        "whatsapp": {"ready": not wa_missing, "missing": wa_missing,
+                     "template": (cfg.get("whatsapp_broadcast_template_name") or "").strip(),
+                     "language": (cfg.get("whatsapp_template_language") or "ar").strip() or "ar"},
+    }
+
+
+class SmtpSession:
+    """اتصال SMTP واحد يُعاد استخدامه لكل رسائل الحملة (أسرع وأقل عرضة للحظر)،
+    ويُعاد فتحه تلقائيًا إذا انقطع."""
+
+    def __init__(self, cfg):
+        self.cfg = cfg
+        self.smtp = None
+
+    def _open(self):
+        cfg = self.cfg
+        host = (cfg.get("smtp_host") or "").strip()
+        port = _int(cfg.get("smtp_port"), 587, 1, 65535)
+        username = (cfg.get("smtp_username") or "").strip()
+        password = cfg.get("smtp_password") or ""
+        security = (cfg.get("smtp_security") or "tls").strip().lower()
+        context = ssl.create_default_context()
+        if security == "ssl":
+            smtp = smtplib.SMTP_SSL(host, port, timeout=25, context=context)
+        else:
+            smtp = smtplib.SMTP(host, port, timeout=25)
+            smtp.ehlo()
+            if security == "tls":
+                smtp.starttls(context=context)
+                smtp.ehlo()
+        if username:
+            smtp.login(username, password)
+        self.smtp = smtp
+
+    def send(self, recipient, subject, body):
+        cfg = self.cfg
+        sender = (cfg.get("smtp_sender_email") or cfg.get("smtp_username") or "").strip()
+        if not (cfg.get("smtp_host") or "").strip() or not sender or not recipient:
+            return False, "إعداد SMTP أو بريد المرسل/المستلم غير مكتمل."
+        msg = EmailMessage()
+        msg["Subject"] = subject
+        msg["From"] = f'{cfg.get("smtp_sender_name") or "إدارة الحلول الرقمية ونجاح العملاء"} <{sender}>'
+        msg["To"] = recipient
+        msg.set_content(body)
+        polish_message(msg, cfg, body)
+        last_error = None
+        for _attempt in range(2):
+            try:
+                if self.smtp is None:
+                    self._open()
+                self.smtp.send_message(msg)
+                return True, "SMTP accepted message"
+            except smtplib.SMTPRecipientsRefused as exc:
+                return False, f"البريد مرفوض من الخادم: {exc}"
+            except Exception as exc:
+                last_error = exc
+                self.close()
+        return False, f"SMTP error: {type(last_error).__name__}: {last_error}"
+
+    def close(self):
+        if self.smtp is not None:
+            try:
+                self.smtp.quit()
+            except Exception:
+                pass
+        self.smtp = None
+
+
+def _wa_param(text, limit=1000):
+    """واتساب يرفض متغيرات القالب التي فيها أسطر جديدة أو أكثر من 4 مسافات متتالية."""
+    clean = " - ".join(part.strip() for part in str(text or "").splitlines() if part.strip())
+    clean = " ".join(clean.split())
+    return clean[:limit] or "-"
+
+
+def send_whatsapp_notice(cfg, recipient, client_name, notice_text):
+    """يرسل إشعارًا عبر Template واتساب الخاص بالإشعارات (متغيران: {{1}} اسم العميل، {{2}} نص الإشعار)."""
+    phone_number_id = (cfg.get("whatsapp_phone_number_id") or "").strip()
+    token = (cfg.get("whatsapp_access_token") or "").strip()
+    template_name = (cfg.get("whatsapp_broadcast_template_name") or "").strip()
+    language = (cfg.get("whatsapp_template_language") or "ar").strip() or "ar"
+    version = (cfg.get("whatsapp_graph_version") or "v23.0").strip().lstrip("/")
+    if not phone_number_id or not token or not template_name:
+        return False, "إعداد واتساب للإشعارات غير مكتمل (Phone Number ID / Token / Template الإشعارات)."
+    if not recipient:
+        return False, "رقم الجوال غير صالح."
+    payload = {
+        "messaging_product": "whatsapp",
+        "to": recipient,
+        "type": "template",
+        "template": {
+            "name": template_name,
+            "language": {"code": language},
+            "components": [{
+                "type": "body",
+                "parameters": [
+                    {"type": "text", "text": _wa_param(client_name, 200)},
+                    {"type": "text", "text": _wa_param(notice_text)},
+                ],
+            }],
+        },
+    }
+    req = urlrequest.Request(
+        f"https://graph.facebook.com/{version}/{phone_number_id}/messages",
+        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urlrequest.urlopen(req, timeout=25) as response:
+            raw = response.read().decode("utf-8", errors="replace")
+            return 200 <= response.status < 300, f"HTTP {response.status}: {raw[:600]}"
+    except HTTPError as exc:
+        raw = exc.read().decode("utf-8", errors="replace") if exc.fp else ""
+        return False, f"WhatsApp HTTP {exc.code}: {raw[:600]}"
+    except Exception as exc:
+        return False, f"WhatsApp error: {type(exc).__name__}: {exc}"
+

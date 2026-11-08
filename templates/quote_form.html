@@ -84,6 +84,33 @@
 .qf-link-row{display:flex;gap:6px}
 .qf-link-row input{flex:1;min-width:0;font-size:10.5px;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--text)}
 .qf-meta{font-size:10px;color:var(--muted);line-height:1.9;padding:10px 13px;border:1px dashed var(--line);border-radius:12px;background:var(--surface-soft)}
+/* ---------- الشريط الجانبي (تصميم مضغوط بتبويبات) ---------- */
+.qf-side{max-height:calc(100vh - 24px);overflow:auto;scrollbar-width:thin;padding-bottom:2px}
+.qf-sum-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.qf-sum-head .qf-badge{margin-top:0}
+.qf-sum-more>summary{list-style:none;cursor:pointer;padding:9px 15px;font-size:11px;font-weight:800;color:var(--green-800);display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line-soft)}
+.qf-sum-more>summary::-webkit-details-marker{display:none}
+.qf-sum-more>summary:after{content:"›";transform:rotate(90deg);font-size:15px;color:var(--muted);transition:.15s}
+.qf-sum-more[open]>summary:after{transform:rotate(-90deg)}
+.qf-sum-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:10px 12px;background:#fff}
+.qf-sum-actions .btn{justify-content:center}
+.qf-panel{border:1px solid var(--line);border-radius:15px;background:#fff;box-shadow:var(--shadow);overflow:hidden}
+.qf-tabs{display:flex;gap:3px;padding:5px;background:var(--surface-soft);border-bottom:1px solid var(--line)}
+.qf-tabs button{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;border:0;background:transparent;border-radius:10px;padding:7px 4px;font:inherit;font-size:10.5px;font-weight:800;color:var(--muted);cursor:pointer;transition:.15s}
+.qf-tabs button svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.qf-tabs button:hover{color:var(--text)}
+.qf-tabs button[aria-selected="true"]{background:#fff;color:var(--green-700);box-shadow:var(--shadow)}
+.qf-tabs button:focus-visible{outline:2px solid var(--green-700);outline-offset:1px}
+.qf-pane{padding:12px 13px;display:flex;flex-direction:column;gap:9px}
+.qf-pane[hidden]{display:none!important}
+.qf-pane .field label{font-size:10.5px}
+.qf-pane textarea{min-height:96px;font-size:11px}
+.qf-row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.qf-row2 .btn,.qf-wide{justify-content:center;width:100%}
+.qf-pane .qf-convert{border:0;background:transparent;padding:0}
+.qf-pane .qf-convert.done{padding:0}
+.qf-panel .qf-status{margin:0 13px 13px}
+.qf-meta{display:flex;flex-direction:column;gap:2px;line-height:1.7;padding:8px 12px}
 </style>
 
 <div class="topbar">
@@ -118,7 +145,14 @@
       </div>
       <div class="field"><label>البريد الإلكتروني</label><input type="email" name="email" value="{{ v.email or '' }}" dir="ltr"></div>
       <div class="field"><label>الجوال (واتساب)</label><input name="mobile" value="{{ v.mobile or '' }}" dir="ltr" placeholder="05xxxxxxxx"></div>
-      <div class="field"><label>اسم الباقة</label><input name="package_name" value="{{ v.package_name or '' }}"></div>
+      <div class="field"><label>الباقة</label>
+        {% set pkgs = ['الباقة الشهرية', 'الباقة السنوية', 'الباقة المخصصة'] %}
+        <select name="package_name" id="package_name">
+          {% for p in pkgs %}<option value="{{ p }}" {% if (v.package_name or 'الباقة المخصصة') == p %}selected{% endif %}>{{ p }}</option>{% endfor %}
+          {% if v.package_name and v.package_name not in pkgs %}<option value="{{ v.package_name }}" selected>{{ v.package_name }}</option>{% endif %}
+        </select>
+        <div class="cell-sub" style="margin-top:4px">الشهرية والسنوية تضبط نوع الاشتراك تلقائيًا.</div>
+      </div>
       <div class="field"><label>صالح حتى</label><input type="date" name="valid_until" value="{{ v.valid_until or '' }}"></div>
     </div>
   </div></section>
@@ -128,9 +162,10 @@
     <p class="qf-hint" style="margin:3px 0 10px">اختر التقنيات المشمولة في العرض — تظهر في ملف PDF كمشمولة / غير مشمولة.</p>
     <div class="qf-options">
       <label class="qf-opt">
-        <input type="checkbox" name="fingerprint" value="1" {% if v.fingerprint %}checked{% endif %}>
+        <input type="hidden" name="fingerprint" value="1">
+        <input type="checkbox" checked disabled aria-label="بصمة الإصبع (أساسية)">
         <span class="ic"><svg viewBox="0 0 24 24"><path d="M12 11c0 3.5-1 6.5-2.5 9"/><path d="M8.5 5.5A6 6 0 0 1 18 10c0 2-.2 4-.7 6"/><path d="M6 8.5A6 6 0 0 0 6 10c0 2.5-.5 4.5-1.5 6"/><path d="M15 11c0 3-.5 6-1.5 9"/><path d="M9 11a3 3 0 0 1 6 0"/></svg></span>
-        <span><b>بصمة الإصبع</b><span>التحقق ببصمة الإصبع من الجوال</span></span>
+        <span><b>بصمة الإصبع</b><span>أساسية في كل عرض</span></span>
         <span class="chk"></span>
       </label>
       <label class="qf-opt">
@@ -192,29 +227,36 @@
 </form>
 
 <aside class="qf-side">
+  {# ---------- الملخص (مضغوط — التفاصيل تنفتح عند الحاجة) ---------- #}
   <div class="qf-sum">
     <div class="qf-sum-head">
-      <small>الإجمالي شامل الضريبة</small>
+      <div class="qf-sum-top">
+        <small>الإجمالي شامل الضريبة</small>
+        <span class="qf-badge" id="s_duration">—</span>
+      </div>
       <div class="big"><span id="s_total">0</span><span>ر.س</span></div>
-      <span class="qf-badge" id="s_duration">—</span>
     </div>
-    <div class="qf-mode-note" id="s_mode">—</div>
-    <div class="qf-sum-row"><span>سعر الموظف قبل الضريبة</span><b id="s_price_ex">0</b></div>
-    <div class="qf-sum-row"><span>سعر الموظف شامل الضريبة</span><b id="s_price_inc">0</b></div>
-    <div class="qf-sum-row"><span>عدد الموظفين × المدة</span><b id="s_units">0</b></div>
-    <div class="qf-calc">
-      <div><span>المبلغ قبل الضريبة</span><b id="s_sub">0</b></div>
-      <div class="plus"><span>+ ضريبة القيمة المضافة (<span class="vat-r">15</span>%)</span><b id="s_vat">0</b></div>
-      <div class="eq"><span>= الإجمالي شامل الضريبة</span><b id="s_total2">0</b></div>
+    <details class="qf-sum-more">
+      <summary>تفاصيل الحساب</summary>
+      <div class="qf-mode-note" id="s_mode">—</div>
+      <div class="qf-sum-row"><span>سعر الموظف قبل الضريبة</span><b id="s_price_ex">0</b></div>
+      <div class="qf-sum-row"><span>سعر الموظف شامل الضريبة</span><b id="s_price_inc">0</b></div>
+      <div class="qf-sum-row"><span>عدد الموظفين × المدة</span><b id="s_units">0</b></div>
+      <div class="qf-calc">
+        <div><span>المبلغ قبل الضريبة</span><b id="s_sub">0</b></div>
+        <div class="plus"><span>+ ضريبة القيمة المضافة (<span class="vat-r">15</span>%)</span><b id="s_vat">0</b></div>
+        <div class="eq"><span>= الإجمالي شامل الضريبة</span><b id="s_total2">0</b></div>
+      </div>
+    </details>
+    {% if quote %}
+    <div class="qf-sum-actions">
+      <a class="btn btn-dark report-export-link" data-export-format="PDF" href="{{ url_for('quote_pdf', quote_id=quote.id, download=1) }}">تحميل PDF</a>
+      <a class="btn btn-light" target="_blank" href="{{ url_for('quote_pdf', quote_id=quote.id) }}">معاينة</a>
     </div>
+    {% endif %}
   </div>
 
   {% if quote %}
-  <div class="qf-actions-grid">
-    <a class="btn btn-dark report-export-link" data-export-format="PDF" href="{{ url_for('quote_pdf', quote_id=quote.id, download=1) }}">تحميل PDF</a>
-    <a class="btn btn-light" target="_blank" href="{{ url_for('quote_pdf', quote_id=quote.id) }}">معاينة</a>
-  </div>
-
   {% if quote.response_at %}
   <div class="qf-response {{ 'ok' if quote.status == 'مقبول' else ('bad' if quote.status == 'مرفوض' else '') }}">
     <h3>{% if quote.status == 'مقبول' or quote.converted_subscription_id %}✔ العميل وافق على العرض{% elif quote.status == 'مرفوض' %}✕ العميل رفض العرض{% else %}رد العميل{% endif %}</h3>
@@ -227,88 +269,101 @@
   </div>
   {% endif %}
 
-  <div class="qf-link">
-    <label>رابط العميل (عرض العرض + الموافقة/الرفض)</label>
-    <div class="qf-link-row"><input type="text" readonly value="{{ respond_link }}" id="respondLink" dir="ltr"><button type="button" class="btn btn-light btn-sm" id="copyRespond">نسخ</button></div>
-    <div class="qf-hint">يُضاف تلقائيًا لرسائل الواتساب والإيميل. يعمل طالما النظام والرابط الخارجي شغّالين.</div>
-  </div>
-
-  {% if quote.converted_subscription_id %}
-  <div class="qf-convert done">
-    <h3>✔ تم الاشتراك</h3>
-    <div class="qf-hint">اشتراك {{ quote.product }} من <b>{{ quote.subscription_start|ar_date if quote.subscription_start else '—' }}</b> إلى <b>{{ quote.subscription_end|ar_date if quote.subscription_end else '—' }}</b></div>
-    {% if quote.client_id %}<a class="btn btn-soft" href="{{ url_for('client_details', client_id=quote.client_id) }}">فتح ملف المشترك</a>{% endif %}
-  </div>
-  {% elif can('quotes.edit') %}
-  <form class="qf-convert" method="post" action="{{ url_for('quote_convert', quote_id=quote.id) }}" id="convertForm"
-        data-confirm="تحويل العرض إلى اشتراك فعلي {{ '(تجديد اشتراك العميل الحالي)' if quote.client_id else '(سيتم إنشاء العميل تلقائيًا)' }}؟" data-confirm-label="تحويل" data-confirm-tone="primary">
-    <h3>العميل اشترك؟ حوّل العرض لاشتراك</h3>
-    <div class="qf-hint">{% if quote.client_id %}يُضاف/يُجدَّد اشتراك {{ quote.product }} في ملف العميل الحالي.{% else %}يُنشأ العميل تلقائيًا في (العملاء والاشتراكات) ويُضاف له الاشتراك.{% endif %}</div>
-    <div class="row2">
-      <div class="field"><label>بداية الاشتراك</label><input type="date" name="start_date" id="cv_start" value="{{ today_iso }}"></div>
-      <div class="field"><label>نهاية الاشتراك</label><input type="date" name="end_date" id="cv_end" value="{{ sub_end_preview }}"></div>
+  {# ---------- لوحة الإجراءات بتبويبات: قسم واحد ظاهر في كل مرة بدل قائمة طويلة ---------- #}
+  <div class="qf-panel">
+    <div class="qf-tabs" role="tablist">
+      {% if can('quotes.send') %}
+      <button type="button" role="tab" data-tab="email"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>بريد</button>
+      <button type="button" role="tab" data-tab="wa"><svg viewBox="0 0 24 24"><path d="M21 11.5a8.4 8.4 0 0 1-12.3 7.6L3 21l1.9-5.7A8.5 8.5 0 1 1 21 11.5z"/></svg>واتساب</button>
+      {% endif %}
+      <button type="button" role="tab" data-tab="link"><svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>الرابط</button>
+      {% if quote.converted_subscription_id or can('quotes.edit') %}
+      <button type="button" role="tab" data-tab="convert"><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>{{ 'الاشتراك' if quote.converted_subscription_id else 'تحويل' }}</button>
+      {% endif %}
     </div>
-    <div class="qf-hint" id="cv_hint">المدة: {{ (quote.period_count * 12 if quote.billing_cycle == 'annual' else quote.period_count) + (quote.bonus_months or 0) }} شهرًا{% if quote.bonus_months %} (شاملة {{ quote.bonus_months }} مجانًا){% endif %} — تُحسب النهاية تلقائيًا.</div>
-    <button class="btn btn-primary" type="submit">تحويل لاشتراك فعلي</button>
-  </form>
-  {% endif %}
 
-  {% if can('quotes.send') %}
-  <div class="qf-send" id="qfSend"
-       data-email-url="{{ url_for('quote_local_email_draft', quote_id=quote.id) }}"
-       data-eml-url="{{ url_for('quote_email_eml', quote_id=quote.id) }}"
-       data-clip-url="{{ url_for('quote_local_clipboard', quote_id=quote.id) }}"
-       data-pdf-url="{{ url_for('quote_pdf', quote_id=quote.id, download=1) }}"
-       data-filename="{{ pdf_filename }}">
-    <div class="qf-hint" style="margin-bottom:6px">الإرسال يستخدم آخر نسخة <b>محفوظة</b> من العرض — من بريدك وواتساب المفتوحين على جهازك، بدون أي إعدادات.</div>
-
-    <details open>
-      <summary><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>إرسال من بريدي (Outlook)</summary>
-      <div class="inner">
+    {% if can('quotes.send') %}
+    <div class="qf-send" id="qfSend"
+         data-email-url="{{ url_for('quote_local_email_draft', quote_id=quote.id) }}"
+         data-eml-url="{{ url_for('quote_email_eml', quote_id=quote.id) }}"
+         data-clip-url="{{ url_for('quote_local_clipboard', quote_id=quote.id) }}"
+         data-pdf-url="{{ url_for('quote_pdf', quote_id=quote.id, download=1) }}"
+         data-filename="{{ pdf_filename }}" data-local="{{ '1' if local_desktop else '0' }}">
+      <section class="qf-pane" data-pane="email">
         <div class="field"><label>إلى</label><input type="email" id="em_to" dir="ltr" value="{{ quote.email or '' }}" placeholder="client@example.com"></div>
+        <div class="field"><label>نسخة (CC)</label><input id="em_cc" dir="ltr" value="{{ quote_cc }}" placeholder="a@worldofss.com, b@worldofss.com"></div>
         <div class="field"><label>الموضوع</label><input id="em_subject" value="{{ email_subject }}"></div>
-        <div class="field"><label>نص الرسالة</label><textarea id="em_message">{{ share_text|replace('\n\nلتحميل العرض: {رابط العرض}', '') }}</textarea></div>
-        <button class="btn btn-primary" type="button" id="btnOutlook">فتح رسالة في Outlook والملف مرفق</button>
-        <div class="qf-hint">تُفتح رسالة جاهزة في Outlook على جهازك وملف PDF مرفق بها — راجعها واضغط <b>إرسال</b>.</div>
-        {% if email_ready %}
-        <details class="qf-more"><summary>إرسال مباشر من النظام (SMTP)</summary>
-          <form method="post" action="{{ url_for('quote_send_email', quote_id=quote.id) }}" id="smtpForm">
-            <input type="hidden" name="recipient"><input type="hidden" name="subject"><input type="hidden" name="message">
-            <button class="btn btn-soft" type="submit" style="width:100%">إرسال فورًا بدون فتح Outlook</button>
+        <button class="btn btn-primary qf-wide" type="button" id="btnOutlook">فتح الرسالة في Outlook</button>
+        <div class="qf-row2">
+          <button class="btn btn-light" type="button" id="btnEmailPreview" data-url="{{ url_for('quote_email_preview', quote_id=quote.id) }}">معاينة الرسالة</button>
+          {% if email_ready %}
+          <form method="post" action="{{ url_for('quote_send_email', quote_id=quote.id) }}" id="smtpForm" style="display:contents">
+            <input type="hidden" name="recipient"><input type="hidden" name="cc"><input type="hidden" name="subject"><input type="hidden" name="message">
+            <button class="btn btn-soft" type="submit" title="إرسال مباشر من النظام (SMTP) بدون فتح Outlook">إرسال مباشر</button>
           </form>
-        </details>
-        {% endif %}
-      </div>
-    </details>
+          {% endif %}
+        </div>
+        <div class="qf-hint">تُفتح رسالة جاهزة بقالب الشركة والتوقيع وملف PDF مرفق — راجعها واضغط <b>إرسال</b>.</div>
+      </section>
 
-    <details open>
-      <summary><svg viewBox="0 0 24 24"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>إرسال من واتسابي</summary>
-      <div class="inner">
+      <section class="qf-pane" data-pane="wa" hidden>
         <div class="field"><label>رقم جوال العميل</label><input id="wa_phone" dir="ltr" value="{{ quote.mobile or '' }}" placeholder="05xxxxxxxx"></div>
-        <div class="field"><label>نص الرسالة</label><textarea id="wa_message">{{ share_text|replace('\n\nلتحميل العرض: {رابط العرض}', '') }}</textarea></div>
-        <div class="qf-actions-grid">
-          <button class="btn btn-primary" type="button" data-wa="app">واتساب (التطبيق)</button>
+        <div class="field"><label>نص الرسالة</label><textarea id="wa_message" rows="5">{{ share_text|replace('\n\nلتحميل العرض: {رابط العرض}', '') }}</textarea></div>
+        <div class="qf-row2">
+          <button class="btn btn-primary" type="button" data-wa="app">واتساب التطبيق</button>
           <button class="btn btn-soft" type="button" data-wa="web">واتساب ويب</button>
         </div>
-        <div class="qf-hint">تُفتح محادثة العميل والرسالة جاهزة، ويُنسخ ملف PDF وتُفتح نافذة المجلد والملف محدد — الصقه بـ <b>Ctrl + V</b> أو اسحبه للمحادثة ثم <b>Enter</b>.</div>
-        <button class="btn btn-light" type="button" id="btnShareWa" style="width:100%">مشاركة الملف إلى واتساب (قائمة مشاركة ويندوز)</button>
+        <div class="qf-hint">تُفتح المحادثة والرسالة جاهزة، ويُنسخ ملف PDF — الصقه بـ <b>Ctrl + V</b> ثم <b>Enter</b>.</div>
         <details class="qf-more"><summary>خيارات أخرى</summary>
+          <button class="btn btn-light qf-wide" type="button" id="btnShareWa">مشاركة الملف (قائمة مشاركة ويندوز)</button>
           <form method="post" action="{{ url_for('quote_send_whatsapp', quote_id=quote.id) }}" target="_blank" id="waLinkForm" class="no-page-loader">
             <input type="hidden" name="phone"><input type="hidden" name="message">
-            <button class="btn btn-light" type="submit" name="mode" value="link" style="width:100%">إرسال رابط تحميل بدل الملف</button>
-            {% if whatsapp_api_ready %}<button class="btn btn-light" type="submit" name="mode" value="api" formtarget="_self" style="width:100%;margin-top:6px">إرسال عبر WhatsApp Business API</button>{% endif %}
+            <button class="btn btn-light qf-wide" type="submit" name="mode" value="link">إرسال رابط تحميل بدل الملف</button>
+            {% if whatsapp_api_ready %}<button class="btn btn-light qf-wide" type="submit" name="mode" value="api" formtarget="_self" style="margin-top:6px">إرسال عبر WhatsApp Business API</button>{% endif %}
           </form>
-          <button class="btn btn-light" type="button" id="btnShare" style="width:100%;margin-top:6px">مشاركة الملف (قائمة مشاركة ويندوز / الجوال)</button>
+          <button class="btn btn-light qf-wide" type="button" id="btnShare" style="margin-top:6px">مشاركة الملف (الجوال / ويندوز)</button>
         </details>
+      </section>
+    </div>
+    {% endif %}
+
+    <section class="qf-pane" data-pane="link" hidden>
+      <div class="field"><label>رابط العميل (عرض العرض + الموافقة/الرفض)</label>
+        <div class="qf-link-row"><input type="text" readonly value="{{ respond_link }}" id="respondLink" dir="ltr"><button type="button" class="btn btn-light btn-sm" id="copyRespond">نسخ</button></div>
       </div>
-    </details>
+      <div class="qf-hint">يُضاف تلقائيًا لرسائل الواتساب. يعمل طالما النظام والرابط الخارجي شغّالين.</div>
+    </section>
+
+    {% if quote.converted_subscription_id or can('quotes.edit') %}
+    <section class="qf-pane" data-pane="convert" hidden>
+      {% if quote.converted_subscription_id %}
+      <div class="qf-convert done">
+        <h3>✔ تم الاشتراك</h3>
+        <div class="qf-hint">اشتراك {{ quote.product }} من <b>{{ quote.subscription_start|ar_date if quote.subscription_start else '—' }}</b> إلى <b>{{ quote.subscription_end|ar_date if quote.subscription_end else '—' }}</b></div>
+        {% if quote.client_id %}<a class="btn btn-soft" href="{{ url_for('client_details', client_id=quote.client_id) }}">فتح ملف المشترك</a>{% endif %}
+      </div>
+      {% else %}
+      <form class="qf-convert" method="post" action="{{ url_for('quote_convert', quote_id=quote.id) }}" id="convertForm"
+            data-confirm="تحويل العرض إلى اشتراك فعلي {{ '(تجديد اشتراك العميل الحالي)' if quote.client_id else '(سيتم إنشاء العميل تلقائيًا)' }}؟" data-confirm-label="تحويل" data-confirm-tone="primary">
+        <h3>العميل اشترك؟ حوّل العرض لاشتراك</h3>
+        <div class="qf-hint">{% if quote.client_id %}يُضاف/يُجدَّد اشتراك {{ quote.product }} في ملف العميل الحالي.{% else %}يُنشأ العميل تلقائيًا في (العملاء والاشتراكات) ويُضاف له الاشتراك.{% endif %}</div>
+        <div class="row2">
+          <div class="field"><label>بداية الاشتراك</label><input type="date" name="start_date" id="cv_start" value="{{ today_iso }}"></div>
+          <div class="field"><label>نهاية الاشتراك</label><input type="date" name="end_date" id="cv_end" value="{{ sub_end_preview }}"></div>
+        </div>
+        <div class="qf-hint" id="cv_hint">المدة: {{ (quote.period_count * 12 if quote.billing_cycle == 'annual' else quote.period_count) + (quote.bonus_months or 0) }} شهرًا{% if quote.bonus_months %} (شاملة {{ quote.bonus_months }} مجانًا){% endif %} — تُحسب النهاية تلقائيًا.</div>
+        <button class="btn btn-primary" type="submit">تحويل لاشتراك فعلي</button>
+      </form>
+      {% endif %}
+    </section>
+    {% endif %}
+
     <div class="qf-status" id="qfStatus" hidden></div>
   </div>
-  {% endif %}
 
   <div class="qf-meta">
-    أُنشئ بواسطة: {{ quote.created_by_name or '—' }} — {{ quote.created_at|ar_date }}<br>
-    {% if quote.last_sent_at %}آخر إرسال: {{ quote.last_sent_at|ar_date }} ({{ 'بريد' if quote.last_sent_channel=='email' else 'واتساب' }}){% else %}لم يُرسل بعد{% endif %}
+    <span>أُنشئ بواسطة {{ quote.created_by_name or '—' }} — {{ quote.created_at|ar_date }}</span>
+    <span>{% if quote.last_sent_at %}آخر إرسال: {{ quote.last_sent_at|ar_date }} ({{ 'بريد' if quote.last_sent_channel=='email' else 'واتساب' }}){% else %}لم يُرسل بعد{% endif %}</span>
   </div>
   {% else %}
   <div class="qf-meta">بعد الحفظ تظهر هنا أزرار <b>تحميل PDF</b> و<b>المعاينة</b> و<b>الإرسال بالبريد أو واتساب</b>.</div>
@@ -381,6 +436,13 @@
   }));
   form.querySelectorAll('input[name="prices_include_vat"]').forEach(r => r.addEventListener('change', () => { mode.value = 'auto'; labels(); calc(false); }));
   form.querySelectorAll('input[name="billing_cycle"]').forEach(r => r.addEventListener('change', () => { labels(); calc(false); }));
+  // اختيار الباقة الشهرية/السنوية يضبط نوع الاشتراك تلقائيًا
+  const pkg = $('package_name');
+  if (pkg) pkg.addEventListener('change', () => {
+    const want = pkg.value === 'الباقة الشهرية' ? 'monthly' : pkg.value === 'الباقة السنوية' ? 'annual' : null;
+    const r = want && form.querySelector('input[name="billing_cycle"][value="' + want + '"]');
+    if (r && !r.checked) { r.checked = true; r.dispatchEvent(new Event('change', {bubbles: true})); }
+  });
   total.addEventListener('input', () => { mode.value = 'manual'; calc(true); });
   $('total_reset').addEventListener('click', () => { mode.value = 'auto'; calc(false); });
   labels(); calc(false);
@@ -404,19 +466,29 @@
 
   // ---------- البريد ----------
   const smtp = document.getElementById('smtpForm');
-  if (smtp) smtp.addEventListener('submit', () => { smtp.recipient.value = val('em_to'); smtp.subject.value = val('em_subject'); smtp.message.value = val('em_message'); });
+  if (smtp) smtp.addEventListener('submit', () => { smtp.recipient.value = val('em_to'); smtp.cc.value = val('em_cc'); smtp.subject.value = val('em_subject'); smtp.message.value = val('em_message'); });
+  // معاينة الرسالة (القالب + التوقيع) في نافذة جديدة
+  const pv = document.getElementById('btnEmailPreview');
+  if (pv) pv.addEventListener('click', () => {
+    const f = document.createElement('form');
+    f.method = 'post'; f.action = pv.dataset.url; f.target = '_blank'; f.className = 'no-page-loader';
+    const m = document.createElement('input'); m.type = 'hidden'; m.name = 'message'; m.value = val('em_message'); f.appendChild(m);
+    const meta = document.querySelector('meta[name="csrf-token"]');
+    if (meta) { const c = document.createElement('input'); c.type = 'hidden'; c.name = 'csrf_token'; c.value = meta.content; f.appendChild(c); }
+    document.body.appendChild(f); f.submit(); f.remove();
+  });
   document.getElementById('btnOutlook').addEventListener('click', async function(){
     const btn = this; busy(btn, true);
-    const data = {to: val('em_to'), subject: val('em_subject'), message: val('em_message')};
+    const data = {to: val('em_to'), cc: val('em_cc'), subject: val('em_subject'), message: val('em_message')};
     try {
-      const j = await postForm(box.dataset.emailUrl, data);
+      const j = box.dataset.local === '1' ? await postForm(box.dataset.emailUrl, data) : {ok:false, message:''};
       if (j.ok) { say('تم فتح الرسالة في Outlook على جهازك والملف مرفق ✔ — راجعها واضغط <b>إرسال</b>.<br><span style="opacity:.8">لو ما ظهرت، تحقق من شريط المهام أسفل الشاشة.</span>'); }
       else {
         // بديل: تحميل الرسالة كملف .eml يفتح في برنامج البريد بضغطة
         const r = await fetch(box.dataset.emlUrl + '?' + new URLSearchParams(data), {credentials:'same-origin'});
         if (!r.ok) throw new Error(j.message || 'HTTP ' + r.status);
         saveBlob(await r.blob(), 'رسالة عرض السعر.eml');
-        say('تم تحميل الرسالة جاهزة (ملف .eml) — افتحها من التنزيلات لتظهر في برنامج البريد والملف مرفق، ثم اضغط إرسال.');
+        say('تم تحميل الرسالة جاهزة ✔ — افتحها من التنزيلات (أسفل المتصفح) تفتح في Outlook بالقالب والملف مرفق، ثم اضغط <b>إرسال</b>.');
       }
     } catch (e) { say('تعذر تجهيز الرسالة: ' + e.message, true); }
     busy(btn, false);
@@ -435,7 +507,7 @@
     say('جاري تجهيز ملف PDF ونسخه...');
     let copied = false, msg = '';
     try {
-      const j = await postForm(box.dataset.clipUrl, {phone: val('wa_phone'), reveal: '1'});
+      const j = box.dataset.local === '1' ? await postForm(box.dataset.clipUrl, {phone: val('wa_phone'), reveal: '1'}) : {ok:false, message:''};
       copied = !!j.ok; msg = j.message || '';
     } catch (e) { msg = e.message; }
     if (!copied) {
@@ -489,6 +561,24 @@
     try { await navigator.clipboard.writeText(i.value); } catch (e) { i.select(); document.execCommand('copy'); }
     b.textContent = 'تم النسخ ✔'; setTimeout(() => b.textContent = 'نسخ', 1800);
   });
+})();
+
+(function(){
+  const tabs = document.querySelectorAll('.qf-tabs [data-tab]');
+  if (!tabs.length) return;
+  const KEY = 'ds_quote_tab';
+  function show(name){
+    let found = false;
+    tabs.forEach(t => { const on = t.dataset.tab === name; t.setAttribute('aria-selected', on); if (on) found = true; });
+    if (!found) return false;
+    document.querySelectorAll('.qf-pane').forEach(p => { p.hidden = p.dataset.pane !== name; });
+    const st = document.getElementById('qfStatus'); if (st) st.hidden = true;
+    try { localStorage.setItem(KEY, name); } catch(e) {}
+    return true;
+  }
+  tabs.forEach(t => t.addEventListener('click', () => show(t.dataset.tab)));
+  let saved = null; try { saved = localStorage.getItem(KEY); } catch(e) {}
+  if (!saved || !show(saved)) show(tabs[0].dataset.tab);
 })();
 </script>
 {% endblock %}

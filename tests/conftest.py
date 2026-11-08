@@ -1,5 +1,4 @@
 """يجهّز التطبيق بدون SQL Server: قاعدة البيانات والوحدات الخارجية تُستبدل بوهمية."""
-import os
 import sys
 import types
 from pathlib import Path

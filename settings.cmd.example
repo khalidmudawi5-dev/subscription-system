@@ -14,3 +14,29 @@ set APP_PORT=5088
 REM Optional: set to 1 ONLY if DS is opened through HTTPS (e.g. Tailscale Funnel) for all users.
 REM Leave 0 for local/LAN HTTP access, otherwise login will not work over HTTP.
 set APP_SECURE_COOKIES=0
+
+REM Public URL of DS used in password-reset emails (e.g. https://ds.yourcompany.com).
+REM Leave blank to auto-detect Cloudflare / Tailscale. Never taken from the browser request.
+set APP_PUBLIC_URL=
+
+REM SQL Server encryption. Set SQL_ENCRYPT=yes when the database is on another server / cloud (OCI).
+REM Set SQL_TRUST_CERT=no only if SQL Server has a trusted (CA-signed) certificate.
+set SQL_ENCRYPT=no
+set SQL_TRUST_CERT=yes
+
+REM Max Chrome/Edge processes generating PDFs at the same time (default 2).
+set APP_PDF_CONCURRENCY=2
+
+REM 1 = on every start, give clients without an owner a random owner. Set 0 during data migration.
+set DS_AUTO_ASSIGN_OWNERS=1
+
+REM ---- Public domain deployment (IIS/Nginx in front, HTTPS) ----
+REM 1 = DS runs behind a reverse proxy: trust X-Forwarded-For/Proto and listen on 127.0.0.1 only.
+REM Keep 0 when users open DS directly (local PC / LAN / Tailscale).
+set APP_BEHIND_PROXY=0
+REM 1 = DS runs on the user's own Windows PC (Outlook/clipboard buttons open apps locally).
+REM 0 = cloud server: those buttons download the .eml / PDF to the user's device instead.
+set DS_LOCAL_DESKTOP=1
+REM Optional: lets the first admin be created from another machine via /setup (empty database only).
+REM Leave blank to allow /setup only from the server itself (http://127.0.0.1).
+set APP_SETUP_TOKEN=

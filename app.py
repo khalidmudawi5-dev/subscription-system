@@ -3,21 +3,19 @@ from werkzeug.security import generate_password_hash, check_password_hash
 from functools import wraps
 from datetime import date, datetime, timedelta
 from urllib.parse import quote
-import hashlib, io, csv, os, re, secrets, subprocess, tempfile, shutil, html as html_lib, random, uuid, mimetypes, time, traceback, threading
+import hashlib, io, csv, os, re, secrets, subprocess, shutil, html as html_lib, random, uuid, time, traceback, threading
 from pathlib import Path
 from openpyxl import load_workbook
 from werkzeug.exceptions import HTTPException, InternalServerError
-
 from db import initialize_all, connect, fetchone, fetchall, execute, execute_many, DB_NAME, SQL_SERVER
 from notification_service import run_auto_reminders, log_manual_open, send_manual_reminder, send_password_reset_email
 from odoo_leads_sync import sync_once as sync_odoo_leads_once
 import quote_service as qsvc
-
-APP_VERSION = "7.9.0"
+import notification_service as nsvc
+APP_VERSION = "7.10.0"
 BASE_DIR = Path(__file__).resolve().parent
 APP_PORT = int(os.getenv("APP_PORT", "5088"))
 TASK_NAME = "DS_Production"
-
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 25 * 1024 * 1024
 app.config["SESSION_COOKIE_HTTPONLY"] = True
@@ -26,6 +24,23 @@ app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 # تفعيله مع HTTP محلي يمنع المتصفح من إرسال الجلسة فيتعطل الدخول.
 app.config["SESSION_COOKIE_SECURE"] = os.getenv("APP_SECURE_COOKIES", "0") == "1"
 
+# APP_BEHIND_PROXY=1 عند تشغيل النظام خلف IIS/Nginx (رابط الدومين العام): يقرأ عنوان IP
+# الحقيقي للمستخدم من X-Forwarded-For والبروتوكول (https) من X-Forwarded-Proto.
+# بدونه يظهر كل الزوار كـ 127.0.0.1 فتتعطل حدود الطلبات حسب IP وسجل الأمان.
+# لا تفعّله إذا كان النظام يُفتح مباشرة بدون بوابة، وإلا يقدر أي أحد يزوّر عنوانه.
+BEHIND_PROXY = os.getenv("APP_BEHIND_PROXY", "0") == "1"
+if BEHIND_PROXY:
+    from werkzeug.middleware.proxy_fix import ProxyFix
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)
+
+# DS_LOCAL_DESKTOP=1 (الافتراضي): النظام يعمل على جهاز المستخدم نفسه، فأزرار Outlook
+# والحافظة تفتح البرامج مباشرة على هذا الجهاز. على سيرفر سحابي اجعلها 0: الأزرار تحمّل
+# الرسالة (.eml) أو ملف PDF على جهاز المستخدم بدل تشغيل برامج على السيرفر.
+LOCAL_DESKTOP = os.getenv("DS_LOCAL_DESKTOP", "1") == "1"
+
+# APP_SETUP_TOKEN: رمز يُطلب في صفحة إنشاء أول مدير (/setup) عند فتحها من جهاز آخر
+# غير السيرفر نفسه. بدون الرمز لا تقبل الصفحة إلا الطلبات من 127.0.0.1.
+SETUP_TOKEN = (os.getenv("APP_SETUP_TOKEN") or "").strip()
 ERROR_LOG_DIR = BASE_DIR / "data" / "logs"
 ERROR_LOG_DIR.mkdir(parents=True, exist_ok=True)
 ERROR_LOG_PATH = ERROR_LOG_DIR / "ds_errors.log"
@@ -60,10 +75,22 @@ def _log_unhandled_error(exc):
     except Exception:
         pass
     return InternalServerError()
+@app.after_request
+def _security_headers(resp):
+    # nosniff: يمنع المتصفح من تنفيذ ملف مرفوع كـ HTML حتى لو كان نوعه مضللًا.
+    resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+    resp.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+    resp.headers.setdefault("Referrer-Policy", "same-origin")
+    if request.path.startswith(("/reset-password/", "/q/")):
+        # روابط تحتوي رموزًا سرية: لا تُخزَّن ولا تُرسل في Referer
+        resp.headers["Referrer-Policy"] = "no-referrer"
+        resp.headers.setdefault("Cache-Control", "no-store")
+    return resp
+
+
 UPLOAD_ROOT = Path(__file__).resolve().parent / "data" / "uploads" / "odoo"
 UPLOAD_ROOT.mkdir(parents=True, exist_ok=True)
 ALLOWED_ATTACHMENT_EXTENSIONS = {"pdf", "xlsx", "xls", "png", "jpg", "jpeg", "webp"}
-
 _secret_file = Path(__file__).resolve().parent / "data" / ".secret_key"
 if os.getenv("APP_SECRET_KEY"):
     app.secret_key = os.getenv("APP_SECRET_KEY")
@@ -72,7 +99,6 @@ elif _secret_file.exists():
 else:
     app.secret_key = secrets.token_hex(32)
     _secret_file.write_text(app.secret_key, encoding="utf-8")
-
 LEAD_STATUSES = ["جديدة", "تم التواصل", "مؤهلة", "تحولت لعميل", "مرفوضة"]
 LEAD_SOURCES = ["يدوي", "Meta Ads", "Google Ads", "Odoo CRM", "أخرى"]
 LEAD_PERIODS = ["شهري", "سنوي", "باقة مخصصة"]
@@ -107,7 +133,6 @@ KSA_MAJOR_CITIES = [
 
 def support_module_enabled():
     return get_setting("support_module_enabled", "0") == "1"
-
 ROLE_RANK = {"viewer": 1, "staff": 2, "manager": 3, "admin": 4}
 ROLE_LABELS = {"viewer": "مشاهدة فقط", "staff": "موظف متابعة", "manager": "مدير", "admin": "مدير النظام"}
 
@@ -187,7 +212,6 @@ _STAFF_DEFAULT_PERMS = _VIEWER_DEFAULT_PERMS + [
     "quotes.create", "quotes.edit", "quotes.send",
 ]
 _MANAGER_DEFAULT_PERMS = _STAFF_DEFAULT_PERMS + ["clients.delete", "quotes.delete"]
-
 ROLE_DEFAULT_PERMISSIONS = {
     "viewer": _VIEWER_DEFAULT_PERMS,
     "staff": _STAFF_DEFAULT_PERMS,
@@ -323,6 +347,7 @@ DEFAULT_SETTINGS = {
     "smtp_sender_email": "",
     "smtp_sender_name": "إدارة الحلول الرقمية ونجاح العملاء",
     "smtp_security": "tls",
+    "smtp_reply_to": "",
     "odoo_leads_enabled": "0",
     "odoo_leads_url": "",
     "odoo_leads_db": "",
@@ -333,6 +358,7 @@ DEFAULT_SETTINGS = {
     "whatsapp_phone_number_id": "",
     "whatsapp_access_token": "",
     "whatsapp_template_name": "",
+    "whatsapp_broadcast_template_name": "",
     "whatsapp_template_language": "ar",
     "whatsapp_graph_version": "v23.0",
     "webhook_api_enabled": "0",
@@ -355,6 +381,12 @@ DEFAULT_SETTINGS = {
     "quote_vat_rate": "15",
     "quote_validity_days": "30",
     "quote_public_base_url": "",
+    # رسالة البريد: عناوين تُضاف نسخة (CC) لكل عرض سعر، وتوقيع أسفل القالب (كل سطر = سطر)
+    "quote_email_cc": "",
+    "quote_social_linkedin": "",
+    "quote_social_facebook": "",
+    "quote_social_twitter": "",
+    "quote_email_signature": "إدارة الحلول الرقمية ونجاح العملاء | Digital Solutions and Customer Success\nOdoo Customer Partnerships | إدارة شراكات عملاء Odoo\nWorld of system & software | شركة عالم النظم والبرامج\nPhone : 0533760104\nSite: www.worldofss.com",
     "quote_terms": "في حال سداد مبلغ الاشتراك يمكنكم إرسال إيصال الدفع عبر وسائل التواصل المعتمدة.\nالأسعار لا تشمل أي تكاليف مرتبطة بالتكامل مع الأنظمة الخارجية، حيث يتم احتسابها بشكل مستقل ومنفصل.",
 }
 
@@ -498,6 +530,23 @@ def _allowed_attachment(filename):
     return "." in filename and filename.rsplit(".", 1)[1].lower() in ALLOWED_ATTACHMENT_EXTENSIONS
 
 
+# نوع الملف يُحدَّد من الامتداد المسموح فقط — لا يُؤخذ أبدًا من المتصفح الذي رفع الملف،
+# لأن ملفًا باسم .png ونوع text/html كان سيُفتح كصفحة HTML داخل النظام (Stored XSS).
+ATTACHMENT_MIME_TYPES = {
+    "pdf": "application/pdf",
+    "png": "image/png",
+    "jpg": "image/jpeg",
+    "jpeg": "image/jpeg",
+    "webp": "image/webp",
+    "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "xls": "application/vnd.ms-excel",
+}
+
+
+def _attachment_mime(ext):
+    return ATTACHMENT_MIME_TYPES.get((ext or "").lower().lstrip("."), "application/octet-stream")
+
+
 def _human_size(value):
     size = float(value or 0)
     for unit in ("B", "KB", "MB", "GB"):
@@ -518,15 +567,34 @@ def save_setting(key, value):
         delattr(g, "_system_settings")
 
 
+def _password_fingerprint(password_hash):
+    """بصمة قصيرة لهاش كلمة المرور تُحفظ في الجلسة: أي تغيير لكلمة المرور (من المستخدم
+    أو المدير أو رابط الاستعادة) يُبطل كل الجلسات القديمة المفتوحة على أجهزة أخرى."""
+    return hashlib.sha256(f"{app.secret_key}:{password_hash or ''}".encode("utf-8")).hexdigest()[:24]
+
+
 def current_user():
+    """المستخدم الحالي — يُقرأ من القاعدة مرة واحدة فقط لكل طلب (مخزّن في g)."""
     uid = session.get("user_id")
     if not uid:
         return None
-    return fetchone("""
+    cached = g.get("_current_user")
+    if cached is not None and cached[0] == uid:
+        return cached[1]
+    row = fetchone("""
         SELECT Id AS id, Name AS name, Email AS email, Role AS role, IsActive AS active,
-               CreatedAt AS created_at, LastLogin AS last_login
+               CreatedAt AS created_at, LastLogin AS last_login, PasswordHash AS password_hash
         FROM dbo.Users WHERE Id=? AND IsActive=1
     """, (uid,))
+    if row is not None:
+        if session.get("pwf") != _password_fingerprint(row.get("password_hash")):
+            # كلمة المرور تغيّرت بعد فتح هذه الجلسة (أو جلسة من إصدار أقدم) — خروج إجباري
+            session.clear()
+            row = None
+        else:
+            row.pop("password_hash", None)
+    g._current_user = (uid, row)
+    return row
 
 
 # ---------------------------------------------------------------------------
@@ -585,6 +653,7 @@ def inject_globals():
     user = current_user()
     return {
         "me": user,
+        "local_desktop": LOCAL_DESKTOP,
         "role_labels": ROLE_LABELS,
         "today": date.today().isoformat(),
         "db_name": DB_NAME,
@@ -678,8 +747,13 @@ def _maintenance_status():
 
 
 def users_exist():
-    row = fetchone("SELECT COUNT(*) AS c FROM dbo.Users")
-    return bool(row and row["c"] > 0)
+    if g.get("_users_exist"):
+        return True
+    row = fetchone("SELECT CASE WHEN EXISTS(SELECT 1 FROM dbo.Users) THEN 1 ELSE 0 END AS c")
+    exists = bool(row and row["c"])
+    if exists:
+        g._users_exist = True
+    return exists
 
 
 def login_required(fn):
@@ -795,27 +869,46 @@ def reminder_text(company, product, end_date, days):
     return f"السلام عليكم، نود تذكيركم بأن اشتراك {company} في {product} سينتهي بتاريخ {end_text}. نأمل التواصل معنا لاستكمال إجراءات التجديد. شكرًا لكم."
 
 
+def _setup_from_server_itself():
+    return (request.remote_addr or "") in {"127.0.0.1", "::1"}
+
+
 @app.route("/setup", methods=["GET", "POST"])
 def setup():
     if users_exist():
         return redirect(url_for("login"))
+    # قاعدة فاضية + صفحة مفتوحة للإنترنت = أول زائر يصبح مدير النظام. لذلك لا تُقبل
+    # الصفحة إلا من السيرفر نفسه، أو مع الرمز APP_SETUP_TOKEN من متغيرات البيئة.
+    local = _setup_from_server_itself()
+    if not local and not SETUP_TOKEN:
+        security_log("SETUP_BLOCKED_REMOTE")
+        return render_template("setup.html", blocked=True, need_token=False), 403
     if request.method == "POST":
         name = request.form.get("name", "").strip()
         email = request.form.get("email", "").strip().lower()
         password = request.form.get("password", "")
-        if not name or "@" not in email or len(password) < 8:
+        sent_token = request.form.get("setup_token", "")
+        if not local and not secrets.compare_digest(sent_token, SETUP_TOKEN):
+            security_log("SETUP_BAD_TOKEN", email)
+            flash("رمز الإعداد غير صحيح.", "error")
+        elif not name or "@" not in email or len(password) < 8:
             flash("أدخل الاسم والبريد وكلمة مرور لا تقل عن 8 أحرف.", "error")
         else:
             try:
-                execute("""
+                # الشرط داخل نفس الاستعلام يمنع إنشاء مديرَين لو أُرسل الطلب مرتين في نفس اللحظة
+                created = execute("""
                     INSERT INTO dbo.Users(Name,Email,PasswordHash,Role,IsActive)
-                    VALUES(?,?,?,?,1)
+                    SELECT ?,?,?,?,1 WHERE NOT EXISTS (SELECT 1 FROM dbo.Users)
                 """, (name, email, generate_password_hash(password), "admin"))
+                if created == 0:
+                    return redirect(url_for("login"))
+                security_log("SETUP_ADMIN_CREATED", email)
                 flash("تم إنشاء حساب مدير النظام. سجل الدخول الآن.", "success")
                 return redirect(url_for("login"))
             except Exception as exc:
-                flash(f"تعذر إنشاء الحساب: {exc}", "error")
-    return render_template("setup.html")
+                print("Setup error:", exc)
+                flash("تعذر إنشاء الحساب. راجع سجل الأخطاء على السيرفر.", "error")
+    return render_template("setup.html", blocked=False, need_token=not local)
 
 
 # ---------------------------------------------------------------------------
@@ -863,6 +956,16 @@ def _login_clear(email):
         _login_failures.pop(email, None)
 
 
+def _safe_next(target):
+    """يقبل فقط مسارًا داخليًا في النظام (مثل /clients/5) — يمنع التحويل لموقع خارجي
+    عبر ?next=https://... أو //evil.com (Open Redirect)."""
+    target = (target or "").strip()
+    if (not target.startswith("/") or target.startswith("//") or "\\" in target
+            or any(ord(ch) < 32 for ch in target)):
+        return url_for("dashboard")
+    return target
+
+
 @app.route("/login", methods=["GET", "POST"])
 def login():
     if not users_exist():
@@ -885,8 +988,9 @@ def login():
             security_log("LOGIN_OK", email)
             session.clear()
             session["user_id"] = user["id"]
+            session["pwf"] = _password_fingerprint(user["password_hash"])
             execute("UPDATE dbo.Users SET LastLogin=SYSDATETIME() WHERE Id=?", (user["id"],))
-            return redirect(request.args.get("next") or url_for("dashboard"))
+            return redirect(_safe_next(request.args.get("next")))
         _login_record_failure(email)
         security_log("LOGIN_FAILED", email)
         flash("البريد أو كلمة المرور غير صحيحة.", "error")
@@ -922,6 +1026,25 @@ def _forgot_allow(bucket, key, max_hits):
         recent.append(now)
         _forgot_hits[k] = recent
     return allowed
+
+
+def _trusted_base_url():
+    """رابط النظام المعتمد للروابط المرسلة بالبريد — لا يُبنى أبدًا من ترويسة Host في
+    الطلب (يتحكم بها المرسل)، وإلا يقدر مهاجم يطلب استعادة كلمة مرور المدير ويخلي
+    الرابط في الإيميل الحقيقي يشير لموقعه هو (Host Header Poisoning).
+    الترتيب: APP_PUBLIC_URL ← رابط النظام العام من الإعدادات ← Cloudflare ← Tailscale ← المحلي."""
+    base = (os.getenv("APP_PUBLIC_URL") or get_setting("quote_public_base_url") or "").strip()
+    if not base:
+        base = _cloudflared_url()
+    if not base:
+        if time.time() - _PUBLIC_BASE_CACHE["at"] > 600:
+            try:
+                _PUBLIC_BASE_CACHE["url"] = (_tailscale_info().get("public_url") or "").rstrip("/")
+            except Exception:
+                _PUBLIC_BASE_CACHE["url"] = ""
+            _PUBLIC_BASE_CACHE["at"] = time.time()
+        base = _PUBLIC_BASE_CACHE["url"]
+    return (base or f"http://127.0.0.1:{APP_PORT}").rstrip("/")
 
 
 def _hash_reset_token(token):
@@ -962,7 +1085,7 @@ def forgot_password():
                 "INSERT INTO dbo.PasswordResets(UserId, TokenHash, ExpiresAt) VALUES(?,?,DATEADD(MINUTE,?,SYSDATETIME()))",
                 (user["id"], _hash_reset_token(token), PASSWORD_RESET_MINUTES),
             )
-            link = url_for("reset_password_token", token=token, _external=True)
+            link = _trusted_base_url() + url_for("reset_password_token", token=token)
             ok, detail = send_password_reset_email(user["email"], user["name"], link)
             security_log("PASSWORD_RESET_REQUESTED", email, "sent" if ok else f"not_sent: {detail}")
         else:
@@ -2078,7 +2201,7 @@ def attachment_upload(client_id):
     file_path = _attachment_path(client_id, stored_name)
     uploaded.save(file_path)
     size = file_path.stat().st_size
-    mime = uploaded.mimetype or mimetypes.guess_type(original_name)[0] or "application/octet-stream"
+    mime = _attachment_mime(ext)
     user = current_user()
     with connect() as con:
         cur = con.cursor()
@@ -2116,7 +2239,7 @@ def _get_attachment_or_404(attachment_id):
 @require_permission("clients.view")
 def attachment_download(attachment_id):
     item, path = _get_attachment_or_404(attachment_id)
-    return send_file(path, as_attachment=True, download_name=item["original_file_name"], mimetype=item.get("mime_type") or None)
+    return send_file(path, as_attachment=True, download_name=item["original_file_name"], mimetype=_attachment_mime(item.get("file_extension")))
 
 
 @app.get("/attachments/<int:attachment_id>/view")
@@ -2126,7 +2249,7 @@ def attachment_view(attachment_id):
     item, path = _get_attachment_or_404(attachment_id)
     ext = (item.get("file_extension") or "").lower()
     if ext in {"pdf", "png", "jpg", "jpeg", "webp"}:
-        return send_file(path, as_attachment=False, download_name=item["original_file_name"], mimetype=item.get("mime_type") or None)
+        return send_file(path, as_attachment=False, download_name=item["original_file_name"], mimetype=_attachment_mime(ext))
     if ext == "xlsx":
         try:
             wb = load_workbook(path, read_only=True, data_only=True)
@@ -2528,7 +2651,7 @@ def lead_edit(lead_id):
 @login_required
 @require_permission("leads.edit")
 def lead_note_add(lead_id):
-    lead = _get_lead_or_404(lead_id)
+    _get_lead_or_404(lead_id)  # يتحقق من وجود الفرصة (404)
     body = (request.form.get("body") or "").strip()
     is_ajax = request.headers.get("X-Requested-With") == "XMLHttpRequest"
 
@@ -2718,8 +2841,9 @@ SETTINGS_SECTIONS = {
     "auto_reminders": {
         "fields": [
             "auto_reminder_days", "auto_reminder_hour",
-            "smtp_host", "smtp_port", "smtp_username", "smtp_sender_email", "smtp_sender_name", "smtp_security",
-            "whatsapp_phone_number_id", "whatsapp_template_name", "whatsapp_template_language", "whatsapp_graph_version",
+            "smtp_host", "smtp_port", "smtp_username", "smtp_sender_email", "smtp_sender_name", "smtp_security", "smtp_reply_to",
+            "whatsapp_phone_number_id", "whatsapp_template_name", "whatsapp_broadcast_template_name",
+            "whatsapp_template_language", "whatsapp_graph_version",
         ],
         "toggles": ["auto_reminders_enabled", "auto_whatsapp_enabled", "auto_email_enabled"],
         "secrets": ["smtp_password", "whatsapp_access_token"],
@@ -2745,6 +2869,8 @@ SETTINGS_SECTIONS = {
             "quote_email", "quote_website", "quote_bank_name", "quote_bank_account_name",
             "quote_bank_account_no", "quote_bank_iban", "quote_default_package", "quote_default_price",
             "quote_vat_rate", "quote_validity_days", "quote_public_base_url", "quote_terms",
+            "quote_email_cc", "quote_email_signature",
+            "quote_social_linkedin", "quote_social_facebook", "quote_social_twitter",
         ],
         "toggles": [],
         "secrets": [],
@@ -2755,7 +2881,6 @@ SETTINGS_SECTIONS = {
         "secrets": [],
     },
 }
-
 SETTINGS_NUMERIC_RANGES = {
     "reminder_days": (1, 365), "support_reminder_days": (1, 365), "page_size": (10, 100),
     "auto_reminder_days": (0, 365), "auto_reminder_hour": (0, 23), "smtp_port": (1, 65535),
@@ -3034,6 +3159,8 @@ def users():
         role = f.get("role", "staff")
         if not name or "@" not in email or len(password) < 8 or role not in valid_role_names():
             message, category = "تحقق من الاسم والبريد وكلمة المرور والصلاحية.", "error"
+        elif not _can_manage_user(current_user(), None, role):
+            message, category = "فقط مدير النظام يقدر ينشئ حساب مدير نظام.", "error"
         else:
             try:
                 execute("""
@@ -3078,6 +3205,20 @@ def role_create():
     return redirect(url_for("users", tab="roles"))
 
 
+def _target_user_role(user_id):
+    row = fetchone("SELECT Role AS role FROM dbo.Users WHERE Id=?", (user_id,))
+    return row["role"] if row else None
+
+
+def _can_manage_user(me, target_role, new_role=None):
+    """مدير النظام (admin) فقط يقدر يعدّل حساب admin آخر أو يمنح دور admin.
+    بدون هذا الشرط، من يملك صلاحية users.edit (لو أُعطيت لدور مخصص) يقدر يرفع
+    حساب أي شخص — أو حسابًا آخر يتحكم به — إلى مدير النظام أو يغيّر كلمة مرور المدير."""
+    if me and me.get("role") == "admin":
+        return True
+    return target_role != "admin" and new_role != "admin"
+
+
 def _ajax_or_redirect(message, category, endpoint, **kwargs):
     """يرجع استجابة AJAX خفيفة (بدون تحديث الصفحة) عند الطلبات المرسلة عبر
     fetch (X-Requested-With)، وإلا يسلك السلوك الأصلي المضمون: flash + redirect
@@ -3094,6 +3235,10 @@ def _ajax_or_redirect(message, category, endpoint, **kwargs):
 def role_permissions_save(role_name):
     if role_name not in valid_role_names():
         abort(404)
+    me = current_user()
+    if me["role"] != "admin" and role_name == me["role"]:
+        # تعديل صلاحيات الدور الذي يحمله المستخدم نفسه = منح نفسه صلاحيات إضافية
+        return _ajax_or_redirect("لا يمكنك تعديل صلاحيات الدور الذي يحمله حسابك.", "error", "users", tab="roles")
     selected = set(request.form.getlist("perm"))
     valid_keys = set(_all_permission_keys())
     selected &= valid_keys
@@ -3109,6 +3254,9 @@ def role_permissions_save(role_name):
 @login_required
 @require_permission("users.manage_permissions")
 def user_permissions_save(user_id):
+    me = current_user()
+    if me["role"] != "admin" and (me["id"] == user_id or not _can_manage_user(me, _target_user_role(user_id))):
+        return _ajax_or_redirect("ليست لديك صلاحية تعديل صلاحيات هذا الحساب.", "error", "users")
     valid_keys = set(_all_permission_keys())
     statements = [("DELETE FROM dbo.UserPermissions WHERE UserId=?", (user_id,))]
     for perm_key in valid_keys:
@@ -3134,6 +3282,11 @@ def user_toggle(user_id):
             return _users_accounts_fragment_response("لا يمكنك إيقاف حسابك الحالي.", "error")
         flash("لا يمكنك إيقاف حسابك الحالي.", "error")
         return redirect(url_for("users"))
+    if not _can_manage_user(me, _target_user_role(user_id)):
+        if is_ajax:
+            return _users_accounts_fragment_response("فقط مدير النظام يقدر يغيّر حالة حساب مدير النظام.", "error")
+        flash("فقط مدير النظام يقدر يغيّر حالة حساب مدير النظام.", "error")
+        return redirect(url_for("users"))
     execute("UPDATE dbo.Users SET IsActive=CASE WHEN IsActive=1 THEN 0 ELSE 1 END WHERE Id=?", (user_id,))
     if is_ajax:
         return _users_accounts_fragment_response("تم تحديث حالة الحساب.", "success")
@@ -3145,10 +3298,16 @@ def user_toggle(user_id):
 @require_permission("users.edit")
 def reset_password(user_id):
     password = request.form.get("password", "")
-    if len(password) < 8:
+    if not _can_manage_user(current_user(), _target_user_role(user_id)):
+        flash("فقط مدير النظام يقدر يغيّر كلمة مرور مدير النظام.", "error")
+    elif len(password) < 8:
         flash("كلمة المرور الجديدة لا تقل عن 8 أحرف.", "error")
     else:
-        execute("UPDATE dbo.Users SET PasswordHash=? WHERE Id=?", (generate_password_hash(password), user_id))
+        new_hash = generate_password_hash(password)
+        execute("UPDATE dbo.Users SET PasswordHash=? WHERE Id=?", (new_hash, user_id))
+        if session.get("user_id") == user_id:
+            session["pwf"] = _password_fingerprint(new_hash)  # يبقى المستخدم داخل جلسته الحالية فقط
+        audit("تغيير كلمة مرور مستخدم", "user", user_id, None)
         flash("تم تغيير كلمة المرور.", "success")
     return redirect(url_for("users"))
 
@@ -3178,12 +3337,17 @@ def user_edit(user_id):
     me = current_user()
     if me["id"] == user_id and role != me["role"]:
         return respond("لا يمكنك تغيير صلاحية حسابك الحالي.", "error")
+    if not _can_manage_user(me, _target_user_role(user_id), role):
+        return respond("فقط مدير النظام يقدر يعدّل حساب مدير النظام أو يمنح دور مدير النظام.", "error")
 
     try:
         if password:
+            new_hash = generate_password_hash(password)
             execute("""
                 UPDATE dbo.Users SET Name=?,Email=?,Role=?,PasswordHash=? WHERE Id=?
-            """, (name, email, role, generate_password_hash(password), user_id))
+            """, (name, email, role, new_hash, user_id))
+            if me["id"] == user_id:
+                session["pwf"] = _password_fingerprint(new_hash)
         else:
             execute("""
                 UPDATE dbo.Users SET Name=?,Email=?,Role=? WHERE Id=?
@@ -3463,7 +3627,7 @@ def export_reports_excel():
     ws.title = "ملخص التقرير"
     ws.sheet_view.rightToLeft = True
     theme = _report_theme_palette()
-    green, dark, light, gold, line = theme["primary"], theme["text"], theme["alt"], theme["secondary"], theme["line"]
+    green, dark, light, line = theme["primary"], theme["text"], theme["alt"], theme["line"]
     surface, muted, header_text = theme["surface"], theme["muted"], theme["header_text"]
     ws.sheet_properties.tabColor = green
     ws["A1"] = "تقرير العملاء والاشتراكات"
@@ -3568,16 +3732,18 @@ def export_reports_pdf():
     <div class='breaks'>{breakdown_html('حسب مسؤول العميل',by_owner)}{breakdown_html('حسب النظام / الخدمة',by_product)}</div>
     <table><thead><tr><th style='width:22%'>العميل</th><th style='width:11%'>النظام</th><th style='width:13%'>الباقة</th><th>البداية</th><th>النهاية</th><th>المتبقي</th><th>الحالة</th><th style='width:10%'>المسؤول</th><th>الموظفون</th></tr></thead><tbody>{''.join(body)}</tbody></table><div class='footer'>تم إنشاء التقرير من نظام DS — {date.today().isoformat()}</div></div></body></html>"""
     try:
-        with tempfile.TemporaryDirectory(prefix="ds_report_") as tmp:
-            root=Path(tmp);html_path=root/"report.html";pdf_path=root/"DS_Report.pdf";profile=root/"profile";html_path.write_text(html_doc,encoding="utf-8")
-            cmd=[browser,"--headless=new","--disable-gpu","--no-sandbox","--no-first-run","--disable-extensions","--no-pdf-header-footer",f"--user-data-dir={profile}",f"--print-to-pdf={pdf_path}",html_path.resolve().as_uri()]
-            result=subprocess.run(cmd,capture_output=True,text=True,timeout=180)
-            if result.returncode!=0 or not pdf_path.exists() or pdf_path.stat().st_size==0:
-                flash("تعذر إنشاء PDF. جرّب Excel أو قلّل نطاق التقرير.","error");return redirect(url_for("reports"))
-            output=io.BytesIO(pdf_path.read_bytes());output.seek(0);return send_file(output,as_attachment=True,download_name=f"DS_Report_{date.today().isoformat()}.pdf",mimetype="application/pdf")
+        pdf_bytes = qsvc.html_to_pdf(html_doc, browser, timeout=180)
     except subprocess.TimeoutExpired:
         flash("التقرير كبير واستغرق إنشاء PDF وقتًا طويلًا. استخدم Excel أو ضيّق الفترة.","error")
         return redirect(url_for("reports"))
+    except qsvc.PdfBusyError as exc:
+        flash(str(exc), "error")
+        return redirect(url_for("reports"))
+    except Exception as exc:
+        print("Report PDF error:", exc)
+        flash("تعذر إنشاء PDF. جرّب Excel أو قلّل نطاق التقرير.","error")
+        return redirect(url_for("reports"))
+    return send_file(io.BytesIO(pdf_bytes), as_attachment=True, download_name=f"DS_Report_{date.today().isoformat()}.pdf", mimetype="application/pdf")
 
 
 @app.get("/export/subscriptions.xlsx")
@@ -3613,7 +3779,6 @@ def export_subscriptions_excel():
     theme = _report_theme_palette()
     green = theme["primary"]
     light_green = theme["alt"]
-    gold = theme["secondary"]
     border_color = theme["line"]
     text_color = theme["text"]
     surface_color = theme["surface"]
@@ -3702,32 +3867,7 @@ def export_subscriptions_pdf():
             return ""
         return html_lib.escape(str(value))
 
-    def browser_executable():
-        candidates = []
-        for cmd in ("chrome", "chrome.exe", "msedge", "msedge.exe", "chromium", "chromium.exe"):
-            found = shutil.which(cmd)
-            if found:
-                candidates.append(Path(found))
-
-        program_files = os.environ.get("PROGRAMFILES", r"C:\\Program Files")
-        program_files_x86 = os.environ.get("PROGRAMFILES(X86)", r"C:\\Program Files (x86)")
-        local_app_data = os.environ.get("LOCALAPPDATA", "")
-        candidates += [
-            Path(program_files) / "Google/Chrome/Application/chrome.exe",
-            Path(program_files_x86) / "Google/Chrome/Application/chrome.exe",
-            Path(local_app_data) / "Google/Chrome/Application/chrome.exe" if local_app_data else Path("__missing__"),
-            Path(program_files) / "Microsoft/Edge/Application/msedge.exe",
-            Path(program_files_x86) / "Microsoft/Edge/Application/msedge.exe",
-        ]
-        for candidate in candidates:
-            try:
-                if candidate and candidate.exists():
-                    return str(candidate)
-            except OSError:
-                pass
-        return None
-
-    browser = browser_executable()
+    browser = _report_browser_executable()
     if not browser:
         flash("تعذر العثور على Google Chrome أو Microsoft Edge لإنشاء ملف PDF.", "error")
         return redirect(url_for("odoo_clients" if customer_type == "ODOO" else "subscriptions", q=q, product=product, state=state, owner=owner))
@@ -3821,48 +3961,25 @@ tbody tr:nth-child(even) {{ background:{c_alt}; }}
 </div>
 </body></html>"""
 
+    back = url_for("odoo_clients" if customer_type == "ODOO" else "subscriptions", q=q, product=product, state=state, owner=owner)
     try:
-        with tempfile.TemporaryDirectory(prefix="rasd_pdf_") as tmp:
-            tmp_path = Path(tmp)
-            html_path = tmp_path / "report.html"
-            pdf_path = tmp_path / "subscriptions_report.pdf"
-            profile_path = tmp_path / "browser-profile"
-            html_path.write_text(html_doc, encoding="utf-8")
-
-            command = [
-                browser,
-                "--headless=new",
-                "--no-sandbox",
-                "--disable-gpu",
-                "--no-first-run",
-                "--disable-extensions",
-                "--no-pdf-header-footer",
-                f"--user-data-dir={profile_path}",
-                f"--print-to-pdf={pdf_path}",
-                html_path.resolve().as_uri(),
-            ]
-            result = subprocess.run(command, capture_output=True, text=True, timeout=120)
-            if result.returncode != 0 or not pdf_path.exists() or pdf_path.stat().st_size == 0:
-                detail = (result.stderr or result.stdout or "Unknown browser PDF error")[-1200:]
-                print("PDF export browser error:", detail)
-                flash("تعذر إنشاء ملف PDF. جرّب مرة أخرى أو استخدم تصدير Excel.", "error")
-                return redirect(url_for("odoo_clients" if customer_type == "ODOO" else "subscriptions", q=q, product=product, state=state, owner=owner))
-
-            output = io.BytesIO(pdf_path.read_bytes())
-            output.seek(0)
-            return send_file(
-                output,
-                as_attachment=True,
-                download_name="odoo_clients_report.pdf" if customer_type == "ODOO" else "subscriptions_report.pdf",
-                mimetype="application/pdf",
-            )
+        pdf_bytes = qsvc.html_to_pdf(html_doc, browser, timeout=120)
     except subprocess.TimeoutExpired:
         flash("استغرق إنشاء PDF وقتًا أطول من المتوقع. جرّب تصفية النتائج أولًا ثم التصدير.", "error")
-        return redirect(url_for("odoo_clients" if customer_type == "ODOO" else "subscriptions", q=q, product=product, state=state, owner=owner))
+        return redirect(back)
+    except qsvc.PdfBusyError as exc:
+        flash(str(exc), "error")
+        return redirect(back)
     except Exception as exc:
         print("PDF export error:", exc)
-        flash("حدث خطأ أثناء إنشاء PDF. تصدير Excel ما زال متاحًا.", "error")
-        return redirect(url_for("odoo_clients" if customer_type == "ODOO" else "subscriptions", q=q, product=product, state=state, owner=owner))
+        flash("تعذر إنشاء ملف PDF. جرّب مرة أخرى أو استخدم تصدير Excel.", "error")
+        return redirect(back)
+    return send_file(
+        io.BytesIO(pdf_bytes),
+        as_attachment=True,
+        download_name="odoo_clients_report.pdf" if customer_type == "ODOO" else "subscriptions_report.pdf",
+        mimetype="application/pdf",
+    )
 
 
 @app.get("/export/subscriptions.csv")
@@ -3902,48 +4019,46 @@ def _new_invoice_number():
     return "INV-" + datetime.now().strftime("%Y%m%d%H%M%S") + "-" + secrets.token_hex(3).upper()
 
 
-def _find_or_create_rasd_client(company_name, email, mobile, commercial_registration=None, vat_number=None):
-    """Find an existing RASD client by email or mobile, or create a new one.
-
-    Returns (client_id, created_bool). Used by the subscription webhook API so a
-    customer subscribing via the رصد التواجد website automatically lands on the
-    right client record without manual data entry.
-    """
+def _find_or_create_rasd_client(cur, company_name, email, mobile, commercial_registration=None, vat_number=None):
+    """Find an existing RASD client by email or mobile, or create a new one — inside the
+    caller's transaction (cur). Returns (client_id, created_bool)."""
     email = (email or "").strip().lower()
     mobile = (mobile or "").strip()
     mobile_digits = _digits_only(mobile)
-    client = None
     if email:
-        client = fetchone(
-            "SELECT Id AS id FROM dbo.Clients WHERE CustomerType=N'RASD' AND LOWER(Email)=?",
-            (email,),
+        cur.execute("SELECT TOP 1 Id FROM dbo.Clients WHERE CustomerType=N'RASD' AND LOWER(Email)=? ORDER BY Id", (email,))
+        row = cur.fetchone()
+        if row:
+            return int(row[0]), False
+    if len(mobile_digits) >= 7:
+        # تضييق البحث في SQL بآخر 7 أرقام بدل جلب كل العملاء، ثم مطابقة الأرقام كاملة
+        # في بايثون (لأن الجوال مخزّن بصيغ مختلفة: مسافات، +966، 05...).
+        cur.execute(
+            "SELECT Id, Mobile FROM dbo.Clients WHERE CustomerType=N'RASD' AND Mobile LIKE ? ORDER BY Id",
+            (f"%{mobile_digits[-7:]}%",),
         )
-    if not client and mobile_digits:
-        for row in fetchall(
-            "SELECT Id AS id, Mobile AS mobile FROM dbo.Clients WHERE CustomerType=N'RASD' AND Mobile IS NOT NULL"
-        ):
-            if _digits_only(row["mobile"]) == mobile_digits:
-                client = row
-                break
-    if client:
-        return client["id"], False
+        for row_id, row_mobile in cur.fetchall():
+            if _digits_only(row_mobile) == mobile_digits:
+                return int(row_id), False
+    cur.execute("""
+        INSERT INTO dbo.Clients(CompanyName,CommercialRegistration,VatNumber,Email,Mobile,CustomerType)
+        OUTPUT INSERTED.Id
+        VALUES(?,?,?,?,?,N'RASD')
+    """, (
+        company_name or email or mobile or "عميل رصد التواجد",
+        (commercial_registration or "").strip() or None,
+        (vat_number or "").strip() or None,
+        email or None,
+        mobile or None,
+    ))
+    return int(cur.fetchone()[0]), True
 
-    with connect() as con:
-        cur = con.cursor()
-        cur.execute("""
-            INSERT INTO dbo.Clients(CompanyName,CommercialRegistration,VatNumber,Email,Mobile,CustomerType)
-            OUTPUT INSERTED.Id
-            VALUES(?,?,?,?,?,N'RASD')
-        """, (
-            company_name or email or mobile or "عميل رصد التواجد",
-            (commercial_registration or "").strip() or None,
-            (vat_number or "").strip() or None,
-            email or None,
-            mobile or None,
-        ))
-        new_id = cur.fetchone()[0]
-        con.commit()
-    return new_id, True
+
+def _parse_iso_date(value):
+    try:
+        return datetime.strptime(str(value or "").strip()[:10], "%Y-%m-%d").date()
+    except ValueError:
+        return None
 
 
 @app.post("/api/v1/rasd-tawajud/subscriptions")
@@ -3952,9 +4067,12 @@ def webhook_rasd_tawajud_subscription():
 
     Auth: header X-API-Key يطابق الإعداد webhook_api_key، والتكامل مفعّل (webhook_api_enabled=1).
     Body (JSON): company_name, email, mobile, commercial_registration?, vat_number?,
-                 start_date, end_date, employee_count?, amount, currency?, payment_reference?, product?
+                 start_date, end_date (YYYY-MM-DD), employee_count?, amount, currency?, payment_reference?, product?
     السلوك: يبحث عن العميل ببريده/جواله وينشئه تلقائيًا إن لم يوجد. إن كان لديه اشتراك سابق لنفس
-    المنتج (تجديد) يحدّث تواريخه بدل رفضه كتكرار؛ غير ذلك ينشئ اشتراكًا جديدًا. ثم يسجّل فاتورة دفع.
+    المنتج (تجديد) يحدّث تواريخه؛ غير ذلك ينشئ اشتراكًا جديدًا. ثم يسجّل فاتورة دفع.
+    - كل الخطوات في transaction واحدة: إما تُحفظ كلها أو لا يُحفظ شيء.
+    - إعادة إرسال نفس payment_reference (Retry من الموقع) لا تنشئ فاتورة مكررة، بل ترجع
+      نفس النتيجة السابقة مع "duplicate": true.
     """
     if get_setting("webhook_api_enabled") != "1":
         return jsonify({"ok": False, "error": "التكامل غير مفعّل حاليًا من إعدادات النظام."}), 403
@@ -3964,83 +4082,116 @@ def webhook_rasd_tawajud_subscription():
     if not configured_key or not secrets.compare_digest(provided_key, configured_key):
         return jsonify({"ok": False, "error": "مفتاح API غير صحيح."}), 401
 
-    payload = request.get_json(silent=True) or {}
-    company_name = (payload.get("company_name") or "").strip()
-    email = (payload.get("email") or "").strip()
-    mobile = (payload.get("mobile") or "").strip()
-    commercial_registration = (payload.get("commercial_registration") or "").strip()
-    vat_number = (payload.get("vat_number") or "").strip()
-    start_date = (payload.get("start_date") or "").strip() or None
-    end_date = (payload.get("end_date") or "").strip() or None
-    product = (payload.get("product") or "رصد التواجد").strip() or "رصد التواجد"
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify({"ok": False, "error": "يجب إرسال JSON صالح."}), 400
 
-    employee_count = payload.get("employee_count")
-    try:
-        employee_count = int(employee_count) if employee_count is not None else None
-    except (TypeError, ValueError):
-        employee_count = None
+    def text(key, limit):
+        return str(payload.get(key) or "").strip()[:limit]
 
-    try:
-        amount = float(payload.get("amount") or 0)
-    except (TypeError, ValueError):
-        amount = 0.0
-    currency = (payload.get("currency") or "SAR").strip() or "SAR"
-    payment_reference = (payload.get("payment_reference") or "").strip() or None
+    company_name = text("company_name", 300)
+    email = text("email", 320)
+    mobile = text("mobile", 80)
+    commercial_registration = text("commercial_registration", 80)
+    vat_number = text("vat_number", 80)
+    product = text("product", 120) or "رصد التواجد"
+    currency = (text("currency", 10) or "SAR").upper()
+    payment_reference = text("payment_reference", 200) or None
 
     if not email and not mobile:
         return jsonify({"ok": False, "error": "يجب إرسال email أو mobile لتحديد العميل."}), 400
+    if email and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        return jsonify({"ok": False, "error": "صيغة email غير صحيحة."}), 400
+    start_date = _parse_iso_date(payload.get("start_date"))
+    end_date = _parse_iso_date(payload.get("end_date"))
     if not start_date or not end_date:
-        return jsonify({"ok": False, "error": "يجب إرسال start_date و end_date."}), 400
+        return jsonify({"ok": False, "error": "يجب إرسال start_date و end_date بصيغة YYYY-MM-DD."}), 400
+    if end_date < start_date:
+        return jsonify({"ok": False, "error": "end_date قبل start_date."}), 400
 
-    client_id, client_created = _find_or_create_rasd_client(
-        company_name, email, mobile, commercial_registration, vat_number
-    )
-
+    employee_count = payload.get("employee_count")
     if employee_count is not None:
-        execute("UPDATE dbo.Clients SET EmployeeCount=? WHERE Id=?", (employee_count, client_id))
+        try:
+            employee_count = int(employee_count)
+        except (TypeError, ValueError):
+            return jsonify({"ok": False, "error": "employee_count يجب أن يكون رقمًا صحيحًا."}), 400
+        if employee_count < 0 or employee_count > 1_000_000:
+            return jsonify({"ok": False, "error": "employee_count خارج النطاق المسموح."}), 400
+    try:
+        amount = round(float(payload.get("amount") or 0), 2)
+    except (TypeError, ValueError):
+        return jsonify({"ok": False, "error": "amount يجب أن يكون رقمًا."}), 400
+    if amount < 0 or amount >= 10_000_000_000:
+        return jsonify({"ok": False, "error": "amount خارج النطاق المسموح."}), 400
 
-    existing_sub = fetchone(
-        "SELECT TOP 1 Id AS id FROM dbo.Subscriptions WHERE ClientId=? AND Product=? ORDER BY Id DESC",
-        (client_id, product),
-    )
-    renewed = False
-    if existing_sub:
-        subscription_id = existing_sub["id"]
-        execute(
-            "UPDATE dbo.Subscriptions SET SourceStatus=N'فعال', StartDate=?, EndDate=? WHERE Id=?",
-            (start_date, end_date, subscription_id),
+    with connect() as con:
+        cur = con.cursor()
+        if payment_reference:
+            # UPDLOCK+HOLDLOCK: لو وصل نفس الطلب مرتين بنفس اللحظة، الثاني ينتظر الأول
+            # ثم يجد فاتورته بدل ما ينشئ فاتورة ثانية.
+            cur.execute("""
+                SELECT TOP 1 Id, ClientId, SubscriptionId, InvoiceNumber
+                FROM dbo.Invoices WITH (UPDLOCK, HOLDLOCK)
+                WHERE PaymentReference=? AND Source=N'رصد التواجد'
+                ORDER BY Id
+            """, (payment_reference,))
+            dup = cur.fetchone()
+            if dup:
+                con.commit()
+                return jsonify({
+                    "ok": True, "duplicate": True,
+                    "client_id": int(dup[1]), "client_created": False,
+                    "subscription_id": int(dup[2]) if dup[2] is not None else None,
+                    "renewed": False, "invoice_id": int(dup[0]), "invoice_number": dup[3],
+                }), 200
+
+        client_id, client_created = _find_or_create_rasd_client(
+            cur, company_name, email, mobile, commercial_registration, vat_number
         )
-        renewed = True
-    else:
-        with connect() as con:
-            cur = con.cursor()
+        if employee_count is not None:
+            cur.execute("UPDATE dbo.Clients SET EmployeeCount=? WHERE Id=?", (employee_count, client_id))
+
+        cur.execute(
+            "SELECT TOP 1 Id FROM dbo.Subscriptions WHERE ClientId=? AND Product=? ORDER BY Id DESC",
+            (client_id, product),
+        )
+        existing_sub = cur.fetchone()
+        renewed = bool(existing_sub)
+        if existing_sub:
+            subscription_id = int(existing_sub[0])
+            cur.execute(
+                "UPDATE dbo.Subscriptions SET SourceStatus=N'فعال', StartDate=?, EndDate=? WHERE Id=?",
+                (start_date, end_date, subscription_id),
+            )
+        else:
             cur.execute("""
                 INSERT INTO dbo.Subscriptions(ClientId,Product,SubscriptionType,SourceStatus,StartDate,EndDate)
                 OUTPUT INSERTED.Id
                 VALUES(?,?,N'مدفوع',N'فعال',?,?)
             """, (client_id, product, start_date, end_date))
-            subscription_id = cur.fetchone()[0]
-            con.commit()
+            subscription_id = int(cur.fetchone()[0])
 
-    invoice_number = _new_invoice_number()
-    with connect() as con:
-        cur = con.cursor()
+        invoice_number = _new_invoice_number()
         cur.execute("""
             INSERT INTO dbo.Invoices(ClientId,SubscriptionId,InvoiceNumber,Amount,Currency,PaymentReference,Source,IssuedAt)
             OUTPUT INSERTED.Id
             VALUES(?,?,?,?,?,?,N'رصد التواجد',SYSDATETIME())
         """, (client_id, subscription_id, invoice_number, amount, currency, payment_reference))
-        invoice_id = cur.fetchone()[0]
+        invoice_id = int(cur.fetchone()[0])
         con.commit()
 
-    audit(
-        "تجديد اشتراك عبر واجهة رصد التواجد" if renewed else "إنشاء اشتراك عبر واجهة رصد التواجد",
-        "subscription", int(subscription_id),
-        f"عميل #{client_id} — {product} — فاتورة {invoice_number} بقيمة {amount} {currency}",
-    )
+    try:
+        audit(
+            "تجديد اشتراك عبر واجهة رصد التواجد" if renewed else "إنشاء اشتراك عبر واجهة رصد التواجد",
+            "subscription", subscription_id,
+            f"عميل #{client_id} — {product} — فاتورة {invoice_number} بقيمة {amount} {currency}",
+        )
+    except Exception:
+        pass  # السجل لا يجب أن يُفشل عملية دفع تمت بنجاح
 
     return jsonify({
         "ok": True,
+        "duplicate": False,
         "client_id": client_id,
         "client_created": client_created,
         "subscription_id": subscription_id,
@@ -4078,12 +4229,11 @@ def _normalize_requirement_system(value):
 # أقسام التقرير — تُختار يدويًا لكل عنصر عند توليد كل تقرير (نفس فكرة تقرير
 # "رصد التواجد" الدوري)، وليست حقلاً ثابتًا يُخزَّن مع المتطلب.
 REQUIREMENT_REPORT_SECTIONS = [
-    ("urgent", "مشاكل تحتاج معالجة وتحسين - أولوية عاجلة للتشغيل"),
+    ("urgent", "مشاكل تحتاج معالجة - أولوية عاجلة للتشغيل"),
     ("features", "ميزات إضافية وتحسينات تطويرية"),
     ("upgrade", "جدولة ترقية النظام"),
 ]
 REQUIREMENT_REPORT_SECTION_LABELS = dict(REQUIREMENT_REPORT_SECTIONS)
-
 _ARABIC_MONTHS = [
     "يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو",
     "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر",
@@ -4104,6 +4254,16 @@ def _requirement_suggest_section(requirement_type):
     if requirement_type in ("تحسين", "جديد"):
         return "features"
     return ""
+
+
+# ترتيب عرض المتطلبات: الصفوف بدون ترتيب يدوي (SortOrder IS NULL — كل الصفوف
+# القديمة وأي متطلب جديد) أولاً بنفس الترتيب السابق تمامًا (الأحدث تاريخًا)،
+# ثم الصفوف المرتبة يدويًا بالسحب والإفلات حسب SortOrder. يُستخدم نفس الترتيب
+# في صفحة السجل وصفحة بناء التقرير وفي التحقق عند حفظ الترتيب.
+_REQUIREMENT_ORDER_SQL = (
+    "CASE WHEN r.SortOrder IS NULL THEN 0 ELSE 1 END, r.SortOrder ASC, "
+    "r.RequirementDate DESC, r.Id DESC"
+)
 
 
 def _requirement_row_query(extra_where="", params=(), offset=None, limit=None):
@@ -4128,7 +4288,7 @@ def _requirement_row_query(extra_where="", params=(), offset=None, limit=None):
         LEFT JOIN dbo.Users cu ON cu.Id = r.CreatedBy
         LEFT JOIN dbo.Users uu ON uu.Id = r.UpdatedBy
         WHERE r.IsDeleted = 0 {extra_where}
-        ORDER BY r.RequirementDate DESC, r.Id DESC{paging_sql}
+        ORDER BY {_REQUIREMENT_ORDER_SQL}{paging_sql}
     """
     call_params = list(params)
     if limit is not None:
@@ -4320,10 +4480,13 @@ def requirements_panel():
 @require_permission("requirements.manage")
 def requirement_edit(requirement_id):
     is_ajax = request.headers.get("X-Requested-With") == "XMLHttpRequest"
-    existing = fetchone("SELECT Id FROM dbo.RequirementLog WHERE Id=? AND IsDeleted=0", (requirement_id,))
+    existing = fetchone("SELECT Id, SystemName FROM dbo.RequirementLog WHERE Id=? AND IsDeleted=0", (requirement_id,))
     if not existing:
         abort(404)
     fields = _requirement_form_fields()
+    # لو انتقل المتطلب لنظام آخر، رقم ترتيبه القديم لا معنى له في النظام الجديد،
+    # فيُصفَّر ليظهر أعلى قائمة النظام الجديد مثل أي متطلب جديد.
+    system_changed = _normalize_requirement_system(existing.get("SystemName")) != fields["system_name"]
     if not fields["requirement_text"]:
         message, category = "اكتب نص المتطلب.", "error"
     else:
@@ -4333,14 +4496,16 @@ def requirement_edit(requirement_id):
             UPDATE dbo.RequirementLog SET
                 ClientOrTeam=?, RequirementText=?, Status=?, Priority=?, RequirementType=?, Goal=?,
                 ProposedSolution=?, RequirementDate=?, MonthLabel=?, Sprint=?, ExecutionStatus=?,
-                ExecutionDate=?, ReleaseStatus=?, Comment=?, SystemName=?, UpdatedBy=?, UpdatedAt=SYSDATETIME()
+                ExecutionDate=?, ReleaseStatus=?, Comment=?, SystemName=?, UpdatedBy=?, UpdatedAt=SYSDATETIME(),
+                SortOrder=CASE WHEN ?=1 THEN NULL ELSE SortOrder END
             WHERE Id=?
             """,
             (
                 fields["client_or_team"], fields["requirement_text"], fields["status"], fields["priority"],
                 fields["requirement_type"], fields["goal"], fields["proposed_solution"], fields["requirement_date"],
                 fields["month_label"], fields["sprint"], fields["execution_status"], fields["execution_date"],
-                fields["release_status"], fields["comment"], fields["system_name"], me["id"], requirement_id,
+                fields["release_status"], fields["comment"], fields["system_name"], me["id"],
+                1 if system_changed else 0, requirement_id,
             ),
         )
         audit("تعديل متطلب", "requirement", requirement_id, fields["requirement_text"][:120])
@@ -4349,6 +4514,91 @@ def requirement_edit(requirement_id):
         return jsonify({"message": message, "category": category})
     flash(message, category)
     return redirect(url_for("requirements", system=_normalize_requirement_system(request.values.get("system_name") or request.values.get("system"))))
+
+
+# صفحة توليد التقرير ترسل كل صفوف النظام دفعة واحدة، لذلك الحد أعلى من حجم صفحة السجل.
+REQUIREMENT_REORDER_MAX_ROWS = 5000
+
+
+
+class _ReorderConflict(Exception):
+    pass
+
+
+
+def _apply_requirement_reorder(system, old_ids, new_ids):
+    """يحفظ ترتيبًا جديدًا لمجموعة صفوف متتالية (الصفحة المعروضة) داخل نظام واحد.
+
+    old_ids: معرّفات الصفوف كما كانت معروضة قبل السحب (بالترتيب).
+    new_ids: نفس المعرّفات بالترتيب الجديد بعد الإفلات.
+
+    يقرأ الترتيب الحالي الكامل للنظام داخل نفس المعاملة (مع قفل الصفوف)،
+    ويتأكد أن old_ids ما زالت متتالية وبنفس الترتيب — أي أن ما رآه المستخدم
+    هو الحالة الحالية فعلاً (لم يُضف/يُحذف/يُرتَّب شيء من مستخدم آخر بينها).
+    إن لم تكن كذلك يرفع _ReorderConflict ولا يُحفظ أي شيء. بعدها يُعاد ترقيم
+    كل صفوف النظام 1..N في معاملة واحدة (كلها أو لا شيء). لا يغيّر المحتوى
+    ولا Id ولا UpdatedAt/UpdatedBy — ترتيب العرض فقط."""
+    where, params = _requirement_system_where(system)
+    with connect() as con:
+        cur = con.cursor()
+        cur.execute(
+            f"SELECT r.Id FROM dbo.RequirementLog r WITH (UPDLOCK, HOLDLOCK) "
+            f"WHERE r.IsDeleted = 0 {where} ORDER BY {_REQUIREMENT_ORDER_SQL}",
+            tuple(params),
+        )
+        current = [int(row[0]) for row in cur.fetchall()]
+        if not old_ids or old_ids[0] not in current:
+            raise _ReorderConflict()
+        start = current.index(old_ids[0])
+        if current[start:start + len(old_ids)] != old_ids:
+            raise _ReorderConflict()
+        updated = current[:start] + new_ids + current[start + len(old_ids):]
+        cur.executemany(
+            "UPDATE dbo.RequirementLog SET SortOrder=? WHERE Id=? AND IsDeleted=0",
+            [(index + 1, rid) for index, rid in enumerate(updated)],
+        )
+        con.commit()
+    return updated
+
+
+
+@app.post("/requirements/reorder")
+@login_required
+@require_permission("requirements.manage")
+def requirements_reorder():
+    payload = request.get_json(silent=True) or {}
+    system = _normalize_requirement_system(payload.get("system"))
+    try:
+        old_ids = [int(x) for x in (payload.get("old_ids") or [])]
+        new_ids = [int(x) for x in (payload.get("new_ids") or [])]
+    except (TypeError, ValueError):
+        return jsonify({"ok": False, "message": "بيانات الترتيب غير صالحة.", "category": "error"}), 400
+    if (
+        len(old_ids) < 2
+        or len(old_ids) > REQUIREMENT_REORDER_MAX_ROWS
+        or len(set(old_ids)) != len(old_ids)
+        or sorted(old_ids) != sorted(new_ids)
+    ):
+        return jsonify({"ok": False, "message": "بيانات الترتيب غير صالحة.", "category": "error"}), 400
+    if old_ids == new_ids:
+        return jsonify({"ok": True, "message": "لم يتغير الترتيب.", "category": "success"})
+    try:
+        _apply_requirement_reorder(system, old_ids, new_ids)
+    except _ReorderConflict:
+        return jsonify({
+            "ok": False,
+            "message": "تغيّرت قائمة المتطلبات منذ فتح الصفحة، فلم يُحفظ الترتيب. تم تحديث الجدول، أعد المحاولة.",
+            "category": "error",
+        }), 409
+    except Exception:
+        app.logger.exception("requirements reorder failed")
+        return jsonify({"ok": False, "message": "تعذّر حفظ الترتيب. لم يتغير شيء، حاول مرة أخرى.", "category": "error"}), 500
+    moved = next((rid for i, rid in enumerate(new_ids) if old_ids[i] != rid), None)
+    try:
+        audit("إعادة ترتيب المتطلبات", "requirement", moved, f"{system}")
+    except Exception:
+        app.logger.exception("audit for requirements reorder failed")
+    return jsonify({"ok": True, "message": "تم حفظ الترتيب الجديد.", "category": "success"})
 
 
 @app.post("/requirements/<int:requirement_id>/delete")
@@ -4600,9 +4850,9 @@ _PRIORITY_COLORS = {
     "منخفضة": ("#eef1ef", "#5c6b62"),
 }
 _SECTION_COLORS = {
-    "urgent": ("linear-gradient(90deg,#e0521f,#f2994a)", "#e0521f"),
-    "features": ("linear-gradient(90deg,#1c6b9c,#3aa0d8)", "#1c6b9c"),
-    "upgrade": ("linear-gradient(90deg,#4a4f7a,#7d81ad)", "#4a4f7a"),
+    "urgent": ("linear-gradient(90deg,#0B2A6B,#1E63D6)", "#0B2A6B"),
+    "features": ("linear-gradient(90deg,#1E63D6,#3F86E8)", "#1E63D6"),
+    "upgrade": ("linear-gradient(90deg,#2B4C8C,#5B7FB8)", "#2B4C8C"),
 }
 
 
@@ -4707,6 +4957,81 @@ _REPORT_CSS = """
     .rhead,.kpis{margin-left:0;margin-right:0}
   }
 """
+# ===================== تصميم غلاف تقرير المتطلبات =====================
+_REPORT_LOGO_FILE = BASE_DIR / "static" / "img" / "worldofss_logo_horizontal.png"
+
+
+
+_REPORT_CSS_COVER = """
+:root{--brand:#1E63D6;--brand-dark:#0B2A6B;--accent:#F5B52E;--ink:#0F2552;--muted:#5B6B8C;--line:#E3E9F4;--soft:#F4F7FC}
+.rpt-cover,.rpt-intro{position:relative;z-index:2;width:210mm;height:296mm;max-height:296mm;overflow:hidden;background:#fff;
+  page:full;page-break-after:always;break-after:page;direction:rtl;color:var(--ink);-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.rpt-hero{position:absolute;top:0;left:0;right:0;height:188mm;overflow:hidden;background:linear-gradient(160deg,#0B2A6B 0%,#1E63D6 100%)}
+.rpt-stripes{position:absolute;inset:0;background:repeating-linear-gradient(-60deg,rgba(255,255,255,.08) 0 18mm,transparent 18mm 36mm)}
+.rpt-logo-card{position:absolute;top:12mm;right:16mm;background:#fff;border-radius:5mm;padding:4mm 7mm;box-shadow:0 4mm 10mm rgba(0,0,0,.15)}
+.rpt-logo{height:14mm;width:auto;display:block}
+.rpt-logo-fallback{color:var(--brand-dark);font-weight:800;font-size:14pt}
+.rpt-hero-text{position:absolute;top:84mm;right:16mm;left:16mm;color:#fff}
+.rpt-cover-title{margin:0 0 6mm;font-size:40pt;font-weight:800;line-height:1.25;color:#fff}
+.rpt-cover-title span{color:var(--accent)}
+.rpt-cover-platform{font-size:19pt;font-weight:600;margin-bottom:7mm}
+.rpt-cover-systems{display:inline-block;font-size:13pt;font-weight:700;padding-top:4mm;border-top:.7mm solid var(--accent)}
+.rpt-cover-card{position:absolute;top:172mm;right:16mm;left:16mm;background:#fff;border:1px solid var(--line);border-radius:8mm;
+  box-shadow:0 4mm 12mm rgba(11,42,107,.12);padding:8mm 10mm;display:flex;justify-content:space-between;gap:8mm}
+.rpt-cover-card .lbl{font-size:9.5pt;color:var(--muted)}
+.rpt-cover-card .val{font-size:14pt;font-weight:800;color:var(--brand-dark);margin-top:2mm}
+
+.rpt-hdr{position:absolute;top:10mm;right:14mm;left:14mm;display:flex;justify-content:space-between;align-items:center;
+  border-bottom:.3mm solid var(--line);padding-bottom:3mm;font-size:8.5pt;color:var(--muted)}
+.rpt-hdr .rpt-logo{height:9mm}
+.rpt-sys-logo{height:16mm;width:auto;display:block}
+.rpt-sys-badge{background:var(--brand-dark);color:#fff;border-radius:999px;padding:2mm 7mm;font-weight:700;font-size:11pt}
+.rpt-hdr-reg{text-align:left;line-height:1.7}
+.rpt-hdr-reg b{color:var(--brand-dark)}
+.rpt-ftr{position:absolute;bottom:9mm;right:14mm;left:14mm;display:flex;justify-content:space-between;align-items:center;
+  font-size:8pt;color:var(--muted);border-top:.3mm solid var(--line);padding-top:2.5mm}
+.rpt-ftr-web{color:var(--brand);font-weight:700}
+.rpt-ftr-ct{direction:ltr}
+.rpt-bar{position:absolute;bottom:0;left:0;right:0;height:4mm;display:flex}
+.rpt-bar span{flex:1;display:block}
+.rpt-bar span:nth-child(1){background:#8BC34A}
+.rpt-bar span:nth-child(2){background:#F5B52E}
+.rpt-bar span:nth-child(3){background:#8FB4E3}
+.rpt-bar span:nth-child(4){background:#1E63D6}
+
+.rpt-intro{color:var(--ink)}
+.rpt-section-label{position:absolute;top:42mm;right:16mm;font-size:11pt;font-weight:700;color:var(--accent)}
+.rpt-section-label::before{content:"";display:inline-block;width:8mm;height:.8mm;background:var(--accent);vertical-align:middle;margin-left:2mm}
+.rpt-intro-title{position:absolute;top:50mm;right:16mm;left:16mm;margin:0;font-size:26pt;font-weight:800;color:var(--brand-dark)}
+.rpt-intro-text{position:absolute;top:80mm;right:16mm;left:16mm;margin:0;font-size:14pt;line-height:2.1;text-align:justify}
+.rpt-system-card{position:absolute;top:135mm;right:16mm;left:16mm;padding:10mm 12mm;border-radius:6mm;
+  background:linear-gradient(135deg,#0B2A6B 0%,#1E63D6 100%);color:#fff;box-shadow:0 4mm 10mm rgba(11,42,107,.2)}
+.rpt-system-label{font-size:11pt;font-weight:700;color:var(--accent);margin-bottom:3mm}
+.rpt-system-name{font-size:26pt;font-weight:800;color:#fff}
+
+"""
+
+
+
+_REPORT_CSS_LAYOUT = """
+@page{size:A4;margin:0}
+@page full{size:A4;margin:0}
+.rpt-main{display:block;padding:0;box-sizing:border-box;page:body}
+.rpt-main .sec-head{break-after:avoid;page-break-after:avoid}
+.rpt-main tr,.rpt-main td,.rpt-main th{break-inside:avoid;page-break-inside:avoid}
+.rpt-main thead{display:table-header-group}
+"""
+
+
+
+def _report_logo_src():
+    """يُرجع الشعار الأفقي كـ data URI ليظهر داخل ملف PDF، لأن Chrome لا يحمّل روابط static أثناء التحويل."""
+    import base64
+    try:
+        data = _REPORT_LOGO_FILE.read_bytes()
+    except OSError:
+        return ""
+    return "data:image/png;base64," + base64.b64encode(data).decode("ascii")
 
 
 def _build_requirements_report_html(items_by_section, title, subtitle, show_numbers=False,
@@ -4714,9 +5039,10 @@ def _build_requirements_report_html(items_by_section, title, subtitle, show_numb
     esc = lambda v: html_lib.escape(str(v)) if v is not None else ""
     report_system = _normalize_requirement_system(report_system)
     today_s = date.today().isoformat()
+    dash = "—"
 
     def fmt_date(value):
-        return value.isoformat() if hasattr(value, "isoformat") else (value or "—")
+        return value.isoformat() if hasattr(value, "isoformat") else (value or dash)
 
     def priority_badge(pr):
         bg, fg = _PRIORITY_COLORS.get(pr, ("#eef1ef", "#5c6b62"))
@@ -4733,18 +5059,18 @@ def _build_requirements_report_html(items_by_section, title, subtitle, show_numb
           <tr>
             {num_cell}
             <td><div class='req-text'>{esc(item.get('requirement_text'))}</div>{''.join(meta)}</td>
-            <td class='c-client'>{esc(item.get('client_or_team') or '—')}</td>
-            <td class='c-pri'>{priority_badge(item.get('priority') or '—')}</td>
-            <td class='c-type'>{esc(item.get('requirement_type') or '—')}</td>
+            <td class='c-client'>{esc(item.get('client_or_team') or dash)}</td>
+            <td class='c-pri'>{priority_badge(item.get('priority') or dash)}</td>
+            <td class='c-type'>{esc(item.get('requirement_type') or dash)}</td>
             <td class='c-date'>{esc(fmt_date(item.get('requirement_date')))}</td>
           </tr>"""
 
     total = sum(len(items_by_section.get(key) or []) for key, _ in REQUIREMENT_REPORT_SECTIONS)
     urgent_count = len(items_by_section.get("urgent") or [])
     features_count = len(items_by_section.get("features") or [])
-    upgrade_count = len(items_by_section.get("upgrade") or [])
     critical_count = sum(
-        1 for key, _ in REQUIREMENT_REPORT_SECTIONS for it in (items_by_section.get(key) or [])
+        1 for key, _ in REQUIREMENT_REPORT_SECTIONS
+        for it in (items_by_section.get(key) or [])
         if it.get("priority") in ("حرجة", "عالية")
     )
 
@@ -4773,29 +5099,59 @@ def _build_requirements_report_html(items_by_section, title, subtitle, show_numb
 
     body = "".join(sections_html) or "<div class='empty'>لا توجد عناصر مختارة لهذا التقرير.</div>"
 
-    logo_caption = "نظام " + (report_system[len("رصد "):] if report_system.startswith("رصد ") else report_system)
-    cover_subtitle = esc(subtitle) if subtitle else f"التقرير الدوري للمتطلبات والتحسينات لنظام {esc(report_system)} — {today_s}"
-    header_sub = esc(subtitle) if subtitle else esc(today_s)
+    logo_src = _report_logo_src()
+    logo_html = (f"<img class='rpt-logo' src='{logo_src}' alt='عالم النظم والبرامج'>"
+                 if logo_src else "<span class='rpt-logo-fallback'>عالم النظم والبرامج</span>")
+    bar_html = "<div class='rpt-bar'><span></span><span></span><span></span><span></span></div>"
+    ftr_html = ("<div class='rpt-ftr'><span class='rpt-ftr-web'>www.worldofss.com</span>"
+                "<span class='rpt-ftr-ct'>Riyadh - Al Qasim &nbsp;•&nbsp; Tel: +966 92 000 8656"
+                " &nbsp;•&nbsp; info@worldofss.com</span></div>")
 
     cover_html = f"""
-    <div class="cover">
-      <div class="cover-left">
-        <div class="logo-mark">
-          <span class="logo-text">رصد</span>
-          <div class="logo-rule"></div>
-          <div class="logo-caption">{esc(logo_caption)}</div>
+    <section class="rpt-cover">
+      <div class="rpt-hero">
+        <div class="rpt-stripes"></div>
+        <div class="rpt-logo-card">{logo_html}</div>
+        <div class="rpt-hero-text">
+          <h1 class="rpt-cover-title">تقرير <span>المتطلبات</span></h1>
+          <div class="rpt-cover-platform">منظومة رصد السحابية</div>
+          <div class="rpt-cover-systems">رصد التواجد - رصد الفوترة - رصد اللجان</div>
         </div>
       </div>
-      <div class="cover-right">
-        <div class="cover-badge">التقرير الدوري لمتطلبات {esc(report_system)}</div>
-        <div class="cover-spacer"></div>
-        <h1 class="cover-title">{esc(title)}</h1>
-        <p class="cover-subtitle">{cover_subtitle}</p>
-        <div class="cover-rule"></div>
-        <div class="cover-spacer" style="flex:0.6"></div>
+      <div class="rpt-cover-card">
+        <div><div class="lbl">تاريخ التقرير</div><div class="val">{today_s}</div></div>
+        <div><div class="val">إدارة الحلول الرقمية وخدمة العملاء</div></div>
       </div>
-    </div>"""
+      {ftr_html}
+      {bar_html}
+    </section>"""
 
+    sys_file = {"رصد التواجد": "rasd-tawajud.png", "رصد الفوترة": "rasd-fawtara.png",
+                "رصد اللجان": "rasd-lijan.png"}.get(report_system)
+    sys_logo_path = (BASE_DIR / "static" / "img" / "systems" / sys_file) if sys_file else None
+    if sys_logo_path and sys_logo_path.exists():
+        import base64 as _b64
+        sys_logo_html = ("<img class='rpt-sys-logo' alt='' src='data:image/png;base64,"
+                         + _b64.b64encode(sys_logo_path.read_bytes()).decode("ascii") + "'>")
+    else:
+        sys_logo_html = f"<span class='rpt-sys-badge'>{esc(report_system)}</span>"
+    sys_hdr_html = f"<div class='rpt-hdr'>{sys_logo_html}</div>"
+
+    intro_html = f"""
+    <section class="rpt-intro">
+      {sys_hdr_html}
+      <div class="rpt-section-label">مقدمة</div>
+      <h2 class="rpt-intro-title">نبذة عن التقرير</h2>
+      <p class="rpt-intro-text">يهدف هذا التقرير إلى حصر وتوثيق متطلبات منظومة رصد وتحديد الاحتياجات والتطويرات اللازمة لتحسين كفاءة الأنظمة والخدمات، بما يسهم في رفع جودة الأداء وتلبية احتياجات العملاء.</p>
+      <div class="rpt-system-card">
+        <div class="rpt-system-label">النظام</div>
+        <div class="rpt-system-name">{esc(report_system)}</div>
+      </div>
+      {ftr_html}
+      {bar_html}
+    </section>"""
+
+    header_sub = esc(subtitle) if subtitle else esc(today_s)
     summary_html = f"""
     <header class="rhead">
       <div><h1>{esc(title)}</h1><p>{header_sub}</p></div>
@@ -4808,16 +5164,35 @@ def _build_requirements_report_html(items_by_section, title, subtitle, show_numb
       <div class="kpi"><b>{critical_count}</b><span>أولوية عالية أو حرجة</span></div>
     </div>"""
 
+    _mb_font = "font-family:'RPT','Segoe UI',Tahoma,Arial,sans-serif;"
+    layout_css = _REPORT_CSS_LAYOUT + (
+        "@page body{size:A4;margin:22mm 14mm 20mm;"
+        "@top-right{content:\"" + report_system.replace('"', "") + "\";" + _mb_font
+        + "font-size:9pt;font-weight:700;color:#1E63D6;}"
+        "@top-left{content:\"عالم النظم والبرامج\";" + _mb_font
+        + "font-size:8pt;color:#5B6B8C;}"
+        "@bottom-left{content:\"Riyadh - Al Qasim  •  Tel: +966 92 000 8656  •  info@worldofss.com\";"
+        + _mb_font + "font-size:8pt;color:#5B6B8C;direction:ltr;}"
+        "@bottom-right{content:\"صفحة \" counter(page) \" من \" counter(pages);" + _mb_font
+        + "font-size:8pt;color:#5B6B8C;}"
+        "}"
+    )
+
     return f"""<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
 <title>{esc(title)}</title>
 <style>
 {_report_font_css()}
 {_REPORT_CSS}
+{_REPORT_CSS_COVER}
+{layout_css}
 </style></head><body>
 {cover_html}
+{intro_html}
+<main class="rpt-main">
 {summary_html}
 {body}
 {appendix_html}
+</main>
 </body></html>"""
 
 
@@ -4851,39 +5226,27 @@ def requirements_report_pdf():
             return jsonify({"message": msg, "category": "error"}), 500
         flash(msg, "error")
         return redirect(url_for("requirements_report_build", system=_normalize_requirement_system(request.values.get("system"))))
-    try:
-        with tempfile.TemporaryDirectory(prefix="ds_req_report_") as tmp:
-            root = Path(tmp)
-            html_path = root / "report.html"
-            pdf_path = root / "requirements_report.pdf"
-            profile = root / "profile"
-            html_path.write_text(html_doc, encoding="utf-8")
-            cmd = [
-                browser, "--headless=new", "--disable-gpu", "--no-sandbox", "--no-first-run", "--disable-extensions",
-                "--no-pdf-header-footer", f"--user-data-dir={profile}", f"--print-to-pdf={pdf_path}",
-                html_path.resolve().as_uri(),
-            ]
-            result = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
-            if result.returncode != 0 or not pdf_path.exists() or pdf_path.stat().st_size == 0:
-                msg = "تعذر إنشاء PDF. جرّب المعاينة على الشاشة بدلاً من ذلك."
-                if is_ajax:
-                    return jsonify({"message": msg, "category": "error"}), 500
-                flash(msg, "error")
-                return redirect(url_for("requirements_report_build", system=_normalize_requirement_system(request.values.get("system"))))
-            audit("تنزيل تقرير المتطلبات PDF", "requirement_report", None, title)
-            output = io.BytesIO(pdf_path.read_bytes())
-            output.seek(0)
-            return send_file(
-                output, as_attachment=True,
-                download_name=f"requirements_report_{date.today().isoformat()}.pdf",
-                mimetype="application/pdf",
-            )
-    except subprocess.TimeoutExpired:
-        msg = "استغرق إنشاء PDF وقتًا طويلًا. جرّب تقليل عدد العناصر أو استخدم المعاينة."
+    def _fail(msg):
         if is_ajax:
             return jsonify({"message": msg, "category": "error"}), 500
         flash(msg, "error")
-        return redirect(url_for("requirements_report_build", system=_normalize_requirement_system(request.values.get("system"))))
+        return redirect(url_for("requirements_report_build", system=report_system))
+
+    try:
+        pdf_bytes = qsvc.html_to_pdf(html_doc, browser, timeout=180)
+    except subprocess.TimeoutExpired:
+        return _fail("استغرق إنشاء PDF وقتًا طويلًا. جرّب تقليل عدد العناصر أو استخدم المعاينة.")
+    except qsvc.PdfBusyError as exc:
+        return _fail(str(exc))
+    except Exception as exc:
+        print("Requirements PDF error:", exc)
+        return _fail("تعذر إنشاء PDF. جرّب المعاينة على الشاشة بدلاً من ذلك.")
+    audit("تنزيل تقرير المتطلبات PDF", "requirement_report", None, title)
+    return send_file(
+        io.BytesIO(pdf_bytes), as_attachment=True,
+        download_name=f"requirements_report_{date.today().isoformat()}.pdf",
+        mimetype="application/pdf",
+    )
 
 
 @app.errorhandler(413)
@@ -4964,7 +5327,7 @@ def _quote_form_values(f):
         "mobile": (f.get("mobile") or "").strip() or None,
         "product": "رصد التواجد",
         "package_name": (f.get("package_name") or "").strip() or "الباقة المخصصة",
-        "fingerprint": f.get("fingerprint") == "1",
+        "fingerprint": True,  # بصمة الإصبع أساسية في كل عرض
         "face": f.get("face") == "1",
         "voice": f.get("voice") == "1",
         "employee_count": qsvc.to_int(f.get("employee_count"), 1, 1, 1_000_000),
@@ -5002,16 +5365,14 @@ def _quote_view(r):
     include_vat = bool(r.get("prices_include_vat"))
     duration = qsvc.duration_text(cycle, periods)
     base_months = periods * 12 if cycle == "annual" else periods
-    methods = [name for flag, name in ((r.get("fingerprint"), "بصمة الإصبع"), (r.get("face"), "بصمة الوجه"), (r.get("voice"), "بصمة الصوت")) if flag]
+    methods = [name for flag, name in ((True, "بصمة الإصبع"), (r.get("face"), "بصمة الوجه"), (r.get("voice"), "بصمة الصوت")) if flag]
     validity = qsvc.arabic_date(safe_date(r.get("valid_until")))
     total_months_text = qsvc.months_text(base_months + bonus)
     terms = [
         "جميع المبالغ المذكورة بالريال السعودي " + ("وشاملة ضريبة القيمة المضافة." if include_vat else "ولا تشمل ضريبة القيمة المضافة، وتُضاف الضريبة كما هو موضح في الملخص."),
     ]
     terms += [line.strip() for line in (get_setting("quote_terms") or "").splitlines() if line.strip()]
-    terms.append(f"مدة الاشتراك {duration}" + (f" + {qsvc.months_text(bonus)} مجانًا ({total_months_text})" if bonus else "") + " تبدأ من تاريخ تفعيل الاشتراك.")
-    if r.get("valid_until"):
-        terms.append(f"هذا العرض ساري حتى {validity}.")
+    # سطرا «مدة الاشتراك» و«ساري حتى» أُزيلا من الشروط (تصميم الصفحتين) — المدة تظهر في جدول السعر.
     return {
         "number": r.get("number") or "—",
         "date_text": qsvc.arabic_date(safe_date(r.get("quote_date")) or date.today()),
@@ -5021,7 +5382,7 @@ def _quote_view(r):
         "prepared_by": r.get("created_by_name") or "",
         "product": r.get("product") or "رصد التواجد",
         "package_name": r.get("package_name") or "الباقة المخصصة",
-        "fingerprint": bool(r.get("fingerprint")), "face": bool(r.get("face")), "voice": bool(r.get("voice")),
+        "fingerprint": True, "face": bool(r.get("face")), "voice": bool(r.get("voice")),
         "id_methods_text": "، ".join(methods[:-1]) + (" و" if len(methods) > 1 else "") + methods[-1] if methods else "",
         "employees": int(r.get("employee_count") or 0), "employees_text": f"{int(r.get('employee_count') or 0):,}",
         "users": int(r.get("users_count") or 0), "users_text": f"{int(r.get('users_count') or 0):,}",
@@ -5041,9 +5402,33 @@ def _quote_view(r):
     }
 
 
+QUOTE_PDF_CACHE_DIR = BASE_DIR / "data" / "quotes" / "cache"
+
+
 def _quote_pdf_bytes(r):
+    """ملف PDF للعرض مع كاش على القرص: المفتاح هو بصمة HTML الناتج نفسه، فأي تعديل
+    على العرض أو بيانات المنشأة أو القالب يولّد ملفًا جديدًا تلقائيًا، وفتح الرابط
+    العام مرات متكررة لا يشغّل Chrome إلا أول مرة."""
     html_doc = render_template("quote_pdf.html", q=_quote_view(r), co=_quote_company(), assets=qsvc.pdf_assets())
-    return qsvc.html_to_pdf(html_doc, _report_browser_executable())
+    digest = hashlib.sha256(html_doc.encode("utf-8")).hexdigest()[:20]
+    quote_id = int(r.get("id") or 0)
+    cache_file = QUOTE_PDF_CACHE_DIR / f"q{quote_id}_{digest}.pdf"
+    try:
+        if cache_file.exists() and cache_file.stat().st_size > 0:
+            return cache_file.read_bytes()
+    except OSError:
+        pass
+    pdf = qsvc.html_to_pdf(html_doc, _report_browser_executable())
+    try:
+        QUOTE_PDF_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        for old_file in QUOTE_PDF_CACHE_DIR.glob(f"q{quote_id}_*.pdf"):
+            old_file.unlink(missing_ok=True)
+        tmp_file = cache_file.with_suffix(".tmp")
+        tmp_file.write_bytes(pdf)
+        os.replace(tmp_file, cache_file)
+    except OSError:
+        pass
+    return pdf
 
 
 def _quote_filename(r):
@@ -5074,21 +5459,25 @@ def _cloudflared_url():
             size = fh.tell()
             fh.seek(max(0, size - 200_000))
             text = fh.read().decode("utf-8", errors="ignore")
-        found = re.findall(r"https://[a-z0-9-]+\.trycloudflare\.com", text)
-        _CLOUDFLARED_CACHE.update({"mtime": mtime, "url": found[-1] if found else ""})
+        found = list(re.finditer(r"https://[a-z0-9-]+\.trycloudflare\.com", text))
+        url = found[-1].group(0) if found else ""
+        if url:
+            # تجاهل الرابط إذا توقف النفق أو رفضه Cloudflare بعد ظهوره (رابط ميت).
+            tail = text[found[-1].end():]
+            if ("graceful shutdown" in tail or "Tunnel not found" in tail
+                    or time.time() - mtime > 3600 and "Registered tunnel connection" not in tail):
+                url = ""
+        _CLOUDFLARED_CACHE.update({"mtime": mtime, "url": url})
         return _CLOUDFLARED_CACHE["url"]
     except Exception:
         return ""
 
 
 def _public_base_url():
-    """الرابط العام للنظام بالترتيب: الإعدادات ← Cloudflare Tunnel ← Tailscale Funnel ← رابط الطلب الحالي."""
+    """الرابط العام للنظام بالترتيب: الإعدادات ← Tailscale Funnel (الرابط الثابت) ← Cloudflare Tunnel ← رابط الطلب الحالي."""
     base = (get_setting("quote_public_base_url") or "").strip()
     if base:
         return base.rstrip("/")
-    cf = _cloudflared_url()
-    if cf:
-        return cf
     if request.host.endswith(".ts.net"):
         return request.host_url.rstrip("/")
     if time.time() - _PUBLIC_BASE_CACHE["at"] > 600:
@@ -5097,7 +5486,7 @@ def _public_base_url():
         except Exception:
             _PUBLIC_BASE_CACHE["url"] = ""
         _PUBLIC_BASE_CACHE["at"] = time.time()
-    return _PUBLIC_BASE_CACHE["url"] or request.host_url.rstrip("/")
+    return _PUBLIC_BASE_CACHE["url"] or _cloudflared_url() or request.host_url.rstrip("/")
 
 
 def _quote_public_url(r, pdf=False):
@@ -5179,6 +5568,7 @@ def _quote_form_context(quote, values):
         "reject_reasons": QUOTE_REJECT_REASONS,
         "email_subject": f"عرض سعر نظام {quote.get('product')} — {quote.get('company_name')}" if quote else "",
         "pdf_filename": _quote_filename(quote) if quote else "",
+        "quote_cc": ", ".join(_quote_email_cc()),
     }
 
 
@@ -5379,14 +5769,39 @@ def quote_public_page(token):
     )
 
 
+# حد بسيط لطلبات ملف PDF العام (بدون تسجيل دخول): 20 طلبًا في الدقيقة لكل رابط.
+_public_pdf_hits = {}
+_public_pdf_lock = threading.Lock()
+PUBLIC_PDF_MAX_PER_MINUTE = 20
+
+
+def _public_pdf_allow(ip, token):
+    now = time.time()
+    key = (token or "")[:64]
+    with _public_pdf_lock:
+        if len(_public_pdf_hits) > 2000:
+            for k in [k for k, v in _public_pdf_hits.items() if not v or v[-1] < now - 60]:
+                _public_pdf_hits.pop(k, None)
+        recent = [t for t in _public_pdf_hits.get(key, []) if t > now - 60]
+        allowed = len(recent) < PUBLIC_PDF_MAX_PER_MINUTE
+        if allowed:
+            recent.append(now)
+        _public_pdf_hits[key] = recent
+    return allowed
+
+
 @app.get("/q/<token>/pdf")
 def quote_public_pdf(token):
     row = _quote_by_token(token)
+    if not _public_pdf_allow(request.remote_addr, token):
+        return Response("طلبات كثيرة خلال وقت قصير، حاول بعد دقيقة.", status=429, mimetype="text/plain; charset=utf-8",
+                        headers={"Retry-After": "60"})
     try:
         pdf = _quote_pdf_bytes(row)
     except Exception as exc:
         print("Public quote PDF error:", exc)
-        return Response("تعذر تجهيز الملف حاليًا، حاول بعد قليل.", status=503, mimetype="text/plain; charset=utf-8")
+        return Response("تعذر تجهيز الملف حاليًا، حاول بعد قليل.", status=503, mimetype="text/plain; charset=utf-8",
+                        headers={"Retry-After": "30"})
     return send_file(io.BytesIO(pdf), mimetype="application/pdf",
                      as_attachment=request.args.get("download") == "1",
                      download_name=_quote_filename(row))
@@ -5417,7 +5832,9 @@ def quote_public_respond(token):
         abort(400)
     if note:
         summary += f" — ملاحظة: {note}"
-    ip = (request.headers.get("X-Forwarded-For") or request.remote_addr or "").split(",")[0].strip()[:64]
+    # remote_addr صحيح في الحالتين: مباشر، أو خلف البوابة عبر ProxyFix (APP_BEHIND_PROXY=1).
+    # قراءة X-Forwarded-For مباشرة كانت تسمح لأي عميل بتزوير العنوان المسجّل.
+    ip = (request.remote_addr or "")[:64]
     updated = execute("""
         UPDATE dbo.Quotations
         SET Status=?, ResponseAt=SYSDATETIME(), ResponseName=?, ResponseReason=?, ResponseNote=?, ResponseIp=?,
@@ -5446,18 +5863,20 @@ def quote_send_email(quote_id):
     quote = _quote_get(quote_id)
     recipient = (request.form.get("recipient") or quote.get("email") or "").strip()
     subject = (request.form.get("subject") or "").strip() or f"عرض سعر نظام {quote['product']} — {quote['company_name']}"
-    body = (request.form.get("message") or "").strip() or _quote_share_text(quote, respond_link=_quote_public_url(quote))
+    body = ""  # رسالة البريد = قالب الشركة + التوقيع فقط (بدون نص إضافي)
     try:
         pdf = _quote_pdf_bytes(quote)
     except Exception as exc:
         flash(f"تعذر إنشاء ملف PDF: {exc}", "error")
         return redirect(url_for("quote_edit", quote_id=quote_id))
-    ok, message = qsvc.send_email_with_pdf(recipient, subject, body, pdf, _quote_filename(quote))
+    cc_list = _quote_email_cc((request.form.get("cc") or "").strip())
+    text, html, images = _quote_email_html(quote, body)
+    ok, message = qsvc.send_quote_email(recipient, cc_list, subject, text, html, images, pdf, _quote_filename(quote))
     if ok:
         if recipient and recipient != (quote.get("email") or ""):
             execute("UPDATE dbo.Quotations SET Email=? WHERE Id=?", (recipient, quote_id))
         _quote_mark_sent(quote, "email", f"إرسال عرض السعر بالبريد إلى {recipient}")
-        flash(f"تم إرسال عرض السعر إلى {recipient}.", "success")
+        flash(f"تم إرسال عرض السعر إلى {recipient}" + (f" (نسخة إلى: {', '.join(cc_list)})" if cc_list else "") + ".", "success")
     else:
         flash(message, "error")
     return redirect(url_for("quote_edit", quote_id=quote_id))
@@ -5519,15 +5938,40 @@ def _quote_save_pdf(row, subfolder="files"):
     return path
 
 
-def _quote_build_eml(row, to, subject, message):
-    from email.message import EmailMessage
-    msg = EmailMessage()
-    msg["X-Unsent"] = "1"  # يجعل Outlook يفتحها كرسالة جديدة قابلة للتعديل والإرسال
-    if to:
-        msg["To"] = to
-    msg["Subject"] = subject or f"عرض سعر نظام {row['product']} — {row['company_name']}"
-    msg.set_content(message or _quote_share_text(row, respond_link=_quote_public_url(row)))
-    msg.add_attachment(_quote_pdf_bytes(row), maintype="application", subtype="pdf", filename=_quote_filename(row))
+
+def _quote_email_cc(extra=""):
+    """النسخ الثابتة من الإعدادات + أي عناوين أُدخلت وقت الإرسال."""
+    return qsvc.split_emails(get_setting("quote_email_cc"), extra)
+
+
+
+def _quote_email_html(row, message, preview=False):
+    """رسالة البريد بقالب الشركة (البطاقة + التوقيع). preview=True يضمّن الصور كـ data: للمعاينة."""
+    images = qsvc.email_images()
+    if preview:
+        import base64 as _b64
+        img = {k: "data:image/png;base64," + _b64.b64encode(v).decode() for k, v in images.items()}
+    else:
+        img = {k: f"cid:{k}" for k in images}
+    signature = [l.strip() for l in (get_setting("quote_email_signature") or "").splitlines() if l.strip()]
+    lines = [l.rstrip() for l in (message or "").splitlines()]
+    while lines and not lines[-1]:
+        lines.pop()
+    social = [(k, (get_setting("quote_" + k) or "").strip()) for k in ("social_linkedin", "social_facebook", "social_twitter") if k in images]
+    html = render_template("quote_email.html", q=row, co=_quote_company(), img=img,
+                           message_lines=lines, signature_lines=signature, social=social)
+    text = (message or "").strip() + ("\n\n" + "\n".join(signature) if signature else "")
+    return text, html, images
+
+
+def _quote_build_eml(row, to, subject, message, cc=""):
+    text, html, images = _quote_email_html(row, message)
+    msg = qsvc.build_quote_mime({
+        "X-Unsent": "1",  # يجعل Outlook يفتحها كرسالة جديدة قابلة للتعديل والإرسال
+        "To": to,
+        "Cc": ", ".join(_quote_email_cc(cc)),
+        "Subject": subject or f"عرض سعر نظام {row['product']} — {row['company_name']}",
+    }, text, html, images, _quote_pdf_bytes(row), _quote_filename(row))
     return msg.as_bytes()
 
 
@@ -5545,9 +5989,13 @@ def _open_on_this_pc(target):
 @require_permission("quotes.send")
 def quote_local_email_draft(quote_id):
     row = _quote_get(quote_id)
+    if not LOCAL_DESKTOP:
+        # على السيرفر السحابي: الواجهة تحمّل ملف .eml على جهاز المستخدم بدلًا من ذلك
+        return jsonify(ok=False, message="")
     to = (request.form.get("to") or "").strip()
     try:
-        data = _quote_build_eml(row, to, (request.form.get("subject") or "").strip(), (request.form.get("message") or "").strip())
+        data = _quote_build_eml(row, to, (request.form.get("subject") or "").strip(), (request.form.get("message") or "").strip(),
+                                (request.form.get("cc") or "").strip())
         folder = QUOTE_FILES_DIR / "drafts"
         folder.mkdir(parents=True, exist_ok=True)
         path = folder / f"quote_{row['id']}_{datetime.now():%Y%m%d_%H%M%S}.eml"
@@ -5568,9 +6016,22 @@ def quote_local_email_draft(quote_id):
 def quote_email_eml(quote_id):
     row = _quote_get(quote_id)
     data = _quote_build_eml(row, (request.args.get("to") or "").strip(),
-                            (request.args.get("subject") or "").strip(), (request.args.get("message") or "").strip())
+                            (request.args.get("subject") or "").strip(), (request.args.get("message") or "").strip(),
+                            (request.args.get("cc") or "").strip())
     return send_file(io.BytesIO(data), mimetype="message/rfc822", as_attachment=True,
                      download_name=_quote_filename(row)[:-4] + ".eml")
+
+
+
+@app.route("/quotes/<int:quote_id>/email-preview", methods=["GET", "POST"])
+@login_required
+@require_permission("quotes.view")
+def quote_email_preview(quote_id):
+    """معاينة رسالة البريد كما ستظهر للعميل (القالب + التوقيع)."""
+    row = _quote_get(quote_id)
+    message = (request.values.get("message") or "").strip()
+    _text, html, _images = _quote_email_html(row, message, preview=True)
+    return Response(html, mimetype="text/html")
 
 
 @app.post("/quotes/<int:quote_id>/mark-sent")
@@ -5591,6 +6052,9 @@ def quote_mark_sent(quote_id):
 @require_permission("quotes.send")
 def quote_local_clipboard(quote_id):
     row = _quote_get(quote_id)
+    if not LOCAL_DESKTOP:
+        # على السيرفر السحابي: الواجهة تحمّل ملف PDF على جهاز المستخدم بدلًا من ذلك
+        return jsonify(ok=False, message="")
     phone = (request.form.get("phone") or "").strip()
     try:
         path = _quote_save_pdf(row)
@@ -5752,6 +6216,758 @@ def quote_delete(quote_id):
     audit("حذف عرض سعر", "quotes", quote_id, quote.get("company_name"))
     flash("تم حذف عرض السعر.", "success")
     return redirect(url_for("quotes"))
+
+
+
+BROADCAST_KINDS = {
+    "update": {
+        "label": "تحديث مجدول للنظام",
+        "subject": "إشعار تحديث نظام {النظام}",
+        "body": "نود إعلامكم بأنه سيتم تحديث نظام {النظام} يوم {التاريخ} {الوقت}، "
+                "وقد تتوقف الخدمة مؤقتًا خلال فترة التحديث. نعتذر عن أي إزعاج، وشكرًا لتفهمكم.",
+    },
+    "emergency": {
+        "label": "صيانة طارئة / ضغط على النظام",
+        "subject": "تنبيه: صيانة طارئة على نظام {النظام}",
+        "body": "نود إعلامكم بأن نظام {النظام} يشهد حاليًا ضغطًا مرتفعًا ويخضع لأعمال صيانة طارئة {الوقت}، "
+                "وقد تلاحظون بطئًا أو توقفًا مؤقتًا في الخدمة. فريقنا يعمل على استعادة الخدمة بأسرع وقت، "
+                "وسنوافيكم فور الانتهاء. نعتذر عن أي إزعاج.",
+    },
+    "restored": {
+        "label": "عودة الخدمة بعد التحديث/الصيانة",
+        "subject": "عودة نظام {النظام} للعمل",
+        "body": "نود إفادتكم بأنه تم الانتهاء من أعمال التحديث/الصيانة وعودة نظام {النظام} للعمل بشكل طبيعي. "
+                "شكرًا لتفهمكم وصبركم.",
+    },
+    "custom": {
+        "label": "رسالة مخصصة — تحديث منظومة رصد السحابية",
+        "subject": "إشعار تحديث منظومة رصد السحابية",
+        "body": "السلام عليكم ورحمة الله وبركاته،\n"
+                "حرصًا منا على تقديم أفضل تجربة لكم، نود إعلامكم بأنه سيتم إجراء تحديثات تحسينية على "
+                "منظومة رصد السحابية يوم {التاريخ} {الوقت}، وقد تتوقف بعض الخدمات مؤقتًا خلال فترة التحديث.\n"
+                "وسنقوم بإشعاركم فور عودة الخدمة.\n"
+                "نعتذر عن أي إزعاج قد يسببه ذلك، ونشكر لكم تفهمكم وثقتكم الدائمة.",
+    },
+}
+
+
+
+BROADCAST_STATES = {"active": "الاشتراكات السارية فقط", "all": "كل المشتركين", "expired": "المنتهية فقط"}
+
+
+
+_AR_WEEKDAYS = ["الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"]
+
+
+
+_broadcast_running = set()
+
+
+
+_broadcast_lock = threading.Lock()
+
+
+
+def _ar_time(value):
+    try:
+        h, m = [int(x) for x in str(value).split(":")[:2]]
+    except (TypeError, ValueError):
+        return ""
+    suffix = "صباحًا" if h < 12 else "مساءً"
+    return f"{(h % 12) or 12}:{m:02d} {suffix}"
+
+
+
+def _broadcast_date_text(raw):
+    d = safe_date(raw)
+    if not d:
+        return ""
+    return f"{_AR_WEEKDAYS[d.weekday()]} {d.day} {qsvc.AR_MONTHS[d.month - 1]} {d.year}"
+
+
+
+def _broadcast_time_text(time_from, time_to):
+    a, b = _ar_time(time_from), _ar_time(time_to)
+    if a and b:
+        return f"من الساعة {a} حتى الساعة {b}"
+    if a:
+        return f"ابتداءً من الساعة {a}"
+    return ""
+
+
+
+def _broadcast_fill(text, values):
+    for key, val in values.items():
+        text = text.replace("{" + key + "}", val or "")
+    text = re.sub(r"[ \t]{2,}", " ", text)
+    text = re.sub(r" +([،,.])", r"\1", text)
+    return text.strip()
+
+
+
+def _split_emails(raw):
+    out = []
+    for part in re.split(r"[;,\s]+", str(raw or "")):
+        part = part.strip().strip("<>").lower()
+        if re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", part):
+            out.append(part)
+    return out
+
+
+
+BROADCAST_COUNTRY_CODES = [
+    ("966", "السعودية"), ("971", "الإمارات"), ("965", "الكويت"), ("973", "البحرين"), ("974", "قطر"),
+    ("968", "عُمان"), ("20", "مصر"), ("249", "السودان"), ("962", "الأردن"), ("964", "العراق"),
+    ("963", "سوريا"), ("961", "لبنان"), ("967", "اليمن"), ("970", "فلسطين"), ("212", "المغرب"),
+    ("213", "الجزائر"), ("216", "تونس"), ("218", "ليبيا"), ("90", "تركيا"), ("92", "باكستان"),
+    ("91", "الهند"), ("880", "بنغلاديش"), ("63", "الفلبين"), ("62", "إندونيسيا"), ("44", "بريطانيا"),
+    ("1", "أمريكا / كندا"),
+]
+
+
+
+def _manual_phones(raw, country_code):
+    """أرقام مكتوبة يدويًا (رقم بكل سطر أو مفصولة بفاصلة). الرقم الذي يبدأ بـ + أو 00
+    يُعامل كرقم دولي كما هو، وغيره يُضاف له مفتاح الدولة المختار (مع حذف الصفر الأول)."""
+    cc = "".join(ch for ch in str(country_code or "966") if ch.isdigit()) or "966"
+    out = []
+    for part in re.split(r"[\n;,،/]+", str(raw or "")):
+        part = part.strip()
+        if not part:
+            continue
+        digits = "".join(ch for ch in part if ch.isdigit())
+        if part.startswith("+"):
+            pass
+        elif digits.startswith("00"):
+            digits = digits[2:]
+        elif digits.startswith(cc) and len(digits) > len(cc) + 7:
+            pass
+        else:
+            digits = cc + digits.lstrip("0")
+        if 9 <= len(digits) <= 15 and digits not in out:
+            out.append(digits)
+    return out
+
+
+
+def _split_phones(raw, cc=None):
+    out = []
+    cc = cc or get_setting("default_country_code", "966") or "966"
+    for part in re.split(r"[;,/]+", str(raw or "")):
+        digits = nsvc.normalize_phone(part, cc)
+        if len(digits) >= 9:
+            out.append(digits)
+    return out
+
+
+
+def _broadcast_clients(product="", state="active", customer_type="RASD", client_ids=None):
+    """يرجع المشتركين المطابقين مع بريدهم وجوالاتهم (العميل + جهات الاتصال)."""
+    where = ["c.CustomerType=?"]
+    params = [customer_type]
+    if product:
+        where.append("s.Product=?")
+        params.append(product)
+    if state == "active":
+        where.append("ISNULL(s.SourceStatus,N'') NOT IN (N'منتهي',N'محذوف') AND (s.EndDate IS NULL OR s.EndDate>=?)")
+        params.append(date.today())
+    elif state == "expired":
+        where.append("(ISNULL(s.SourceStatus,N'') IN (N'منتهي',N'محذوف') OR (s.EndDate IS NOT NULL AND s.EndDate<?))")
+        params.append(date.today())
+    rows = fetchall(f"""
+        SELECT c.Id AS id, c.CompanyName AS company_name, c.Email AS email, c.Mobile AS mobile,
+               c.AccountOwner AS account_owner, s.Product AS product
+        FROM dbo.Clients c INNER JOIN dbo.Subscriptions s ON s.ClientId=c.Id
+        WHERE {' AND '.join(where)}
+        ORDER BY c.CompanyName
+    """, tuple(params))
+    wanted = {int(x) for x in client_ids} if client_ids is not None else None
+    clients = {}
+    for r in rows:
+        if wanted is not None and int(r["id"]) not in wanted:
+            continue
+        c = clients.setdefault(r["id"], {
+            "id": r["id"], "company_name": r["company_name"], "account_owner": r["account_owner"],
+            "products": [], "emails": _split_emails(r["email"]), "phones": _split_phones(r["mobile"]),
+            "contact_emails": [], "contact_phones": [],
+        })
+        if r["product"] and r["product"] not in c["products"]:
+            c["products"].append(r["product"])
+    if clients:
+        for ct in fetchall("SELECT ClientId AS cid, Email AS email, Mobile AS mobile FROM dbo.ClientContacts"):
+            c = clients.get(ct["cid"])
+            if not c:
+                continue
+            for e in _split_emails(ct["email"]):
+                if e not in c["emails"] and e not in c["contact_emails"]:
+                    c["contact_emails"].append(e)
+            for p in _split_phones(ct["mobile"]):
+                if p not in c["phones"] and p not in c["contact_phones"]:
+                    c["contact_phones"].append(p)
+    return list(clients.values())
+
+
+
+def _broadcast_product_options():
+    try:
+        return [r["p"] for r in fetchall(
+            "SELECT DISTINCT Product AS p FROM dbo.Subscriptions WHERE Product IS NOT NULL AND Product<>N'' ORDER BY Product")]
+    except Exception:
+        return []
+
+
+
+def _broadcast_email_body(company, body):
+    sender_name = nsvc._settings().get("smtp_sender_name") or "إدارة الحلول الرقمية ونجاح العملاء"
+    greeting = f"عميلنا العزيز {company}،" if company else "عميلنا العزيز،"
+    return f"{greeting}\n\n{body}\n\nمع خالص التحية،\n{sender_name}"
+
+
+
+def _broadcast_wa_link(phone, company, body):
+    return f"https://wa.me/{phone}?text={quote(_broadcast_email_body(company, body))}"
+
+
+
+def _broadcast_worker(campaign_id):
+    try:
+        camp = fetchone("SELECT Id AS id, Subject AS subject, Body AS body FROM dbo.BroadcastCampaigns WHERE Id=?", (campaign_id,))
+        if not camp:
+            return
+        cfg = nsvc._settings()
+        smtp = nsvc.SmtpSession(cfg)
+        pending = fetchall("""
+            SELECT Id AS id, ClientId AS client_id, CompanyName AS company, Product AS product,
+                   Channel AS channel, Recipient AS recipient
+            FROM dbo.BroadcastRecipients WHERE CampaignId=? AND Status=N'pending'
+              AND Channel IN (N'email', N'whatsapp') ORDER BY Id
+        """, (campaign_id,))
+        try:
+            for r in pending:
+                values = {"اسم العميل": r["company"] or "", "النظام": r["product"] or ""}
+                subject = _broadcast_fill(camp["subject"], values)
+                body = _broadcast_fill(camp["body"], values)
+                try:
+                    if r["channel"] == "email":
+                        ok, detail = smtp.send(r["recipient"], subject, _broadcast_email_body(r["company"] or "", body))
+                        time.sleep(0.3)
+                    else:
+                        ok, detail = nsvc.send_whatsapp_notice(cfg, r["recipient"], r["company"] or "الكريم", body)
+                        time.sleep(0.15)
+                except Exception as exc:
+                    ok, detail = False, f"{type(exc).__name__}: {exc}"
+                execute(
+                    "UPDATE dbo.BroadcastRecipients SET Status=?, Detail=?, SentAt=SYSDATETIME() WHERE Id=?",
+                    ("sent" if ok else "failed", (detail or "")[:2000], r["id"]),
+                )
+        finally:
+            smtp.close()
+        _broadcast_refresh_status(campaign_id)
+        # ملاحظة في ملف كل عميل وصله الإشعار (مرة واحدة لكل عميل في الحملة)
+        try:
+            done = fetchall("""
+                SELECT ClientId AS cid, MAX(r.CompanyName) AS company, MAX(r.Product) AS product, STUFF((SELECT DISTINCT N'، ' + x.Channel FROM dbo.BroadcastRecipients x
+                       WHERE x.CampaignId=r.CampaignId AND x.ClientId=r.ClientId AND x.Status=N'sent'
+                       FOR XML PATH('')), 1, 2, N'') AS chans
+                FROM dbo.BroadcastRecipients r
+                WHERE r.CampaignId=? AND r.Status=N'sent' AND r.ClientId IS NOT NULL
+                GROUP BY r.CampaignId, r.ClientId
+            """, (campaign_id,))
+            notes = [("INSERT INTO dbo.ClientNotes(ClientId,UserId,Body) VALUES(?,?,?)",
+                      (d["cid"], None, f"تم إرسال إشعار: {_broadcast_fill(camp['subject'], {'اسم العميل': d.get('company') or '', 'النظام': d.get('product') or ''})} ({(d['chans'] or '').replace('email', 'بريد').replace('whatsapp', 'واتساب')})"))
+                     for d in done]
+            execute_many(notes)
+        except Exception:
+            traceback.print_exc()
+    except Exception:
+        traceback.print_exc()
+        try:
+            execute("UPDATE dbo.BroadcastCampaigns SET Status=N'توقف بخطأ' WHERE Id=?", (campaign_id,))
+        except Exception:
+            pass
+    finally:
+        with _broadcast_lock:
+            _broadcast_running.discard(campaign_id)
+
+
+
+def _broadcast_refresh_status(campaign_id):
+    """مكتمل لما ما يبقى شي — أو "بانتظار واتساب يدوي" لو باقي محادثات واتساب تُفتح يدويًا."""
+    left = fetchone("""
+        SELECT SUM(CASE WHEN Status=N'pending' AND Channel=N'whatsapp_link' THEN 1 ELSE 0 END) AS links
+        FROM dbo.BroadcastRecipients WHERE CampaignId=?
+    """, (campaign_id,)) or {}
+    if int(left.get("links") or 0):
+        execute("UPDATE dbo.BroadcastCampaigns SET Status=N'بانتظار واتساب يدوي' WHERE Id=?", (campaign_id,))
+    else:
+        execute("UPDATE dbo.BroadcastCampaigns SET Status=N'مكتمل', FinishedAt=SYSDATETIME() WHERE Id=?", (campaign_id,))
+
+
+
+def _start_broadcast(campaign_id):
+    with _broadcast_lock:
+        if campaign_id in _broadcast_running:
+            return False
+        _broadcast_running.add(campaign_id)
+    threading.Thread(target=_broadcast_worker, args=(campaign_id,), name=f"DS-Broadcast-{campaign_id}", daemon=True).start()
+    return True
+
+
+
+def _broadcast_counts(campaign_id):
+    row = fetchone("""
+        SELECT COUNT(*) AS total,
+               SUM(CASE WHEN Status=N'sent' THEN 1 ELSE 0 END) AS sent,
+               SUM(CASE WHEN Status=N'failed' THEN 1 ELSE 0 END) AS failed,
+               SUM(CASE WHEN Status=N'pending' AND Channel<>N'whatsapp_link' THEN 1 ELSE 0 END) AS pending,
+               SUM(CASE WHEN Status=N'pending' AND Channel=N'whatsapp_link' THEN 1 ELSE 0 END) AS links
+        FROM dbo.BroadcastRecipients WHERE CampaignId=?
+    """, (campaign_id,)) or {}
+    return {k: int(row.get(k) or 0) for k in ("total", "sent", "failed", "pending", "links")}
+
+
+
+@app.get("/broadcasts")
+@login_required
+@require_permission("clients.contact")
+def broadcasts():
+    product = (request.args.get("product") or "").strip()
+    state = request.args.get("state") if request.args.get("state") in BROADCAST_STATES else "active"
+    customer_type = "ODOO" if request.args.get("customer_type") == "ODOO" else "RASD"
+    clients = _broadcast_clients(product, state, customer_type)
+    try:
+        campaigns = fetchall("""
+            SELECT TOP 15 b.Id AS id, b.Kind AS kind, b.Subject AS subject, b.Channels AS channels, b.Status AS status,
+                   b.CreatedAt AS created_at, u.Name AS created_by,
+                   (SELECT COUNT(*) FROM dbo.BroadcastRecipients r WHERE r.CampaignId=b.Id AND r.Status=N'sent') AS sent,
+                   (SELECT COUNT(*) FROM dbo.BroadcastRecipients r WHERE r.CampaignId=b.Id AND r.Status=N'failed') AS failed,
+                   (SELECT COUNT(*) FROM dbo.BroadcastRecipients r WHERE r.CampaignId=b.Id) AS total
+            FROM dbo.BroadcastCampaigns b LEFT JOIN dbo.Users u ON u.Id=b.CreatedBy
+            ORDER BY b.Id DESC
+        """)
+    except Exception:
+        campaigns = []
+    return render_template(
+        "broadcasts.html", clients=clients, products=_broadcast_product_options(), product=product,
+        state=state, states=BROADCAST_STATES, customer_type=customer_type, kinds=BROADCAST_KINDS,
+        channels=nsvc.channel_status(), campaigns=campaigns, today=date.today().isoformat(),
+        country_codes=BROADCAST_COUNTRY_CODES, default_cc=get_setting("default_country_code", "966") or "966",
+    )
+
+
+
+def _broadcast_form_texts():
+    kind = request.form.get("kind") if request.form.get("kind") in BROADCAST_KINDS else "custom"
+    values = {
+        "التاريخ": _broadcast_date_text(request.form.get("notice_date")),
+        "الوقت": _broadcast_time_text(request.form.get("time_from"), request.form.get("time_to")),
+    }
+    subject = _broadcast_fill((request.form.get("subject") or "").strip(), values)[:300]
+    body = _broadcast_fill((request.form.get("body") or "").strip(), values)
+    return kind, subject, body
+
+
+
+@app.post("/broadcasts/send")
+@login_required
+@require_permission("clients.contact")
+def broadcasts_send():
+    kind, subject, body = _broadcast_form_texts()
+    product = (request.form.get("product") or "").strip()
+    state = request.form.get("state") if request.form.get("state") in BROADCAST_STATES else "active"
+    customer_type = "ODOO" if request.form.get("customer_type") == "ODOO" else "RASD"
+    wa_mode = request.form.get("wa_mode") if request.form.get("wa_mode") in ("api", "link") else ""
+    channels = (["email"] if request.form.get("send_email") == "1" else []) + \
+               ({"api": ["whatsapp"], "link": ["whatsapp_link"]}.get(wa_mode, []))
+    include_contacts = request.form.get("include_contacts") == "1"
+    manual_phones = _manual_phones(request.form.get("manual_phones"), request.form.get("country_code"))
+    manual_emails = _split_emails(request.form.get("manual_emails"))
+    manual_name = (request.form.get("manual_name") or "").strip()[:200]
+    manual_product = (request.form.get("manual_product") or "").strip() or product or \
+        next(iter(_broadcast_product_options()), "")
+    import_rows = _broadcast_form_import_rows(request.form.get("country_code"), manual_product)
+    back = url_for("broadcasts", product=product, state=state, customer_type=customer_type)
+    try:
+        client_ids = [int(x) for x in request.form.getlist("client_ids")]
+    except ValueError:
+        client_ids = []
+    if not subject or not body:
+        flash("اكتب عنوان الإشعار ونصه قبل الإرسال.", "error")
+        return redirect(back)
+    if not channels:
+        flash("اختر قناة إرسال واحدة على الأقل (البريد أو واتساب).", "error")
+        return redirect(back)
+    if not client_ids and not manual_phones and not manual_emails and not import_rows:
+        flash("لم يتم تحديد أي مشترك ولا رقم/بريد مباشر.", "error")
+        return redirect(back)
+    status = nsvc.channel_status()
+    not_ready = [("البريد" if c == "email" else "واتساب") + ": ينقص " + "، ".join(status[c]["missing"])
+                 for c in channels if c in status and not status[c]["ready"]]
+    if not_ready:
+        flash("لا يمكن الإرسال قبل إكمال إعدادات القناة — " + " | ".join(not_ready), "error")
+        return redirect(back)
+
+    clients = _broadcast_clients(product, state, customer_type, client_ids=client_ids) if client_ids else []
+    rows, seen = [], set()
+    wa_channel = "whatsapp" if "whatsapp" in channels else ("whatsapp_link" if "whatsapp_link" in channels else "")
+    for c in clients:
+        prod = product or " و".join(c["products"])
+        if "email" in channels:
+            for e in c["emails"] + (c["contact_emails"] if include_contacts else []):
+                if ("email", e) not in seen:
+                    seen.add(("email", e))
+                    rows.append((c["id"], c["company_name"], prod, "email", e))
+        if wa_channel:
+            for p in c["phones"] + (c["contact_phones"] if include_contacts else []):
+                if ("wa", p) not in seen:
+                    seen.add(("wa", p))
+                    rows.append((c["id"], c["company_name"], prod, wa_channel, p))
+    # أرقام وإيميلات مكتوبة يدويًا (غير مرتبطة بعميل مسجل)
+    if wa_channel:
+        for p in manual_phones:
+            if ("wa", p) not in seen:
+                seen.add(("wa", p))
+                rows.append((None, manual_name, manual_product, wa_channel, p))
+    if "email" in channels:
+        for e in manual_emails:
+            if ("email", e) not in seen:
+                seen.add(("email", e))
+                rows.append((None, manual_name, manual_product, "email", e))
+    # قائمة مستوردة من ملف — كل صف باسمه
+    for r in import_rows:
+        if wa_channel and r["phone"] and ("wa", r["phone"]) not in seen:
+            seen.add(("wa", r["phone"]))
+            rows.append((None, r["name"], r["product"], wa_channel, r["phone"]))
+        if "email" in channels and r["email"] and ("email", r["email"]) not in seen:
+            seen.add(("email", r["email"]))
+            rows.append((None, r["name"], r["product"], "email", r["email"]))
+    if not rows:
+        flash("لا يوجد بريد أو جوال صالح للقنوات المختارة (تأكد من الأرقام ومفتاح الدولة).", "error")
+        return redirect(back)
+
+    me = current_user()
+    with connect() as con:
+        cur = con.cursor()
+        cur.execute("""
+            INSERT INTO dbo.BroadcastCampaigns(Kind,Subject,Body,Channels,ProductFilter,CreatedBy)
+            OUTPUT INSERTED.Id VALUES(?,?,?,?,?,?)
+        """, (kind, subject, body, ",".join(channels), product or None, me["id"] if me else None))
+        campaign_id = int(cur.fetchone()[0])
+        cur.fast_executemany = False
+        cur.executemany(
+            "INSERT INTO dbo.BroadcastRecipients(CampaignId,ClientId,CompanyName,Product,Channel,Recipient) VALUES(?,?,?,?,?,?)",
+            [(campaign_id,) + r for r in rows],
+        )
+        con.commit()
+    audit("إرسال إشعار جماعي للمشتركين", "broadcast", campaign_id,
+          f"{subject} — {len(clients)} مشترك + {len(manual_phones) + len(manual_emails)} مباشر + {len(import_rows)} من ملف، {len(rows)} رسالة ({','.join(channels)})")
+    auto_rows = [r for r in rows if r[3] != "whatsapp_link"]
+    link_rows = [r for r in rows if r[3] == "whatsapp_link"]
+    # رقم واحد فقط بواتساب العادي: نفتح المحادثة مباشرة بدون المرور بصفحة الحملة
+    if len(rows) == 1 and link_rows:
+        cid, company, prod, _ch, phone = link_rows[0]
+        execute("UPDATE dbo.BroadcastRecipients SET Status=N'sent', Detail=N'فُتحت محادثة واتساب', SentAt=SYSDATETIME() "
+                "WHERE CampaignId=?", (campaign_id,))
+        _broadcast_refresh_status(campaign_id)
+        return redirect(_broadcast_wa_link(phone, company or "", _broadcast_fill(body, {"اسم العميل": company or "", "النظام": prod or ""})))
+    if auto_rows:
+        _start_broadcast(campaign_id)
+    else:
+        _broadcast_refresh_status(campaign_id)
+    msg = f"تم تجهيز الإشعار: {len(rows)} رسالة."
+    if link_rows:
+        msg += f" منها {len(link_rows)} واتساب يدوي — اضغط \"فتح التالي\" لإرسالها واحدة واحدة."
+    flash(msg, "success")
+    return redirect(url_for("broadcast_detail", campaign_id=campaign_id))
+
+
+
+@app.post("/broadcasts/test")
+@login_required
+@require_permission("clients.contact")
+def broadcasts_test():
+    """إرسال تجريبي لبريدك/جوالك للتأكد من الإعدادات وشكل الرسالة قبل الإرسال للمشتركين."""
+    _kind, subject, body = _broadcast_form_texts()
+    product = (request.form.get("product") or "").strip() or "رصد التواجد"
+    values = {"اسم العميل": "عميل تجريبي", "النظام": product}
+    subject, body = _broadcast_fill(subject or "رسالة تجريبية", values), _broadcast_fill(body or "رسالة تجريبية من DS.", values)
+    cfg = nsvc._settings()
+    results = []
+    test_email = (request.form.get("test_email") or "").strip()
+    test_phone = (request.form.get("test_phone") or "").strip()
+    if not test_email and not test_phone:
+        return jsonify(ok=False, results=[{"channel": "—", "ok": False, "detail": "اكتب بريدًا أو جوالًا للتجربة."}])
+    if test_email:
+        smtp = nsvc.SmtpSession(cfg)
+        try:
+            ok, detail = smtp.send(test_email, "[تجربة] " + subject, _broadcast_email_body("عميل تجريبي", body))
+        finally:
+            smtp.close()
+        results.append({"channel": "البريد", "ok": ok, "detail": detail})
+    if test_phone:
+        phones = _manual_phones(test_phone, request.form.get("country_code"))
+        if request.form.get("wa_mode") == "link":
+            return jsonify(ok=True, results=results, wa_link=_broadcast_wa_link(phones[0], "عميل تجريبي", body) if phones else "")
+        ok, detail = nsvc.send_whatsapp_notice(cfg, phones[0] if phones else "", "عميل تجريبي", body)
+        results.append({"channel": "واتساب", "ok": ok, "detail": detail})
+    return jsonify(ok=all(r["ok"] for r in results), results=results)
+
+
+# ===== استيراد قائمة مستلمين من ملف Excel (اسم + جوال + بريد) =====
+BROADCAST_IMPORT_MAX_ROWS = 5000
+
+
+
+_IMPORT_HEADERS = {
+    "name": ("اسم العميل", "الاسم", "العميل", "اسم", "name", "customer", "client", "company"),
+    "phone": ("رقم الجوال", "الجوال", "جوال", "رقم", "الهاتف", "واتساب", "phone", "mobile", "whatsapp"),
+    "email": ("البريد الإلكتروني", "البريد", "الإيميل", "ايميل", "إيميل", "email", "e-mail", "mail"),
+    "product": ("النظام", "المنتج", "product", "system"),
+}
+
+
+
+_IMPORT_SAMPLE_ROWS = {("مؤسسة المثال التجارية", "0501234567"), ("شركة النموذج", "+971501234567")}
+
+
+
+def _import_cell(v):
+    if v is None:
+        return ""
+    if isinstance(v, float) and v.is_integer():
+        v = int(v)
+    return str(v).strip()
+
+
+
+def _import_header_map(row):
+    found = {}
+    for idx, cell in enumerate(row):
+        txt = _import_cell(cell).lower().replace("(اختياري)", "").strip()
+        if not txt:
+            continue
+        for key, words in _IMPORT_HEADERS.items():
+            if key not in found and any(txt == w.lower() or txt.startswith(w.lower()) for w in words):
+                found[key] = idx
+                break
+    return found if ("phone" in found or "email" in found) else None
+
+
+
+def _broadcast_import_rows(file_storage):
+    """يقرأ ملف xlsx أو csv ويرجع صفوف {name, phone, email, product}."""
+    name = (file_storage.filename or "").lower()
+    data = file_storage.read()
+    if name.endswith(".csv"):
+        text = None
+        for enc in ("utf-8-sig", "cp1256", "latin-1"):
+            try:
+                text = data.decode(enc)
+                break
+            except UnicodeDecodeError:
+                continue
+        raw_rows = list(csv.reader(io.StringIO(text or "")))
+    elif name.endswith((".xlsx", ".xlsm")):
+        wb = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
+        ws = wb.worksheets[0]
+        raw_rows = [list(r) for r in ws.iter_rows(values_only=True)]
+        wb.close()
+    else:
+        raise ValueError("صيغة الملف غير مدعومة — استخدم ملف Excel (xlsx) أو CSV.")
+    header, start = None, 0
+    for i, r in enumerate(raw_rows[:10]):
+        header = _import_header_map(r)
+        if header:
+            start = i + 1
+            break
+    if not header:
+        header = {"name": 0, "phone": 1, "email": 2, "product": 3}
+    out = []
+    for r in raw_rows[start:]:
+        get = lambda k: _import_cell(r[header[k]]) if k in header and header[k] < len(r) else ""
+        item = {"name": get("name")[:200], "phone": get("phone")[:40], "email": get("email")[:200], "product": get("product")[:200]}
+        if not (item["phone"] or item["email"]):
+            continue
+        if (item["name"], item["phone"]) in _IMPORT_SAMPLE_ROWS:   # الصفوف التجريبية في القالب
+            continue
+        out.append(item)
+        if len(out) >= BROADCAST_IMPORT_MAX_ROWS:
+            break
+    return out
+
+
+
+@app.get("/broadcasts/import-template.xlsx")
+@login_required
+@require_permission("clients.contact")
+def broadcasts_import_template():
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+    from openpyxl.worksheet.datavalidation import DataValidation
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "المستلمون"
+    ws.sheet_view.rightToLeft = True
+    heads = ["اسم العميل", "رقم الجوال", "البريد الإلكتروني", "النظام (اختياري)"]
+    widths = [34, 20, 34, 22]
+    thin = Side(style="thin", color="D5DCE6")
+    for i, (h, w) in enumerate(zip(heads, widths), start=1):
+        c = ws.cell(row=1, column=i, value=h)
+        c.font = Font(bold=True, color="FFFFFF", size=12)
+        c.fill = PatternFill("solid", fgColor="2F5FDB")
+        c.alignment = Alignment(horizontal="center", vertical="center")
+        c.border = Border(top=thin, bottom=thin, left=thin, right=thin)
+        ws.column_dimensions[c.column_letter].width = w
+    ws.row_dimensions[1].height = 26
+    samples = [("مؤسسة المثال التجارية", "0501234567", "info@example.com", ""),
+               ("شركة النموذج", "+971501234567", "", "رصد التواجد")]
+    for r, row in enumerate(samples, start=2):
+        for col, v in enumerate(row, start=1):
+            c = ws.cell(row=r, column=col, value=v)
+            c.font = Font(color="8A94A6", italic=True)
+    for r in range(2, 1002):
+        ws.cell(row=r, column=2).number_format = "@"   # الجوال نص عشان ما يضيع الصفر الأول
+    products = [p for p in _broadcast_product_options() if p][:40]
+    if products:
+        lists = wb.create_sheet("قوائم")
+        for i, p in enumerate(products, start=1):
+            lists.cell(row=i, column=1, value=p)
+        lists.sheet_state = "hidden"
+        dv = DataValidation(type="list", formula1=f"'قوائم'!$A$1:$A${len(products)}", allow_blank=True)
+        ws.add_data_validation(dv)
+        dv.add("D2:D1001")
+    ws.freeze_panes = "A2"
+    help_ws = wb.create_sheet("طريقة التعبئة")
+    help_ws.sheet_view.rightToLeft = True
+    help_ws.column_dimensions["A"].width = 95
+    tips = ["طريقة تعبئة قالب المستلمين",
+            "1) اكتب كل عميل في صف مستقل في ورقة «المستلمون». الصفان الرماديان أمثلة ويتم تجاهلهما تلقائيًا (تقدر تمسحهما).",
+            "2) اسم العميل: يظهر في الرسالة بعد «عميلنا العزيز».",
+            "3) رقم الجوال: مثل 0501234567 ويُضاف له مفتاح الدولة المختار في الصفحة، أو اكتبه دوليًا مثل +971501234567.",
+            "4) البريد الإلكتروني: اختياري. لازم يكون فيه جوال أو بريد على الأقل في كل صف.",
+            "5) النظام: اختياري — إذا تركته فاضي يُستخدم «النظام في الرسالة» المختار في الصفحة.",
+            "6) لا تغيّر عناوين الأعمدة. الحد الأقصى 5000 صف في الملف."]
+    for i, t in enumerate(tips, start=1):
+        c = help_ws.cell(row=i, column=1, value=t)
+        c.alignment = Alignment(wrap_text=True, vertical="center")
+        if i == 1:
+            c.font = Font(bold=True, size=14, color="2F5FDB")
+    out = io.BytesIO()
+    wb.save(out)
+    out.seek(0)
+    return send_file(out, as_attachment=True, download_name="DS_Broadcast_Recipients_Template.xlsx",
+                     mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+
+
+@app.post("/broadcasts/import")
+@login_required
+@require_permission("clients.contact")
+def broadcasts_import():
+    f = request.files.get("file")
+    if not f or not f.filename:
+        return jsonify(ok=False, error="اختر ملفًا أولاً."), 400
+    try:
+        rows = _broadcast_import_rows(f)
+    except ValueError as e:
+        return jsonify(ok=False, error=str(e)), 400
+    except Exception:
+        app.logger.exception("broadcast import failed")
+        return jsonify(ok=False, error="تعذّرت قراءة الملف. تأكد إنه ملف Excel سليم أو استخدم القالب."), 400
+    if not rows:
+        return jsonify(ok=False, error="ما لقيت أي صف فيه جوال أو بريد. تأكد من تعبئة القالب."), 400
+    return jsonify(ok=True, rows=rows, truncated=len(rows) >= BROADCAST_IMPORT_MAX_ROWS)
+
+
+
+def _broadcast_form_import_rows(country_code, default_product):
+    """صفوف الملف المستورد كما أرسلتها الصفحة (JSON): كل صف له اسمه وجواله وبريده."""
+    import json
+    try:
+        data = json.loads(request.form.get("import_rows") or "[]")
+    except ValueError:
+        return []
+    out = []
+    for r in data[:BROADCAST_IMPORT_MAX_ROWS] if isinstance(data, list) else []:
+        if not isinstance(r, dict):
+            continue
+        phones = _manual_phones(str(r.get("phone") or ""), country_code)
+        emails = _split_emails(str(r.get("email") or ""))
+        if not phones and not emails:
+            continue
+        out.append({"name": str(r.get("name") or "").strip()[:200],
+                    "product": str(r.get("product") or "").strip()[:200] or default_product,
+                    "phone": phones[0] if phones else "", "email": emails[0] if emails else ""})
+    return out
+
+
+
+@app.get("/broadcasts/<int:campaign_id>")
+@login_required
+@require_permission("clients.contact")
+def broadcast_detail(campaign_id):
+    camp = fetchone("""
+        SELECT b.Id AS id, b.Kind AS kind, b.Subject AS subject, b.Body AS body, b.Channels AS channels,
+               b.Status AS status, b.CreatedAt AS created_at, b.FinishedAt AS finished_at, u.Name AS created_by
+        FROM dbo.BroadcastCampaigns b LEFT JOIN dbo.Users u ON u.Id=b.CreatedBy WHERE b.Id=?
+    """, (campaign_id,))
+    if not camp:
+        abort(404)
+    recipients = fetchall("""
+        SELECT Id AS id, ClientId AS client_id, CompanyName AS company, Product AS product, Channel AS channel,
+               Recipient AS recipient, Status AS status, Detail AS detail, SentAt AS sent_at
+        FROM dbo.BroadcastRecipients WHERE CampaignId=? ORDER BY CASE Status WHEN N'failed' THEN 0 WHEN N'pending' THEN 1 ELSE 2 END, Id
+    """, (campaign_id,))
+    for r in recipients:
+        if r["channel"] == "whatsapp_link":
+            text = _broadcast_fill(camp["body"], {"اسم العميل": r["company"] or "", "النظام": r["product"] or ""})
+            r["wa_link"] = _broadcast_wa_link(r["recipient"], r["company"] or "", text)
+    with _broadcast_lock:
+        running = campaign_id in _broadcast_running
+    return render_template("broadcast_detail.html", camp=camp, recipients=recipients,
+                           counts=_broadcast_counts(campaign_id), running=running, kinds=BROADCAST_KINDS)
+
+
+
+@app.get("/broadcasts/<int:campaign_id>/status")
+@login_required
+@require_permission("clients.contact")
+def broadcast_status(campaign_id):
+    with _broadcast_lock:
+        running = campaign_id in _broadcast_running
+    return jsonify(running=running, **_broadcast_counts(campaign_id))
+
+
+
+@app.post("/broadcasts/recipient/<int:recipient_id>/mark-sent")
+@login_required
+@require_permission("clients.contact")
+def broadcast_mark_sent(recipient_id):
+    """واتساب يدوي: يُعلَّم المستلم كمُرسَل لما يفتح المستخدم المحادثة."""
+    row = fetchone("SELECT CampaignId AS cid, ClientId AS client_id FROM dbo.BroadcastRecipients WHERE Id=? AND Channel=N'whatsapp_link'",
+                   (recipient_id,))
+    if not row:
+        return jsonify(ok=False), 404
+    execute("UPDATE dbo.BroadcastRecipients SET Status=N'sent', Detail=N'فُتحت محادثة واتساب', SentAt=SYSDATETIME() WHERE Id=?",
+            (recipient_id,))
+    _broadcast_refresh_status(row["cid"])
+    return jsonify(ok=True, **_broadcast_counts(row["cid"]))
+
+
+
+@app.post("/broadcasts/<int:campaign_id>/retry")
+@login_required
+@require_permission("clients.contact")
+def broadcast_retry(campaign_id):
+    """يعيد إرسال الرسائل الفاشلة فقط (والمعلّقة لو توقف السيرفر أثناء الإرسال)."""
+    if not fetchone("SELECT Id AS id FROM dbo.BroadcastCampaigns WHERE Id=?", (campaign_id,)):
+        abort(404)
+    n = execute("UPDATE dbo.BroadcastRecipients SET Status=N'pending', Detail=NULL WHERE CampaignId=? AND Status=N'failed'", (campaign_id,))
+    execute("UPDATE dbo.BroadcastCampaigns SET Status=N'قيد الإرسال', FinishedAt=NULL WHERE Id=?", (campaign_id,))
+    started = _start_broadcast(campaign_id)
+    audit("إعادة إرسال إشعار جماعي", "broadcast", campaign_id, f"{n} رسالة فاشلة")
+    flash("بدأت إعادة الإرسال." if started else "الإرسال يعمل حاليًا لهذه الحملة.", "success")
+    return redirect(url_for("broadcast_detail", campaign_id=campaign_id))
 
 
 @app.errorhandler(403)

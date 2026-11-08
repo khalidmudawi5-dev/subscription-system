@@ -1,0 +1,82 @@
+{% set has_back = true %}{% extends "base.html" %}{% block content %}
+<a class="bd-back" href="{{ url_for('broadcasts') }}" title="العودة لصفحة إشعارات المشتركين"><span>→</span> رجوع لإشعارات المشتركين</a>
+<style>
+.bd-back{display:inline-flex;align-items:center;gap:8px;margin:2px 0 10px;padding:7px 14px 7px 16px;border-radius:999px;background:var(--surface);border:1px solid var(--line);color:var(--text);font-size:12.5px;font-weight:800;text-decoration:none;box-shadow:var(--shadow);transition:.15s}
+.bd-back span{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:var(--green-700);color:#fff;font-size:13px;transition:.15s}
+.bd-back:hover{border-color:var(--green-600);background:var(--green-100)}
+.bd-back:hover span{transform:translateX(3px)}
+</style>
+<div class="topbar">
+  <div><h1>{{ camp.subject }}</h1><p>{{ kinds.get(camp.kind, {}).get('label', '') }} — {{ camp.created_by or '' }} — {{ camp.created_at.strftime('%Y-%m-%d %H:%M') if camp.created_at else '' }}</p></div>
+  <div class="actions">
+    {% if counts.failed and not running %}
+    <form method="post" action="{{ url_for('broadcast_retry', campaign_id=camp.id) }}" data-confirm="إعادة إرسال الرسائل الفاشلة فقط؟" data-confirm-label="إعادة الإرسال" data-confirm-tone="primary"><button class="btn btn-primary">إعادة إرسال الفاشل ({{ counts.failed }})</button></form>
+    {% elif counts.pending and not running %}
+    <form method="post" action="{{ url_for('broadcast_retry', campaign_id=camp.id) }}"><button class="btn btn-primary">استكمال الإرسال المتوقف ({{ counts.pending }})</button></form>
+    {% endif %}
+    {% if counts.links %}<button type="button" class="btn btn-primary" id="wa-next">فتح التالي في واتساب (<span id="wa-left">{{ counts.links }}</span>)</button>{% endif %}
+    <a class="btn btn-light" href="{{ url_for('broadcasts') }}">إشعار جديد</a>
+  </div>
+</div>
+
+{% if counts.links %}<div class="callout" style="margin-bottom:12px">فيه {{ counts.links }} رسالة واتساب عادي (بدون API). اضغط <b>"فتح التالي في واتساب"</b>، وبتفتح لك المحادثة جاهزة بالرسالة، وتضغط إرسال في واتساب. بعدها ارجع هنا للرقم اللي بعده.</div>{% endif %}
+<div class="cards" style="grid-template-columns:repeat(4,1fr)">
+  <div class="card"><div class="label">إجمالي الرسائل</div><div class="value" id="c-total">{{ counts.total }}</div></div>
+  <div class="card"><div class="label">تم الإرسال</div><div class="value" id="c-sent">{{ counts.sent }}</div></div>
+  <div class="card"><div class="label">قيد الإرسال</div><div class="value" id="c-pending">{{ counts.pending }}</div><div class="hint" id="c-running">{{ 'جاري الإرسال الآن...' if running else '' }}</div></div>
+  <div class="card red"><div class="label">فشل</div><div class="value" id="c-failed">{{ counts.failed }}</div></div>
+</div>
+
+<div class="panel" style="margin-bottom:14px"><div class="panel-body" style="white-space:pre-wrap;line-height:1.9">{{ camp.body }}</div></div>
+
+<div class="table-wrap"><table class="table">
+  <thead><tr><th>العميل</th><th>النظام</th><th>القناة</th><th>المستلم</th><th>الحالة</th><th>التفاصيل</th><th>الوقت</th></tr></thead>
+  <tbody>{% for r in recipients %}
+    <tr>
+      <td>{% if r.client_id %}<a href="{{ url_for('client_details', client_id=r.client_id) }}">{{ r.company }}</a>{% else %}{{ r.company }}{% endif %}</td>
+      <td>{{ r.product or '—' }}</td>
+      <td>{{ 'بريد' if r.channel=='email' else ('واتساب يدوي' if r.channel=='whatsapp_link' else 'واتساب API') }}</td>
+      <td dir="ltr" style="text-align:right">{{ r.recipient }}</td>
+      <td>{% if r.status=='sent' %}<span class="badge active">تم</span>{% elif r.status=='failed' %}<span class="badge expired">فشل</span>{% elif r.wa_link %}<a class="btn btn-light wa-open" style="padding:4px 10px" href="{{ r.wa_link }}" target="_blank" rel="noopener" data-id="{{ r.id }}">فتح واتساب</a>{% else %}<span class="badge pending">بالانتظار</span>{% endif %}</td>
+      <td class="cell-sub" style="max-width:340px;word-break:break-word">{{ r.detail if r.status=='failed' else '' }}</td>
+      <td class="nowrap">{{ r.sent_at.strftime('%H:%M:%S') if r.sent_at else '' }}</td>
+    </tr>
+  {% endfor %}</tbody>
+</table></div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function(){
+  const markUrl = id => '{{ url_for("broadcast_mark_sent", recipient_id=0) }}'.replace('/0/', '/' + id + '/');
+  function mark(a){
+    const td = a.parentNode;
+    td.innerHTML = '<span class="badge active">تم</span>';
+    fetch(markUrl(a.dataset.id), {method:'POST', credentials:'same-origin', headers:{'X-Requested-With':'XMLHttpRequest'}})
+      .then(r => r.json()).then(d => {
+        ['sent'].forEach(k => { const el = document.getElementById('c-'+k); if (el && d[k] !== undefined) el.textContent = d[k]; });
+        const left = document.getElementById('wa-left'); if (left && d.links !== undefined) left.textContent = d.links;
+        if (d.links === 0) { const b = document.getElementById('wa-next'); if (b) b.remove(); }
+      }).catch(() => {});
+  }
+  document.querySelectorAll('a.wa-open').forEach(a => a.addEventListener('click', () => mark(a)));
+  const next = document.getElementById('wa-next');
+  if (next) next.addEventListener('click', function(){
+    const a = document.querySelector('a.wa-open');
+    if (!a) { next.remove(); return; }
+    window.open(a.href, '_blank', 'noopener');
+    mark(a);
+  });
+});
+</script>
+{% if running %}
+<script>
+(function poll(){
+  setTimeout(function(){
+    fetch('{{ url_for("broadcast_status", campaign_id=camp.id) }}', {credentials:'same-origin'}).then(r => r.json()).then(d => {
+      ['total','sent','pending','failed'].forEach(k => { const el = document.getElementById('c-'+k); if (el) el.textContent = d[k]; });
+      if (d.running) poll(); else location.reload();
+    }).catch(poll);
+  }, 2000);
+})();
+</script>
+{% endif %}
+{% endblock %}

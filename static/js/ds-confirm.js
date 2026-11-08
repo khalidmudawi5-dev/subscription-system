@@ -68,6 +68,9 @@
     okBtn.textContent = opts.label || "تأكيد";
     okBtn.className = "btn ds-confirm-ok " + (opts.tone === "primary" ? "btn-primary" : "btn-danger");
     box.className = "ds-confirm-box " + (opts.tone === "primary" ? "tone-primary" : "tone-danger");
+    // opts.info: رسالة تنبيه فقط (زر واحد بدون "إلغاء")
+    cancelBtn.style.display = opts.info ? "none" : "";
+    overlay.querySelector(".ds-confirm-icon").textContent = opts.info ? "i" : "!";
     overlay.style.display = "flex";
     requestAnimationFrame(function () { overlay.classList.add("show"); });
     return new Promise(function (resolve) { pendingResolve = resolve; });

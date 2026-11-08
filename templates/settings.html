@@ -187,6 +187,7 @@
               <div class="field"><label>كلمة المرور / App Password</label><input type="password" name="smtp_password" value="" autocomplete="new-password" placeholder="{% if settings.smtp_password %}محفوظة — اتركها فارغة للإبقاء عليها{% else %}أدخل كلمة المرور{% endif %}"></div>
               <div class="field"><label>بريد المرسل</label><input type="email" name="smtp_sender_email" value="{{ settings.smtp_sender_email }}"></div>
               <div class="field"><label>اسم المرسل</label><input name="smtp_sender_name" value="{{ settings.smtp_sender_name }}"></div>
+              <div class="field"><label>بريد الرد Reply-To (اختياري)</label><input type="email" name="smtp_reply_to" value="{{ settings.smtp_reply_to }}" dir="ltr" placeholder="يُستخدم بريد المرسل إذا تُرك فارغًا"></div>
               <div class="field"><label>نوع الحماية</label><select name="smtp_security"><option value="tls" {% if settings.smtp_security=='tls' %}selected{% endif %}>STARTTLS</option><option value="ssl" {% if settings.smtp_security=='ssl' %}selected{% endif %}>SSL</option><option value="none" {% if settings.smtp_security=='none' %}selected{% endif %}>بدون</option></select></div>
             </div>
 
@@ -195,9 +196,11 @@
               <div class="field"><label>Phone Number ID</label><input name="whatsapp_phone_number_id" value="{{ settings.whatsapp_phone_number_id }}"></div>
               <div class="field"><label>Access Token</label><input type="password" name="whatsapp_access_token" value="" autocomplete="new-password" placeholder="{% if settings.whatsapp_access_token %}محفوظ — اتركه فارغًا للإبقاء عليه{% else %}أدخل Access Token{% endif %}"></div>
               <div class="field"><label>اسم Template المعتمد</label><input name="whatsapp_template_name" value="{{ settings.whatsapp_template_name }}" placeholder="subscription_expiry_reminder"></div>
+              <div class="field"><label>اسم Template الإشعارات (تحديث/صيانة)</label><input name="whatsapp_broadcast_template_name" value="{{ settings.whatsapp_broadcast_template_name }}" placeholder="system_update_notice" dir="ltr"></div>
               <div class="field"><label>لغة Template</label><input name="whatsapp_template_language" value="{{ settings.whatsapp_template_language }}" placeholder="ar"></div>
               <div class="field"><label>Graph API Version</label><input name="whatsapp_graph_version" value="{{ settings.whatsapp_graph_version }}" placeholder="v23.0"></div>
             </div>
+            <div class="maintenance-note">Template الإشعارات (لصفحة "إشعارات المشتركين") لازم يكون معتمد من Meta بفئة Utility، وفيه متغيران: {{ '{{1}}' }} اسم العميل، و{{ '{{2}}' }} نص الإشعار. نص مقترح للقالب:<br><b>عميلنا العزيز {{ '{{1}}' }}، {{ '{{2}}' }} — إدارة الحلول الرقمية ونجاح العملاء</b></div>
             <div class="maintenance-note">Template واتساب المتوقع يحتوي 3 متغيرات بالترتيب: اسم العميل، اسم الخدمة، تاريخ انتهاء الاشتراك. لا يتم إرسال التذكير الناجح مرتين لنفس الاشتراك ونفس تاريخ الانتهاء.</div>
             <div class="maintenance-actions">
               <button class="btn btn-light" type="submit" formaction="{{ url_for('run_auto_reminders_now') }}" formmethod="post">تشغيل فحص التذكيرات الآن</button>
@@ -316,6 +319,16 @@
               <div class="field"><label>الرابط العام للنظام (لروابط العملاء)</label><input name="quote_public_base_url" dir="ltr" value="{{ settings.quote_public_base_url }}" placeholder="اتركه فارغًا — يُستخدم رابط Cloudflare تلقائيًا"></div>
             </div>
             <div class="field" style="margin-top:10px"><label>شروط وأحكام الدفع (كل سطر = بند)</label><textarea name="quote_terms" rows="4">{{ settings.quote_terms }}</textarea></div>
+            <div class="field" style="margin-top:10px"><label>نسخة ثابتة (CC) لكل رسالة عرض سعر</label><input name="quote_email_cc" dir="ltr" value="{{ settings.quote_email_cc }}" placeholder="a@worldofss.com, b@worldofss.com">
+              <div class="cell-sub" style="margin-top:4px">افصل بين العناوين بفاصلة. تُضاف تلقائيًا عند الإرسال من Outlook أو مباشرة من النظام.</div></div>
+            <div class="field" style="margin-top:10px"><label>توقيع رسالة البريد (كل سطر = سطر)</label><textarea name="quote_email_signature" rows="5" dir="ltr">{{ settings.quote_email_signature }}</textarea>
+              <div class="cell-sub" style="margin-top:4px">يظهر أسفل قالب الرسالة، وبجانبه شعار Great Place to Work و Odoo.</div></div>
+            <div class="setting-row" style="margin-top:10px">
+              <div class="field"><label>رابط LinkedIn</label><input name="quote_social_linkedin" dir="ltr" value="{{ settings.quote_social_linkedin }}" placeholder="https://www.linkedin.com/company/..."></div>
+              <div class="field"><label>رابط Facebook</label><input name="quote_social_facebook" dir="ltr" value="{{ settings.quote_social_facebook }}" placeholder="https://www.facebook.com/..."></div>
+              <div class="field"><label>رابط X (Twitter)</label><input name="quote_social_twitter" dir="ltr" value="{{ settings.quote_social_twitter }}" placeholder="https://x.com/..."></div>
+            </div>
+            <div class="cell-sub" style="margin-top:4px">أيقونات التواصل تظهر تحت التوقيع إذا وُضعت صورها في مجلد <b dir="ltr">static\quote</b> بالأسماء: <b dir="ltr">social_linkedin.png</b> و <b dir="ltr">social_facebook.png</b> و <b dir="ltr">social_twitter.png</b>.</div>
             <div class="cell-sub" style="margin-top:6px">تُضاف بنود الضريبة ومدة الاشتراك وتاريخ صلاحية العرض تلقائيًا. اترك الرابط العام فارغًا: يُستخدم رابط Cloudflare Tunnel تلقائيًا (يعمل على سفاري والآيفون)، وإن لم يكن مفعّلًا يُستخدم رابط Tailscale.</div>
           </div>
         </div>

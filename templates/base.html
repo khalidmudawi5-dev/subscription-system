@@ -478,6 +478,12 @@ body.theme-ds_pro_2026 .login-submit{background:linear-gradient(135deg,#2f5fdb,#
         <span class="nav-label"><span class="nav-title">عروض الأسعار</span><span class="nav-desc">تصدير PDF وإرسال للعميل</span></span>
       </a>
       {% endif %}
+      {% if can('clients.contact') %}
+      <a href="{{ url_for('broadcasts') }}" class="{% if request.path.startswith('/broadcasts') %}active{% endif %}">
+        <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg></span>
+        <span class="nav-label"><span class="nav-title">إشعارات المشتركين</span><span class="nav-desc">تحديث النظام والصيانة — بريد وواتساب</span></span>
+      </a>
+      {% endif %}
       {% if system_settings.odoo_enabled == '1' and can('odoo_clients.view') %}
       <a href="{{ url_for('odoo_clients') }}" class="{% if request.path.startswith('/odoo-clients') %}active{% endif %}">
         <span class="nav-icon"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 9h3v6H7z"/><path d="M14 9h3v6h-3z"/></svg></span>

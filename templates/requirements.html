@@ -1,4 +1,41 @@
 {% extends "base.html" %}{% block content %}
+<style>
+.req-actions-btn{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 10px;border:1px solid var(--line);background:#fff;border-radius:8px;cursor:pointer;font-family:inherit;font-size:11px;font-weight:700;color:#334155}
+.req-actions-btn:hover,.req-actions:focus-within .req-actions-btn{background:#f5f8fc;border-color:#c9d6ea}
+.req-actions-btn svg{width:14px;height:14px;stroke:currentColor;stroke-width:2;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.req-actions-btn .req-caret{width:12px;height:12px;opacity:.6}
+.req-actions .export-menu-panel{top:34px;min-width:160px}
+.req-actions-menu form{margin:0}
+.req-act{display:flex !important;align-items:center;gap:8px;width:100%;padding:9px 10px;border:0;border-radius:8px;background:transparent;font-family:inherit;font-size:11px;font-weight:700;text-align:right;cursor:pointer;text-decoration:none}
+.req-act svg{width:15px;height:15px;stroke:currentColor;stroke-width:1.9;fill:none;stroke-linecap:round;stroke-linejoin:round;flex:0 0 auto}
+.req-act-view{color:#1E63D6 !important}.req-act-view:hover{background:#EAF1FD !important}
+.req-act-edit{color:#B7791F !important}.req-act-edit:hover{background:#FDF5E6 !important}
+.req-act-upload{color:#2F855A !important}.req-act-upload:hover{background:#E9F6EF !important}
+.req-act-delete{color:#C53030 !important}.req-act-delete:hover{background:#FDECEC !important}
+.req-act-count{margin-inline-start:auto;background:#2F855A;color:#fff;border-radius:999px;padding:1px 7px;font-size:10px}
+.req-view-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px;margin-top:6px}
+.req-view-item{border:1px solid var(--line);border-radius:9px;padding:9px 11px;background:#fafcff}
+.req-view-item.wide{grid-column:1/-1}
+.req-view-item .lbl{font-size:10.5px;color:#6b7a90;margin-bottom:4px}
+.req-view-item .val{font-size:13px;font-weight:600;white-space:pre-wrap;word-break:break-word}
+@media (max-width:640px){.req-view-grid{grid-template-columns:1fr}}
+/* السحب والإفلات لإعادة ترتيب المتطلبات */
+.req-seq-cell{white-space:nowrap}
+.req-drag-handle{display:inline-flex;align-items:center;justify-content:center;width:20px;height:26px;margin-inline-end:4px;vertical-align:middle;border-radius:5px;color:#9aa7b8;cursor:grab;touch-action:none}
+.req-drag-handle:hover{background:#EAF1FD;color:#1E63D6}
+.req-drag-handle:active{cursor:grabbing}
+.req-drag-handle svg,.req-reorder-hint svg{width:14px;height:14px;stroke:currentColor;stroke-width:3;fill:none;stroke-linecap:round}
+.req-reorder-hint{display:inline-flex;align-items:center;gap:3px;margin-inline-start:10px;font-size:11px;color:#1E63D6;font-weight:600}
+.req-reorder-hint.muted{color:#8a96a8;font-weight:500}
+.req-reorder-hint svg{width:12px;height:12px}
+.req-sortable tr.req-dragging{opacity:.4}
+.req-sortable tr.req-dragging td{background:#EAF1FD !important}
+.req-sortable tr.req-drop-before td{box-shadow:inset 0 3px 0 #1E63D6}
+.req-sortable tr.req-drop-after td{box-shadow:inset 0 -3px 0 #1E63D6}
+.req-sortable.req-saving{opacity:.65;pointer-events:none}
+.req-sortable tr.req-just-moved td{animation:reqMoved 1.4s ease-out}
+@keyframes reqMoved{from{background:#FFF4D6}to{background:transparent}}
+</style>
 <div class="topbar">
   <div><h1>تقرير المتطلبات</h1><p>سجل المتطلبات والتحسينات لكل نظام، مع إمكانية التعديل وتتبع آخر من عدّل ومتى، وتوليد تقرير مصنّف عند الحاجة.</p></div>
   <div class="actions">
@@ -16,6 +53,16 @@
 
 <div id="requirements-root" data-ajax-list>
 {% include "_requirements_panel.html" %}
+</div>
+
+<div id="requirement-view-overlay" class="edit-user-overlay" aria-hidden="true">
+  <div class="edit-user-panel" style="width:min(760px,96vw)">
+    <div class="edit-user-head">
+      <h2>عرض المتطلب</h2>
+      <button type="button" class="edit-user-close" onclick="closeRequirementView()" aria-label="إغلاق">&times;</button>
+    </div>
+    <div class="req-view-grid" id="requirement-view-body"></div>
+  </div>
 </div>
 
 <div id="requirement-overlay" class="edit-user-overlay" aria-hidden="true">
@@ -142,17 +189,188 @@ document.getElementById('requirement-overlay').addEventListener('click', functio
 });
 // تفويض الحدث لأن جدول المتطلبات يُستبدل بمحتوى جديد بعد كل حفظ/حذف بدون
 // إعادة تحميل الصفحة، فتُفقد أي مستمعات مربوطة مباشرة على الأزرار القديمة.
+var REQ_VIEW_FIELDS = [
+  ['system_name','النظام'], ['client_or_team','العميل / الفريق'],
+  ['requirement_text','المتطلب', true],
+  ['status','حالة المتطلب'], ['priority','الأولوية'],
+  ['requirement_type','النوع'], ['requirement_date','تاريخ المتطلب'],
+  ['month_label','الشهر'], ['sprint','السبرنت'],
+  ['execution_status','حالة التنفيذ'], ['execution_date','تاريخ التنفيذ'],
+  ['release_status','حالة الإصدار'],
+  ['goal','الهدف', true], ['proposed_solution','الحل المقترح', true],
+  ['comment','ملاحظات', true]
+];
+function openRequirementView(data){
+  var body = document.getElementById('requirement-view-body');
+  body.innerHTML = '';
+  REQ_VIEW_FIELDS.forEach(function(f){
+    var item = document.createElement('div');
+    item.className = 'req-view-item' + (f[2] ? ' wide' : '');
+    var lbl = document.createElement('div'); lbl.className = 'lbl'; lbl.textContent = f[1];
+    var val = document.createElement('div'); val.className = 'val';
+    var v = data[f[0]];
+    val.textContent = (v === null || v === undefined || v === '') ? '—' : String(v);
+    item.appendChild(lbl); item.appendChild(val); body.appendChild(item);
+  });
+  document.getElementById('requirement-view-overlay').classList.add('show');
+}
+function closeRequirementView(){
+  document.getElementById('requirement-view-overlay').classList.remove('show');
+}
+document.getElementById('requirement-view-overlay').addEventListener('click', function(ev){
+  if (ev.target === this) closeRequirementView();
+});
+document.addEventListener('keydown', function(ev){
+  if (ev.key === 'Escape') closeRequirementView();
+});
+// تفويض الحدث لأن جدول المتطلبات يُستبدل بمحتوى جديد بعد كل حفظ/حذف.
+// بيانات المتطلب محفوظة على حاوية قائمة الإجراءات (data-req).
 document.addEventListener('click', function(ev){
-  var btn = ev.target.closest('.req-edit-btn');
-  if (btn) {
-    openRequirementForm(JSON.parse(btn.getAttribute('data-req')));
-  }
+  var btn = ev.target.closest('.req-edit-btn, .req-view-btn');
+  if (!btn) return;
+  ev.preventDefault();
+  var holder = btn.closest('[data-req]');
+  if (!holder) return;
+  var data = JSON.parse(holder.getAttribute('data-req'));
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  if (btn.classList.contains('req-view-btn')) openRequirementView(data);
+  else openRequirementForm(data);
 });
 // النموذج هنا خارج جذر #requirements-root (لأنه نافذة منبثقة عامة على
 // مستوى الصفحة)، فلا يمكن أن يتولاه ds-ajax-list.js تلقائيًا (يعمل فقط على
 // نماذج داخل الجذر). لذلك نرسله يدويًا عبر fetch، تمامًا مثل نموذج تعديل
 // المستخدم في صفحة المستخدمين، ثم نُحدّث محتوى الجدول بجلب المقطع (panel)
 // من جديد بعد نجاح الحفظ.
+// ===================== السحب والإفلات لإعادة ترتيب المتطلبات =====================
+// السحب يبدأ فقط من مقبض ⋮⋮ في عمود #، حتى يبقى تحديد النص والنقر على
+// الصف وقائمة الإجراءات تعمل كما هي. كل الأحداث مفوّضة على document لأن
+// جدول المتطلبات يُستبدل بمحتوى جديد بعد كل تنقل/حفظ عبر AJAX.
+(function(){
+  var dragRow = null, dropTarget = null, dropAfter = false, oldIds = null;
+
+  function sortableBody(el){ return el && el.closest ? el.closest('tbody.req-sortable') : null; }
+  function rowIds(tbody){
+    return Array.prototype.map.call(tbody.querySelectorAll('tr[data-id]'), function(tr){ return tr.getAttribute('data-id'); });
+  }
+  function renumber(tbody){
+    var offset = parseInt(tbody.getAttribute('data-offset') || '0', 10) || 0;
+    Array.prototype.forEach.call(tbody.querySelectorAll('tr[data-id]'), function(tr, i){
+      var seq = tr.querySelector('.req-seq');
+      if (seq) seq.textContent = offset + i + 1;
+    });
+  }
+  function restoreOrder(tbody, ids){
+    ids.forEach(function(id){
+      var tr = tbody.querySelector('tr[data-id="' + id + '"]');
+      if (tr) tbody.appendChild(tr);
+    });
+    renumber(tbody);
+  }
+  function clearIndicator(){
+    document.querySelectorAll('.req-drop-before, .req-drop-after').forEach(function(tr){
+      tr.classList.remove('req-drop-before', 'req-drop-after');
+    });
+  }
+  function toast(msg, cat){ if (msg && window.DSToast) window.DSToast.show(msg, cat || 'success'); }
+  function reloadPanel(){
+    var root = document.getElementById('requirements-root');
+    if (!root) return;
+    fetch(window.location.pathname + window.location.search, { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+      .then(function(r){ if (!r.ok) throw new Error(); return r.text(); })
+      .then(function(html){ root.innerHTML = html; document.dispatchEvent(new Event('ds-ajax-list:updated')); })
+      .catch(function(){});
+  }
+
+  // الصف يصبح قابلاً للسحب فقط أثناء الضغط على المقبض
+  document.addEventListener('mousedown', function(ev){
+    var handle = ev.target.closest('.req-drag-handle');
+    if (!handle || !sortableBody(handle)) return;
+    var tr = handle.closest('tr[data-id]');
+    if (tr) tr.setAttribute('draggable', 'true');
+  });
+  document.addEventListener('mouseup', function(){
+    if (dragRow) return;
+    document.querySelectorAll('tbody.req-sortable tr[draggable]').forEach(function(tr){ tr.removeAttribute('draggable'); });
+  });
+
+  document.addEventListener('dragstart', function(ev){
+    var tr = ev.target.closest && ev.target.closest('tr[data-id][draggable]');
+    var tbody = sortableBody(tr);
+    if (!tr || !tbody) return;
+    dragRow = tr;
+    oldIds = rowIds(tbody);
+    ev.dataTransfer.effectAllowed = 'move';
+    try { ev.dataTransfer.setData('text/plain', tr.getAttribute('data-id')); } catch (e) {}
+    setTimeout(function(){ if (dragRow) dragRow.classList.add('req-dragging'); }, 0);
+  });
+
+  document.addEventListener('dragover', function(ev){
+    if (!dragRow) return;
+    var tr = ev.target.closest && ev.target.closest('tr[data-id]');
+    if (!tr || tr.parentNode !== dragRow.parentNode) return;
+    ev.preventDefault();
+    ev.dataTransfer.dropEffect = 'move';
+    var rect = tr.getBoundingClientRect();
+    var after = ev.clientY > rect.top + rect.height / 2;
+    if (tr === dragRow) { clearIndicator(); dropTarget = null; return; }
+    if (dropTarget !== tr || dropAfter !== after) {
+      clearIndicator();
+      tr.classList.add(after ? 'req-drop-after' : 'req-drop-before');
+      dropTarget = tr; dropAfter = after;
+    }
+    // تمرير تلقائي قرب حواف الشاشة أثناء السحب
+    var edge = 70;
+    if (ev.clientY < edge) window.scrollBy(0, -18);
+    else if (ev.clientY > window.innerHeight - edge) window.scrollBy(0, 18);
+  });
+
+  document.addEventListener('drop', function(ev){
+    if (!dragRow) return;
+    ev.preventDefault();
+    var tbody = dragRow.parentNode;
+    var target = dropTarget, after = dropAfter, moved = dragRow;
+    clearIndicator();
+    if (!target || target === moved) return;
+    tbody.insertBefore(moved, after ? target.nextSibling : target);
+    var newIds = rowIds(tbody);
+    var before = oldIds.slice();
+    if (newIds.join(',') === before.join(',')) return;
+    renumber(tbody);
+    moved.classList.remove('req-just-moved'); void moved.offsetWidth; moved.classList.add('req-just-moved');
+
+    // حفظ فوري؛ الجدول مقفل حتى يرد الخادم، وعند أي فشل يرجع الترتيب كما كان
+    tbody.classList.add('req-saving');
+    fetch(tbody.getAttribute('data-reorder-url'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+      body: JSON.stringify({ system: tbody.getAttribute('data-system'), old_ids: before, new_ids: newIds })
+    }).then(function(resp){
+      return resp.json().catch(function(){ return {}; }).then(function(data){ return { ok: resp.ok, status: resp.status, data: data }; });
+    }).then(function(res){
+      tbody.classList.remove('req-saving');
+      if (res.ok && res.data && res.data.ok) {
+        toast(res.data.message || 'تم حفظ الترتيب الجديد.', 'success');
+      } else {
+        restoreOrder(tbody, before);
+        toast((res.data && res.data.message) || 'تعذّر حفظ الترتيب. لم يتغير شيء، حاول مرة أخرى.', 'error');
+        if (res.status === 409) reloadPanel();
+      }
+    }).catch(function(){
+      tbody.classList.remove('req-saving');
+      restoreOrder(tbody, before);
+      toast('تعذّر الاتصال بالخادم، فلم يُحفظ الترتيب. حاول مرة أخرى.', 'error');
+    });
+  });
+
+  document.addEventListener('dragend', function(){
+    if (!dragRow) return;
+    dragRow.classList.remove('req-dragging');
+    dragRow.removeAttribute('draggable');
+    clearIndicator();
+    dragRow = null; dropTarget = null; oldIds = null;
+  });
+})();
+
 document.getElementById('requirement-form').addEventListener('submit', function(ev){
   ev.preventDefault();
   var form = ev.target;
@@ -171,7 +389,7 @@ document.getElementById('requirement-form').addEventListener('submit', function(
       if (root) {
         fetch(reqPanelUrl(), { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
           .then(function(r){ return r.text(); })
-          .then(function(html){ root.innerHTML = html; });
+          .then(function(html){ root.innerHTML = html; document.dispatchEvent(new Event('ds-ajax-list:updated')); });
       }
     }
   }).catch(function(){
