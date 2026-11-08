@@ -1,0 +1,735 @@
+"""إشعارات المشتركين (حملات بريد/واتساب)."""
+import csv
+import io
+import re
+import threading
+import time
+import traceback
+from datetime import date
+from urllib.parse import quote
+
+from flask import abort, flash, jsonify, redirect, render_template, request, send_file, url_for
+from openpyxl import load_workbook
+
+from db import connect, execute, execute_many, fetchall, fetchone
+import notification_service as nsvc
+import quote_service as qsvc
+from ds.security import audit, current_user, login_required, require_permission
+from ds.settings_store import get_setting
+from ds.utils import safe_date
+from ds.web import app
+
+
+BROADCAST_KINDS = {
+    "update": {
+        "label": "تحديث مجدول للنظام",
+        "subject": "إشعار تحديث نظام {النظام}",
+        "body": "نود إعلامكم بأنه سيتم تحديث نظام {النظام} يوم {التاريخ} {الوقت}، "
+                "وقد تتوقف الخدمة مؤقتًا خلال فترة التحديث. نعتذر عن أي إزعاج، وشكرًا لتفهمكم.",
+    },
+    "emergency": {
+        "label": "صيانة طارئة / ضغط على النظام",
+        "subject": "تنبيه: صيانة طارئة على نظام {النظام}",
+        "body": "نود إعلامكم بأن نظام {النظام} يشهد حاليًا ضغطًا مرتفعًا ويخضع لأعمال صيانة طارئة {الوقت}، "
+                "وقد تلاحظون بطئًا أو توقفًا مؤقتًا في الخدمة. فريقنا يعمل على استعادة الخدمة بأسرع وقت، "
+                "وسنوافيكم فور الانتهاء. نعتذر عن أي إزعاج.",
+    },
+    "restored": {
+        "label": "عودة الخدمة بعد التحديث/الصيانة",
+        "subject": "عودة نظام {النظام} للعمل",
+        "body": "نود إفادتكم بأنه تم الانتهاء من أعمال التحديث/الصيانة وعودة نظام {النظام} للعمل بشكل طبيعي. "
+                "شكرًا لتفهمكم وصبركم.",
+    },
+    "custom": {
+        "label": "رسالة مخصصة — تحديث منظومة رصد السحابية",
+        "subject": "إشعار تحديث منظومة رصد السحابية",
+        "body": "السلام عليكم ورحمة الله وبركاته،\n"
+                "حرصًا منا على تقديم أفضل تجربة لكم، نود إعلامكم بأنه سيتم إجراء تحديثات تحسينية على "
+                "منظومة رصد السحابية يوم {التاريخ} {الوقت}، وقد تتوقف بعض الخدمات مؤقتًا خلال فترة التحديث.\n"
+                "وسنقوم بإشعاركم فور عودة الخدمة.\n"
+                "نعتذر عن أي إزعاج قد يسببه ذلك، ونشكر لكم تفهمكم وثقتكم الدائمة.",
+    },
+}
+
+
+BROADCAST_STATES = {"active": "الاشتراكات السارية فقط", "all": "كل المشتركين", "expired": "المنتهية فقط"}
+
+
+_AR_WEEKDAYS = ["الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"]
+
+
+_broadcast_running = set()
+
+
+_broadcast_lock = threading.Lock()
+
+
+def _ar_time(value):
+    try:
+        h, m = [int(x) for x in str(value).split(":")[:2]]
+    except (TypeError, ValueError):
+        return ""
+    suffix = "صباحًا" if h < 12 else "مساءً"
+    return f"{(h % 12) or 12}:{m:02d} {suffix}"
+
+
+def _broadcast_date_text(raw):
+    d = safe_date(raw)
+    if not d:
+        return ""
+    return f"{_AR_WEEKDAYS[d.weekday()]} {d.day} {qsvc.AR_MONTHS[d.month - 1]} {d.year}"
+
+
+def _broadcast_time_text(time_from, time_to):
+    a, b = _ar_time(time_from), _ar_time(time_to)
+    if a and b:
+        return f"من الساعة {a} حتى الساعة {b}"
+    if a:
+        return f"ابتداءً من الساعة {a}"
+    return ""
+
+
+def _broadcast_fill(text, values):
+    for key, val in values.items():
+        text = text.replace("{" + key + "}", val or "")
+    text = re.sub(r"[ \t]{2,}", " ", text)
+    text = re.sub(r" +([،,.])", r"\1", text)
+    return text.strip()
+
+
+def _split_emails(raw):
+    out = []
+    for part in re.split(r"[;,\s]+", str(raw or "")):
+        part = part.strip().strip("<>").lower()
+        if re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", part):
+            out.append(part)
+    return out
+
+
+BROADCAST_COUNTRY_CODES = [
+    ("966", "السعودية"), ("971", "الإمارات"), ("965", "الكويت"), ("973", "البحرين"), ("974", "قطر"),
+    ("968", "عُمان"), ("20", "مصر"), ("249", "السودان"), ("962", "الأردن"), ("964", "العراق"),
+    ("963", "سوريا"), ("961", "لبنان"), ("967", "اليمن"), ("970", "فلسطين"), ("212", "المغرب"),
+    ("213", "الجزائر"), ("216", "تونس"), ("218", "ليبيا"), ("90", "تركيا"), ("92", "باكستان"),
+    ("91", "الهند"), ("880", "بنغلاديش"), ("63", "الفلبين"), ("62", "إندونيسيا"), ("44", "بريطانيا"),
+    ("1", "أمريكا / كندا"),
+]
+
+
+def _manual_phones(raw, country_code):
+    """أرقام مكتوبة يدويًا (رقم بكل سطر أو مفصولة بفاصلة). الرقم الذي يبدأ بـ + أو 00
+    يُعامل كرقم دولي كما هو، وغيره يُضاف له مفتاح الدولة المختار (مع حذف الصفر الأول)."""
+    cc = "".join(ch for ch in str(country_code or "966") if ch.isdigit()) or "966"
+    out = []
+    for part in re.split(r"[\n;,،/]+", str(raw or "")):
+        part = part.strip()
+        if not part:
+            continue
+        digits = "".join(ch for ch in part if ch.isdigit())
+        if part.startswith("+"):
+            pass
+        elif digits.startswith("00"):
+            digits = digits[2:]
+        elif digits.startswith(cc) and len(digits) > len(cc) + 7:
+            pass
+        else:
+            digits = cc + digits.lstrip("0")
+        if 9 <= len(digits) <= 15 and digits not in out:
+            out.append(digits)
+    return out
+
+
+def _split_phones(raw, cc=None):
+    out = []
+    cc = cc or get_setting("default_country_code", "966") or "966"
+    for part in re.split(r"[;,/]+", str(raw or "")):
+        digits = nsvc.normalize_phone(part, cc)
+        if len(digits) >= 9:
+            out.append(digits)
+    return out
+
+
+def _broadcast_clients(product="", state="active", customer_type="RASD", client_ids=None):
+    """يرجع المشتركين المطابقين مع بريدهم وجوالاتهم (العميل + جهات الاتصال)."""
+    where = ["c.CustomerType=?"]
+    params = [customer_type]
+    if product:
+        where.append("s.Product=?")
+        params.append(product)
+    if state == "active":
+        where.append("ISNULL(s.SourceStatus,N'') NOT IN (N'منتهي',N'محذوف') AND (s.EndDate IS NULL OR s.EndDate>=?)")
+        params.append(date.today())
+    elif state == "expired":
+        where.append("(ISNULL(s.SourceStatus,N'') IN (N'منتهي',N'محذوف') OR (s.EndDate IS NOT NULL AND s.EndDate<?))")
+        params.append(date.today())
+    rows = fetchall(f"""
+        SELECT c.Id AS id, c.CompanyName AS company_name, c.Email AS email, c.Mobile AS mobile,
+               c.AccountOwner AS account_owner, s.Product AS product
+        FROM dbo.Clients c INNER JOIN dbo.Subscriptions s ON s.ClientId=c.Id
+        WHERE {' AND '.join(where)}
+        ORDER BY c.CompanyName
+    """, tuple(params))
+    wanted = {int(x) for x in client_ids} if client_ids is not None else None
+    clients = {}
+    for r in rows:
+        if wanted is not None and int(r["id"]) not in wanted:
+            continue
+        c = clients.setdefault(r["id"], {
+            "id": r["id"], "company_name": r["company_name"], "account_owner": r["account_owner"],
+            "products": [], "emails": _split_emails(r["email"]), "phones": _split_phones(r["mobile"]),
+            "contact_emails": [], "contact_phones": [],
+        })
+        if r["product"] and r["product"] not in c["products"]:
+            c["products"].append(r["product"])
+    if clients:
+        for ct in fetchall("SELECT ClientId AS cid, Email AS email, Mobile AS mobile FROM dbo.ClientContacts"):
+            c = clients.get(ct["cid"])
+            if not c:
+                continue
+            for e in _split_emails(ct["email"]):
+                if e not in c["emails"] and e not in c["contact_emails"]:
+                    c["contact_emails"].append(e)
+            for p in _split_phones(ct["mobile"]):
+                if p not in c["phones"] and p not in c["contact_phones"]:
+                    c["contact_phones"].append(p)
+    return list(clients.values())
+
+
+def _broadcast_product_options():
+    try:
+        return [r["p"] for r in fetchall(
+            "SELECT DISTINCT Product AS p FROM dbo.Subscriptions WHERE Product IS NOT NULL AND Product<>N'' ORDER BY Product")]
+    except Exception:
+        return []
+
+
+def _broadcast_email_body(company, body):
+    sender_name = nsvc._settings().get("smtp_sender_name") or "إدارة الحلول الرقمية ونجاح العملاء"
+    greeting = f"عميلنا العزيز {company}،" if company else "عميلنا العزيز،"
+    return f"{greeting}\n\n{body}\n\nمع خالص التحية،\n{sender_name}"
+
+
+def _broadcast_wa_link(phone, company, body):
+    return f"https://wa.me/{phone}?text={quote(_broadcast_email_body(company, body))}"
+
+
+def _broadcast_worker(campaign_id):
+    try:
+        camp = fetchone("SELECT Id AS id, Subject AS subject, Body AS body FROM dbo.BroadcastCampaigns WHERE Id=?", (campaign_id,))
+        if not camp:
+            return
+        cfg = nsvc._settings()
+        smtp = nsvc.SmtpSession(cfg)
+        pending = fetchall("""
+            SELECT Id AS id, ClientId AS client_id, CompanyName AS company, Product AS product,
+                   Channel AS channel, Recipient AS recipient
+            FROM dbo.BroadcastRecipients WHERE CampaignId=? AND Status=N'pending'
+              AND Channel IN (N'email', N'whatsapp') ORDER BY Id
+        """, (campaign_id,))
+        try:
+            for r in pending:
+                values = {"اسم العميل": r["company"] or "", "النظام": r["product"] or ""}
+                subject = _broadcast_fill(camp["subject"], values)
+                body = _broadcast_fill(camp["body"], values)
+                try:
+                    if r["channel"] == "email":
+                        ok, detail = smtp.send(r["recipient"], subject, _broadcast_email_body(r["company"] or "", body))
+                        time.sleep(0.3)
+                    else:
+                        ok, detail = nsvc.send_whatsapp_notice(cfg, r["recipient"], r["company"] or "الكريم", body)
+                        time.sleep(0.15)
+                except Exception as exc:
+                    ok, detail = False, f"{type(exc).__name__}: {exc}"
+                execute(
+                    "UPDATE dbo.BroadcastRecipients SET Status=?, Detail=?, SentAt=SYSDATETIME() WHERE Id=?",
+                    ("sent" if ok else "failed", (detail or "")[:2000], r["id"]),
+                )
+        finally:
+            smtp.close()
+        _broadcast_refresh_status(campaign_id)
+        # ملاحظة في ملف كل عميل وصله الإشعار (مرة واحدة لكل عميل في الحملة)
+        try:
+            done = fetchall("""
+                SELECT ClientId AS cid, MAX(r.CompanyName) AS company, MAX(r.Product) AS product, STUFF((SELECT DISTINCT N'، ' + x.Channel FROM dbo.BroadcastRecipients x
+                       WHERE x.CampaignId=r.CampaignId AND x.ClientId=r.ClientId AND x.Status=N'sent'
+                       FOR XML PATH('')), 1, 2, N'') AS chans
+                FROM dbo.BroadcastRecipients r
+                WHERE r.CampaignId=? AND r.Status=N'sent' AND r.ClientId IS NOT NULL
+                GROUP BY r.CampaignId, r.ClientId
+            """, (campaign_id,))
+            notes = [("INSERT INTO dbo.ClientNotes(ClientId,UserId,Body) VALUES(?,?,?)",
+                      (d["cid"], None, f"تم إرسال إشعار: {_broadcast_fill(camp['subject'], {'اسم العميل': d.get('company') or '', 'النظام': d.get('product') or ''})} ({(d['chans'] or '').replace('email', 'بريد').replace('whatsapp', 'واتساب')})"))
+                     for d in done]
+            execute_many(notes)
+        except Exception:
+            traceback.print_exc()
+    except Exception:
+        traceback.print_exc()
+        try:
+            execute("UPDATE dbo.BroadcastCampaigns SET Status=N'توقف بخطأ' WHERE Id=?", (campaign_id,))
+        except Exception:
+            pass
+    finally:
+        with _broadcast_lock:
+            _broadcast_running.discard(campaign_id)
+
+
+def _broadcast_refresh_status(campaign_id):
+    """مكتمل لما ما يبقى شي — أو "بانتظار واتساب يدوي" لو باقي محادثات واتساب تُفتح يدويًا."""
+    left = fetchone("""
+        SELECT SUM(CASE WHEN Status=N'pending' AND Channel=N'whatsapp_link' THEN 1 ELSE 0 END) AS links
+        FROM dbo.BroadcastRecipients WHERE CampaignId=?
+    """, (campaign_id,)) or {}
+    if int(left.get("links") or 0):
+        execute("UPDATE dbo.BroadcastCampaigns SET Status=N'بانتظار واتساب يدوي' WHERE Id=?", (campaign_id,))
+    else:
+        execute("UPDATE dbo.BroadcastCampaigns SET Status=N'مكتمل', FinishedAt=SYSDATETIME() WHERE Id=?", (campaign_id,))
+
+
+def _start_broadcast(campaign_id):
+    with _broadcast_lock:
+        if campaign_id in _broadcast_running:
+            return False
+        _broadcast_running.add(campaign_id)
+    threading.Thread(target=_broadcast_worker, args=(campaign_id,), name=f"DS-Broadcast-{campaign_id}", daemon=True).start()
+    return True
+
+
+def _broadcast_counts(campaign_id):
+    row = fetchone("""
+        SELECT COUNT(*) AS total,
+               SUM(CASE WHEN Status=N'sent' THEN 1 ELSE 0 END) AS sent,
+               SUM(CASE WHEN Status=N'failed' THEN 1 ELSE 0 END) AS failed,
+               SUM(CASE WHEN Status=N'pending' AND Channel<>N'whatsapp_link' THEN 1 ELSE 0 END) AS pending,
+               SUM(CASE WHEN Status=N'pending' AND Channel=N'whatsapp_link' THEN 1 ELSE 0 END) AS links
+        FROM dbo.BroadcastRecipients WHERE CampaignId=?
+    """, (campaign_id,)) or {}
+    return {k: int(row.get(k) or 0) for k in ("total", "sent", "failed", "pending", "links")}
+
+
+@app.get("/broadcasts")
+@login_required
+@require_permission("clients.contact")
+def broadcasts():
+    product = (request.args.get("product") or "").strip()
+    state = request.args.get("state") if request.args.get("state") in BROADCAST_STATES else "active"
+    customer_type = "ODOO" if request.args.get("customer_type") == "ODOO" else "RASD"
+    clients = _broadcast_clients(product, state, customer_type)
+    try:
+        campaigns = fetchall("""
+            SELECT TOP 15 b.Id AS id, b.Kind AS kind, b.Subject AS subject, b.Channels AS channels, b.Status AS status,
+                   b.CreatedAt AS created_at, u.Name AS created_by,
+                   (SELECT COUNT(*) FROM dbo.BroadcastRecipients r WHERE r.CampaignId=b.Id AND r.Status=N'sent') AS sent,
+                   (SELECT COUNT(*) FROM dbo.BroadcastRecipients r WHERE r.CampaignId=b.Id AND r.Status=N'failed') AS failed,
+                   (SELECT COUNT(*) FROM dbo.BroadcastRecipients r WHERE r.CampaignId=b.Id) AS total
+            FROM dbo.BroadcastCampaigns b LEFT JOIN dbo.Users u ON u.Id=b.CreatedBy
+            ORDER BY b.Id DESC
+        """)
+    except Exception:
+        campaigns = []
+    return render_template(
+        "broadcasts.html", clients=clients, products=_broadcast_product_options(), product=product,
+        state=state, states=BROADCAST_STATES, customer_type=customer_type, kinds=BROADCAST_KINDS,
+        channels=nsvc.channel_status(), campaigns=campaigns, today=date.today().isoformat(),
+        country_codes=BROADCAST_COUNTRY_CODES, default_cc=get_setting("default_country_code", "966") or "966",
+    )
+
+
+def _broadcast_form_texts():
+    kind = request.form.get("kind") if request.form.get("kind") in BROADCAST_KINDS else "custom"
+    values = {
+        "التاريخ": _broadcast_date_text(request.form.get("notice_date")),
+        "الوقت": _broadcast_time_text(request.form.get("time_from"), request.form.get("time_to")),
+    }
+    subject = _broadcast_fill((request.form.get("subject") or "").strip(), values)[:300]
+    body = _broadcast_fill((request.form.get("body") or "").strip(), values)
+    return kind, subject, body
+
+
+@app.post("/broadcasts/send")
+@login_required
+@require_permission("clients.contact")
+def broadcasts_send():
+    kind, subject, body = _broadcast_form_texts()
+    product = (request.form.get("product") or "").strip()
+    state = request.form.get("state") if request.form.get("state") in BROADCAST_STATES else "active"
+    customer_type = "ODOO" if request.form.get("customer_type") == "ODOO" else "RASD"
+    wa_mode = request.form.get("wa_mode") if request.form.get("wa_mode") in ("api", "link") else ""
+    channels = (["email"] if request.form.get("send_email") == "1" else []) + \
+               ({"api": ["whatsapp"], "link": ["whatsapp_link"]}.get(wa_mode, []))
+    include_contacts = request.form.get("include_contacts") == "1"
+    manual_phones = _manual_phones(request.form.get("manual_phones"), request.form.get("country_code"))
+    manual_emails = _split_emails(request.form.get("manual_emails"))
+    manual_name = (request.form.get("manual_name") or "").strip()[:200]
+    manual_product = (request.form.get("manual_product") or "").strip() or product or \
+        next(iter(_broadcast_product_options()), "")
+    import_rows = _broadcast_form_import_rows(request.form.get("country_code"), manual_product)
+    back = url_for("broadcasts", product=product, state=state, customer_type=customer_type)
+    try:
+        client_ids = [int(x) for x in request.form.getlist("client_ids")]
+    except ValueError:
+        client_ids = []
+    if not subject or not body:
+        flash("اكتب عنوان الإشعار ونصه قبل الإرسال.", "error")
+        return redirect(back)
+    if not channels:
+        flash("اختر قناة إرسال واحدة على الأقل (البريد أو واتساب).", "error")
+        return redirect(back)
+    if not client_ids and not manual_phones and not manual_emails and not import_rows:
+        flash("لم يتم تحديد أي مشترك ولا رقم/بريد مباشر.", "error")
+        return redirect(back)
+    status = nsvc.channel_status()
+    not_ready = [("البريد" if c == "email" else "واتساب") + ": ينقص " + "، ".join(status[c]["missing"])
+                 for c in channels if c in status and not status[c]["ready"]]
+    if not_ready:
+        flash("لا يمكن الإرسال قبل إكمال إعدادات القناة — " + " | ".join(not_ready), "error")
+        return redirect(back)
+
+    clients = _broadcast_clients(product, state, customer_type, client_ids=client_ids) if client_ids else []
+    rows, seen = [], set()
+    wa_channel = "whatsapp" if "whatsapp" in channels else ("whatsapp_link" if "whatsapp_link" in channels else "")
+    for c in clients:
+        prod = product or " و".join(c["products"])
+        if "email" in channels:
+            for e in c["emails"] + (c["contact_emails"] if include_contacts else []):
+                if ("email", e) not in seen:
+                    seen.add(("email", e))
+                    rows.append((c["id"], c["company_name"], prod, "email", e))
+        if wa_channel:
+            for p in c["phones"] + (c["contact_phones"] if include_contacts else []):
+                if ("wa", p) not in seen:
+                    seen.add(("wa", p))
+                    rows.append((c["id"], c["company_name"], prod, wa_channel, p))
+    # أرقام وإيميلات مكتوبة يدويًا (غير مرتبطة بعميل مسجل)
+    if wa_channel:
+        for p in manual_phones:
+            if ("wa", p) not in seen:
+                seen.add(("wa", p))
+                rows.append((None, manual_name, manual_product, wa_channel, p))
+    if "email" in channels:
+        for e in manual_emails:
+            if ("email", e) not in seen:
+                seen.add(("email", e))
+                rows.append((None, manual_name, manual_product, "email", e))
+    # قائمة مستوردة من ملف — كل صف باسمه
+    for r in import_rows:
+        if wa_channel and r["phone"] and ("wa", r["phone"]) not in seen:
+            seen.add(("wa", r["phone"]))
+            rows.append((None, r["name"], r["product"], wa_channel, r["phone"]))
+        if "email" in channels and r["email"] and ("email", r["email"]) not in seen:
+            seen.add(("email", r["email"]))
+            rows.append((None, r["name"], r["product"], "email", r["email"]))
+    if not rows:
+        flash("لا يوجد بريد أو جوال صالح للقنوات المختارة (تأكد من الأرقام ومفتاح الدولة).", "error")
+        return redirect(back)
+
+    me = current_user()
+    with connect() as con:
+        cur = con.cursor()
+        cur.execute("""
+            INSERT INTO dbo.BroadcastCampaigns(Kind,Subject,Body,Channels,ProductFilter,CreatedBy)
+            OUTPUT INSERTED.Id VALUES(?,?,?,?,?,?)
+        """, (kind, subject, body, ",".join(channels), product or None, me["id"] if me else None))
+        campaign_id = int(cur.fetchone()[0])
+        cur.fast_executemany = False
+        cur.executemany(
+            "INSERT INTO dbo.BroadcastRecipients(CampaignId,ClientId,CompanyName,Product,Channel,Recipient) VALUES(?,?,?,?,?,?)",
+            [(campaign_id,) + r for r in rows],
+        )
+        con.commit()
+    audit("إرسال إشعار جماعي للمشتركين", "broadcast", campaign_id,
+          f"{subject} — {len(clients)} مشترك + {len(manual_phones) + len(manual_emails)} مباشر + {len(import_rows)} من ملف، {len(rows)} رسالة ({','.join(channels)})")
+    auto_rows = [r for r in rows if r[3] != "whatsapp_link"]
+    link_rows = [r for r in rows if r[3] == "whatsapp_link"]
+    # رقم واحد فقط بواتساب العادي: نفتح المحادثة مباشرة بدون المرور بصفحة الحملة
+    if len(rows) == 1 and link_rows:
+        cid, company, prod, _ch, phone = link_rows[0]
+        execute("UPDATE dbo.BroadcastRecipients SET Status=N'sent', Detail=N'فُتحت محادثة واتساب', SentAt=SYSDATETIME() "
+                "WHERE CampaignId=?", (campaign_id,))
+        _broadcast_refresh_status(campaign_id)
+        return redirect(_broadcast_wa_link(phone, company or "", _broadcast_fill(body, {"اسم العميل": company or "", "النظام": prod or ""})))
+    if auto_rows:
+        _start_broadcast(campaign_id)
+    else:
+        _broadcast_refresh_status(campaign_id)
+    msg = f"تم تجهيز الإشعار: {len(rows)} رسالة."
+    if link_rows:
+        msg += f" منها {len(link_rows)} واتساب يدوي — اضغط \"فتح التالي\" لإرسالها واحدة واحدة."
+    flash(msg, "success")
+    return redirect(url_for("broadcast_detail", campaign_id=campaign_id))
+
+
+@app.post("/broadcasts/test")
+@login_required
+@require_permission("clients.contact")
+def broadcasts_test():
+    """إرسال تجريبي لبريدك/جوالك للتأكد من الإعدادات وشكل الرسالة قبل الإرسال للمشتركين."""
+    _kind, subject, body = _broadcast_form_texts()
+    product = (request.form.get("product") or "").strip() or "رصد التواجد"
+    values = {"اسم العميل": "عميل تجريبي", "النظام": product}
+    subject, body = _broadcast_fill(subject or "رسالة تجريبية", values), _broadcast_fill(body or "رسالة تجريبية من DS.", values)
+    cfg = nsvc._settings()
+    results = []
+    test_email = (request.form.get("test_email") or "").strip()
+    test_phone = (request.form.get("test_phone") or "").strip()
+    if not test_email and not test_phone:
+        return jsonify(ok=False, results=[{"channel": "—", "ok": False, "detail": "اكتب بريدًا أو جوالًا للتجربة."}])
+    if test_email:
+        smtp = nsvc.SmtpSession(cfg)
+        try:
+            ok, detail = smtp.send(test_email, "[تجربة] " + subject, _broadcast_email_body("عميل تجريبي", body))
+        finally:
+            smtp.close()
+        results.append({"channel": "البريد", "ok": ok, "detail": detail})
+    if test_phone:
+        phones = _manual_phones(test_phone, request.form.get("country_code"))
+        if request.form.get("wa_mode") == "link":
+            return jsonify(ok=True, results=results, wa_link=_broadcast_wa_link(phones[0], "عميل تجريبي", body) if phones else "")
+        ok, detail = nsvc.send_whatsapp_notice(cfg, phones[0] if phones else "", "عميل تجريبي", body)
+        results.append({"channel": "واتساب", "ok": ok, "detail": detail})
+    return jsonify(ok=all(r["ok"] for r in results), results=results)
+
+
+# ===== استيراد قائمة مستلمين من ملف Excel (اسم + جوال + بريد) =====
+BROADCAST_IMPORT_MAX_ROWS = 5000
+
+
+_IMPORT_HEADERS = {
+    "name": ("اسم العميل", "الاسم", "العميل", "اسم", "name", "customer", "client", "company"),
+    "phone": ("رقم الجوال", "الجوال", "جوال", "رقم", "الهاتف", "واتساب", "phone", "mobile", "whatsapp"),
+    "email": ("البريد الإلكتروني", "البريد", "الإيميل", "ايميل", "إيميل", "email", "e-mail", "mail"),
+    "product": ("النظام", "المنتج", "product", "system"),
+}
+
+
+_IMPORT_SAMPLE_ROWS = {("مؤسسة المثال التجارية", "0501234567"), ("شركة النموذج", "+971501234567")}
+
+
+def _import_cell(v):
+    if v is None:
+        return ""
+    if isinstance(v, float) and v.is_integer():
+        v = int(v)
+    return str(v).strip()
+
+
+def _import_header_map(row):
+    found = {}
+    for idx, cell in enumerate(row):
+        txt = _import_cell(cell).lower().replace("(اختياري)", "").strip()
+        if not txt:
+            continue
+        for key, words in _IMPORT_HEADERS.items():
+            if key not in found and any(txt == w.lower() or txt.startswith(w.lower()) for w in words):
+                found[key] = idx
+                break
+    return found if ("phone" in found or "email" in found) else None
+
+
+def _broadcast_import_rows(file_storage):
+    """يقرأ ملف xlsx أو csv ويرجع صفوف {name, phone, email, product}."""
+    name = (file_storage.filename or "").lower()
+    data = file_storage.read()
+    if name.endswith(".csv"):
+        text = None
+        for enc in ("utf-8-sig", "cp1256", "latin-1"):
+            try:
+                text = data.decode(enc)
+                break
+            except UnicodeDecodeError:
+                continue
+        raw_rows = list(csv.reader(io.StringIO(text or "")))
+    elif name.endswith((".xlsx", ".xlsm")):
+        wb = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
+        ws = wb.worksheets[0]
+        raw_rows = [list(r) for r in ws.iter_rows(values_only=True)]
+        wb.close()
+    else:
+        raise ValueError("صيغة الملف غير مدعومة — استخدم ملف Excel (xlsx) أو CSV.")
+    header, start = None, 0
+    for i, r in enumerate(raw_rows[:10]):
+        header = _import_header_map(r)
+        if header:
+            start = i + 1
+            break
+    if not header:
+        header = {"name": 0, "phone": 1, "email": 2, "product": 3}
+    out = []
+    for r in raw_rows[start:]:
+        get = lambda k: _import_cell(r[header[k]]) if k in header and header[k] < len(r) else ""
+        item = {"name": get("name")[:200], "phone": get("phone")[:40], "email": get("email")[:200], "product": get("product")[:200]}
+        if not (item["phone"] or item["email"]):
+            continue
+        if (item["name"], item["phone"]) in _IMPORT_SAMPLE_ROWS:   # الصفوف التجريبية في القالب
+            continue
+        out.append(item)
+        if len(out) >= BROADCAST_IMPORT_MAX_ROWS:
+            break
+    return out
+
+
+@app.get("/broadcasts/import-template.xlsx")
+@login_required
+@require_permission("clients.contact")
+def broadcasts_import_template():
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+    from openpyxl.worksheet.datavalidation import DataValidation
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "المستلمون"
+    ws.sheet_view.rightToLeft = True
+    heads = ["اسم العميل", "رقم الجوال", "البريد الإلكتروني", "النظام (اختياري)"]
+    widths = [34, 20, 34, 22]
+    thin = Side(style="thin", color="D5DCE6")
+    for i, (h, w) in enumerate(zip(heads, widths), start=1):
+        c = ws.cell(row=1, column=i, value=h)
+        c.font = Font(bold=True, color="FFFFFF", size=12)
+        c.fill = PatternFill("solid", fgColor="2F5FDB")
+        c.alignment = Alignment(horizontal="center", vertical="center")
+        c.border = Border(top=thin, bottom=thin, left=thin, right=thin)
+        ws.column_dimensions[c.column_letter].width = w
+    ws.row_dimensions[1].height = 26
+    samples = [("مؤسسة المثال التجارية", "0501234567", "info@example.com", ""),
+               ("شركة النموذج", "+971501234567", "", "رصد التواجد")]
+    for r, row in enumerate(samples, start=2):
+        for col, v in enumerate(row, start=1):
+            c = ws.cell(row=r, column=col, value=v)
+            c.font = Font(color="8A94A6", italic=True)
+    for r in range(2, 1002):
+        ws.cell(row=r, column=2).number_format = "@"   # الجوال نص عشان ما يضيع الصفر الأول
+    products = [p for p in _broadcast_product_options() if p][:40]
+    if products:
+        lists = wb.create_sheet("قوائم")
+        for i, p in enumerate(products, start=1):
+            lists.cell(row=i, column=1, value=p)
+        lists.sheet_state = "hidden"
+        dv = DataValidation(type="list", formula1=f"'قوائم'!$A$1:$A${len(products)}", allow_blank=True)
+        ws.add_data_validation(dv)
+        dv.add("D2:D1001")
+    ws.freeze_panes = "A2"
+    help_ws = wb.create_sheet("طريقة التعبئة")
+    help_ws.sheet_view.rightToLeft = True
+    help_ws.column_dimensions["A"].width = 95
+    tips = ["طريقة تعبئة قالب المستلمين",
+            "1) اكتب كل عميل في صف مستقل في ورقة «المستلمون». الصفان الرماديان أمثلة ويتم تجاهلهما تلقائيًا (تقدر تمسحهما).",
+            "2) اسم العميل: يظهر في الرسالة بعد «عميلنا العزيز».",
+            "3) رقم الجوال: مثل 0501234567 ويُضاف له مفتاح الدولة المختار في الصفحة، أو اكتبه دوليًا مثل +971501234567.",
+            "4) البريد الإلكتروني: اختياري. لازم يكون فيه جوال أو بريد على الأقل في كل صف.",
+            "5) النظام: اختياري — إذا تركته فاضي يُستخدم «النظام في الرسالة» المختار في الصفحة.",
+            "6) لا تغيّر عناوين الأعمدة. الحد الأقصى 5000 صف في الملف."]
+    for i, t in enumerate(tips, start=1):
+        c = help_ws.cell(row=i, column=1, value=t)
+        c.alignment = Alignment(wrap_text=True, vertical="center")
+        if i == 1:
+            c.font = Font(bold=True, size=14, color="2F5FDB")
+    out = io.BytesIO()
+    wb.save(out)
+    out.seek(0)
+    return send_file(out, as_attachment=True, download_name="DS_Broadcast_Recipients_Template.xlsx",
+                     mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+
+@app.post("/broadcasts/import")
+@login_required
+@require_permission("clients.contact")
+def broadcasts_import():
+    f = request.files.get("file")
+    if not f or not f.filename:
+        return jsonify(ok=False, error="اختر ملفًا أولاً."), 400
+    try:
+        rows = _broadcast_import_rows(f)
+    except ValueError as e:
+        return jsonify(ok=False, error=str(e)), 400
+    except Exception:
+        app.logger.exception("broadcast import failed")
+        return jsonify(ok=False, error="تعذّرت قراءة الملف. تأكد إنه ملف Excel سليم أو استخدم القالب."), 400
+    if not rows:
+        return jsonify(ok=False, error="ما لقيت أي صف فيه جوال أو بريد. تأكد من تعبئة القالب."), 400
+    return jsonify(ok=True, rows=rows, truncated=len(rows) >= BROADCAST_IMPORT_MAX_ROWS)
+
+
+def _broadcast_form_import_rows(country_code, default_product):
+    """صفوف الملف المستورد كما أرسلتها الصفحة (JSON): كل صف له اسمه وجواله وبريده."""
+    import json
+    try:
+        data = json.loads(request.form.get("import_rows") or "[]")
+    except ValueError:
+        return []
+    out = []
+    for r in data[:BROADCAST_IMPORT_MAX_ROWS] if isinstance(data, list) else []:
+        if not isinstance(r, dict):
+            continue
+        phones = _manual_phones(str(r.get("phone") or ""), country_code)
+        emails = _split_emails(str(r.get("email") or ""))
+        if not phones and not emails:
+            continue
+        out.append({"name": str(r.get("name") or "").strip()[:200],
+                    "product": str(r.get("product") or "").strip()[:200] or default_product,
+                    "phone": phones[0] if phones else "", "email": emails[0] if emails else ""})
+    return out
+
+
+@app.get("/broadcasts/<int:campaign_id>")
+@login_required
+@require_permission("clients.contact")
+def broadcast_detail(campaign_id):
+    camp = fetchone("""
+        SELECT b.Id AS id, b.Kind AS kind, b.Subject AS subject, b.Body AS body, b.Channels AS channels,
+               b.Status AS status, b.CreatedAt AS created_at, b.FinishedAt AS finished_at, u.Name AS created_by
+        FROM dbo.BroadcastCampaigns b LEFT JOIN dbo.Users u ON u.Id=b.CreatedBy WHERE b.Id=?
+    """, (campaign_id,))
+    if not camp:
+        abort(404)
+    recipients = fetchall("""
+        SELECT Id AS id, ClientId AS client_id, CompanyName AS company, Product AS product, Channel AS channel,
+               Recipient AS recipient, Status AS status, Detail AS detail, SentAt AS sent_at
+        FROM dbo.BroadcastRecipients WHERE CampaignId=? ORDER BY CASE Status WHEN N'failed' THEN 0 WHEN N'pending' THEN 1 ELSE 2 END, Id
+    """, (campaign_id,))
+    for r in recipients:
+        if r["channel"] == "whatsapp_link":
+            text = _broadcast_fill(camp["body"], {"اسم العميل": r["company"] or "", "النظام": r["product"] or ""})
+            r["wa_link"] = _broadcast_wa_link(r["recipient"], r["company"] or "", text)
+    with _broadcast_lock:
+        running = campaign_id in _broadcast_running
+    return render_template("broadcast_detail.html", camp=camp, recipients=recipients,
+                           counts=_broadcast_counts(campaign_id), running=running, kinds=BROADCAST_KINDS)
+
+
+@app.get("/broadcasts/<int:campaign_id>/status")
+@login_required
+@require_permission("clients.contact")
+def broadcast_status(campaign_id):
+    with _broadcast_lock:
+        running = campaign_id in _broadcast_running
+    return jsonify(running=running, **_broadcast_counts(campaign_id))
+
+
+@app.post("/broadcasts/recipient/<int:recipient_id>/mark-sent")
+@login_required
+@require_permission("clients.contact")
+def broadcast_mark_sent(recipient_id):
+    """واتساب يدوي: يُعلَّم المستلم كمُرسَل لما يفتح المستخدم المحادثة."""
+    row = fetchone("SELECT CampaignId AS cid, ClientId AS client_id FROM dbo.BroadcastRecipients WHERE Id=? AND Channel=N'whatsapp_link'",
+                   (recipient_id,))
+    if not row:
+        return jsonify(ok=False), 404
+    execute("UPDATE dbo.BroadcastRecipients SET Status=N'sent', Detail=N'فُتحت محادثة واتساب', SentAt=SYSDATETIME() WHERE Id=?",
+            (recipient_id,))
+    _broadcast_refresh_status(row["cid"])
+    return jsonify(ok=True, **_broadcast_counts(row["cid"]))
+
+
+@app.post("/broadcasts/<int:campaign_id>/retry")
+@login_required
+@require_permission("clients.contact")
+def broadcast_retry(campaign_id):
+    """يعيد إرسال الرسائل الفاشلة فقط (والمعلّقة لو توقف السيرفر أثناء الإرسال)."""
+    if not fetchone("SELECT Id AS id FROM dbo.BroadcastCampaigns WHERE Id=?", (campaign_id,)):
+        abort(404)
+    n = execute("UPDATE dbo.BroadcastRecipients SET Status=N'pending', Detail=NULL WHERE CampaignId=? AND Status=N'failed'", (campaign_id,))
+    execute("UPDATE dbo.BroadcastCampaigns SET Status=N'قيد الإرسال', FinishedAt=NULL WHERE Id=?", (campaign_id,))
+    started = _start_broadcast(campaign_id)
+    audit("إعادة إرسال إشعار جماعي", "broadcast", campaign_id, f"{n} رسالة فاشلة")
+    flash("بدأت إعادة الإرسال." if started else "الإرسال يعمل حاليًا لهذه الحملة.", "success")
+    return redirect(url_for("broadcast_detail", campaign_id=campaign_id))

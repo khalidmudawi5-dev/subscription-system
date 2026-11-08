@@ -47,10 +47,22 @@ class AppModuleProxy:
 
     @property
     def __dict__(self):
-        return self._primary.__dict__
+        # كل الأسماء من كل الوحدات (app له الأولوية) — حتى يعيد mock.patch.object القيمة
+        # الأصلية لكل وحدة بعد انتهاء الاختبار حتى لو لم يعد الاسم موجودًا في app.py
+        merged = {}
+        for module in _app_modules():
+            if module is not self._primary:
+                merged.update(vars(module))
+        merged.update(vars(self._primary))
+        return merged
 
     def __getattr__(self, name):
-        return getattr(self._primary, name)
+        if hasattr(self._primary, name):
+            return getattr(self._primary, name)
+        for module in _app_modules():
+            if name in vars(module):
+                return vars(module)[name]
+        raise AttributeError(name)
 
     def __setattr__(self, name, value):
         targets = [m for m in _app_modules() if name in vars(m)]
