@@ -1,0 +1,43 @@
+@echo off
+REM ==========================================================================
+REM  DS settings for the SERVER behind IIS + HTTPS.
+REM  Copy this file to the project folder as settings.cmd and fill the values.
+REM  settings.cmd is NOT stored in git (it contains the database password).
+REM ==========================================================================
+
+REM ---- Database (SQL login - required: the DS task runs as SYSTEM) ----
+set SQL_SERVER=localhost,1433
+set SQL_DATABASE=RASD_SUBSCRIPTIONS
+set SQL_USER=ds_app
+set SQL_PASSWORD=CHANGE_ME
+set SQL_DRIVER=
+REM Same server: keep no / yes. Database on another machine: SQL_ENCRYPT=yes.
+set SQL_ENCRYPT=no
+set SQL_TRUST_CERT=yes
+
+REM ---- Web ----
+set APP_PORT=5088
+REM Behind IIS: trust X-Forwarded-For/Proto and listen on 127.0.0.1 only.
+set APP_BEHIND_PROXY=1
+REM HTTPS only cookies (the site is opened with https://).
+set APP_SECURE_COOKIES=1
+REM Public address used in password-reset e-mails and client quote links.
+set APP_PUBLIC_URL=https://ds.yourcompany.com
+REM Cloud server: Outlook / clipboard buttons download files to the user's device.
+set DS_LOCAL_DESKTOP=0
+REM Leave empty: /setup then works only from the server itself (http://127.0.0.1:5088).
+set APP_SETUP_TOKEN=
+REM Optional fixed session key (otherwise data\.secret_key is created and reused).
+REM set APP_SECRET_KEY=
+
+REM ---- Performance ----
+set APP_THREADS=8
+set APP_PDF_CONCURRENCY=2
+
+REM ---- Data ----
+REM 0 while migrating data, then 1 (assign a random owner to clients without one).
+set DS_AUTO_ASSIGN_OWNERS=0
+
+REM ---- Daily backup (deploy\server\backup_DS_daily.bat) ----
+set DS_BACKUP_DIR=C:\DS_Backups
+set DS_BACKUP_KEEP_DAYS=14

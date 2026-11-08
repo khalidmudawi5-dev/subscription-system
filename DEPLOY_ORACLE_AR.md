@@ -2,6 +2,14 @@
 
 الهدف: يفتح الجميع النظام من رابط ثابت مثل `https://ds.worldofss.com` بدل Tailscale/Cloudflare.
 
+> **لمسؤول الاستضافة:** الدليل المحدَّث مع السكربتات الجاهزة في
+> [`deploy/server/README_SERVER_AR.md`](deploy/server/README_SERVER_AR.md). يتضمن:
+> - تشغيلًا تلقائيًا مع إقلاع السيرفر.
+> - إعداد IIS بسكربت.
+> - نسخًا احتياطيًا يوميًا، وفحص الحالة، والتحديث.
+>
+> هذا الملف يبقى للشرح العام.
+
 ```
 المستخدم ──HTTPS 443──▶ IIS (شهادة SSL) ──▶ http://127.0.0.1:5088 (DS / waitress) ──▶ SQL Server (localhost)
 ```
