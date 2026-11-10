@@ -22,7 +22,7 @@ from email.message import EmailMessage
 from pathlib import Path
 from urllib import request as urlrequest
 from urllib.error import HTTPError, URLError
-from notification_service import _settings as channel_settings, _int, normalize_phone, polish_message
+from notification_service import _settings as channel_settings, _int, normalize_phone, polish_message, smtp_security
 BASE_DIR = Path(__file__).resolve().parent
 QUOTE_STATIC_DIR = BASE_DIR / "static" / "quote"
 QUOTE_STATUSES = ["مسودة", "مرسل", "مقبول", "تم الاشتراك", "مرفوض", "منتهي"]
@@ -249,7 +249,7 @@ def send_email_with_pdf(recipient, subject, body, pdf_bytes, filename):
     port = _int(cfg.get("smtp_port"), 587, 1, 65535)
     username = (cfg.get("smtp_username") or "").strip()
     password = cfg.get("smtp_password") or ""
-    security = (cfg.get("smtp_security") or "tls").strip().lower()
+    security = smtp_security(cfg, port)
 
     msg = EmailMessage()
     msg["Subject"] = subject
@@ -350,7 +350,7 @@ def send_quote_email(recipient, cc, subject, text, html, images, pdf_bytes, file
     port = _int(cfg.get("smtp_port"), 587, 1, 65535)
     username = (cfg.get("smtp_username") or "").strip()
     password = cfg.get("smtp_password") or ""
-    security = (cfg.get("smtp_security") or "tls").strip().lower()
+    security = smtp_security(cfg, port)
 
     msg = build_quote_mime({
         "Subject": subject, "From": sender_header(cfg), "To": recipient,

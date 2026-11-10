@@ -130,6 +130,18 @@ def _int(value, default, minimum=None, maximum=None):
     return n
 
 
+def smtp_security(cfg, port):
+    """نوع الحماية الفعلي للاتصال، مع تصحيح التعارض الشائع بين المنفذ ونوع الحماية:
+    المنفذ 587 يعمل بـ STARTTLS دائمًا، والمنفذ 465 بـ SSL مباشر. اختيار SSL مع 587
+    (أو STARTTLS مع 465) كان يفشل برسالة SSL: WRONG_VERSION_NUMBER أو بانتهاء المهلة."""
+    security = (cfg.get("smtp_security") or "tls").strip().lower()
+    if port == 587 and security == "ssl":
+        return "tls"
+    if port == 465 and security == "tls":
+        return "ssl"
+    return security
+
+
 def normalize_phone(phone, country_code="966"):
     if not phone:
         return ""
@@ -247,7 +259,7 @@ def _send_email(cfg, recipient, company, product, end_date, days_before):
     port = _int(cfg.get("smtp_port"), 587, 1, 65535)
     username = (cfg.get("smtp_username") or "").strip()
     password = cfg.get("smtp_password") or ""
-    security = (cfg.get("smtp_security") or "tls").strip().lower()
+    security = smtp_security(cfg, port)
 
     subject = "تذكير بانتهاء الاشتراك غدًا" if days_before == 1 else "تذكير بقرب انتهاء الاشتراك"
     body = reminder_message(company, product, end_date, days_before)
@@ -509,7 +521,7 @@ def send_password_reset_email(recipient, name, reset_link):
     port = _int(cfg.get("smtp_port"), 587, 1, 65535)
     username = (cfg.get("smtp_username") or "").strip()
     password = cfg.get("smtp_password") or ""
-    security = (cfg.get("smtp_security") or "tls").strip().lower()
+    security = smtp_security(cfg, port)
 
     body = (
         f"مرحبًا {name or ''}،\n\n"
@@ -590,7 +602,7 @@ class SmtpSession:
         port = _int(cfg.get("smtp_port"), 587, 1, 65535)
         username = (cfg.get("smtp_username") or "").strip()
         password = cfg.get("smtp_password") or ""
-        security = (cfg.get("smtp_security") or "tls").strip().lower()
+        security = smtp_security(cfg, port)
         context = ssl.create_default_context()
         if security == "ssl":
             smtp = smtplib.SMTP_SSL(host, port, timeout=25, context=context)

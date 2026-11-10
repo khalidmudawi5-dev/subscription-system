@@ -188,7 +188,7 @@
               <div class="field"><label>بريد المرسل</label><input type="email" name="smtp_sender_email" value="{{ settings.smtp_sender_email }}"></div>
               <div class="field"><label>اسم المرسل</label><input name="smtp_sender_name" value="{{ settings.smtp_sender_name }}"></div>
               <div class="field"><label>بريد الرد Reply-To (اختياري)</label><input type="email" name="smtp_reply_to" value="{{ settings.smtp_reply_to }}" dir="ltr" placeholder="يُستخدم بريد المرسل إذا تُرك فارغًا"></div>
-              <div class="field"><label>نوع الحماية</label><select name="smtp_security"><option value="tls" {% if settings.smtp_security=='tls' %}selected{% endif %}>STARTTLS</option><option value="ssl" {% if settings.smtp_security=='ssl' %}selected{% endif %}>SSL</option><option value="none" {% if settings.smtp_security=='none' %}selected{% endif %}>بدون</option></select></div>
+              <div class="field"><label>نوع الحماية</label><select name="smtp_security"><option value="tls" {% if settings.smtp_security=='tls' %}selected{% endif %}>STARTTLS — المنفذ 587 (Office 365 / Gmail)</option><option value="ssl" {% if settings.smtp_security=='ssl' %}selected{% endif %}>SSL — المنفذ 465</option><option value="none" {% if settings.smtp_security=='none' %}selected{% endif %}>بدون</option></select></div>
             </div>
 
             <div class="section-head" style="margin-top:15px"><div><h2>إعداد WhatsApp Business API</h2><p>التذكير اليدوي سيظل يعمل عبر زر واتساب حتى لو لم تضف بيانات API.</p></div></div>
