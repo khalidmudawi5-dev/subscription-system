@@ -1,59 +1,81 @@
-{#- بريد إشعارات المشتركين (بطاقة منظومة رصد).
+{#- بريد إشعارات المشتركين — بطاقة "منظومة رصد السحابية" بهوية عالم النظم والبرامج (ألوان عرض السعر).
     مبني بجداول وأنماط مضمّنة وأطوال بالبكسل حتى يظهر صحيحًا في Outlook (محرك Word) و Gmail.
     الصور في img: "cid:..." عند الإرسال، أو "data:..." للمعاينة والنسخ إلى Outlook على المتصفح.
-    المتغيرات: title, header, greeting, paragraphs, info [(label, value)], sender_name, show_logo, img -#}
-{%- set F = "font-family:'Segoe UI',Tahoma,Arial,sans-serif;mso-line-height-rule:exactly;" -%}
-{%- set TEAL = "#16414D" -%}{%- set BLUE = "#0B4FB3" -%}
+    المتغيرات: title, header, greeting, paragraphs, info [(label, value)], sender_name, img, co_name, co_website -#}
+{%- set F = "font-family:'Segoe UI','Segoe UI Arabic',Tahoma,Arial,sans-serif;mso-line-height-rule:exactly;" -%}
+{%- set NAVY = "#0b2a63" -%}{%- set BLUE = "#1b5fd0" -%}{%- set INK = "#14213d" -%}{%- set MUTED = "#5b6782" -%}
+{%- set LINE = "#e2e8f4" -%}{%- set SOFT = "#f3f6fc" -%}
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{ title }}</title></head>
-<body style="margin:0;padding:0;background:#F3F5F7;" dir="rtl">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" dir="rtl" style="background:#F3F5F7;">
+<body style="margin:0;padding:0;background:#eef2f8;" dir="rtl">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" dir="rtl" style="background:#eef2f8;">
 <tr><td align="center" style="padding:24px 12px;">
   <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" dir="rtl"
-         style="width:600px;max-width:600px;background:#FFFFFF;border:1px solid #D9E2E8;border-radius:14px;border-collapse:separate;">
-    {#- الترويسة: اسم المنظومة + الشعار على خلفية بيضاء (الشعار داكن، لا يظهر على الخلفية الداكنة) -#}
-    <tr><td style="background:{{ TEAL }};padding:16px 26px;border-radius:13px 13px 0 0;">
+         style="width:600px;max-width:600px;background:#FFFFFF;border:1px solid {{ LINE }};border-radius:14px;border-collapse:separate;">
+
+    {#- الترويسة: شعار عالم النظم يمينًا، "منظومة رصد السحابية" بالوسط، شعار رصد يسارًا (نفس تدرّج عرض السعر) -#}
+    <tr><td bgcolor="{{ NAVY }}" style="background:{{ NAVY }};background-image:linear-gradient(135deg,#082152 0%,#0f3a86 55%,{{ BLUE }} 100%);padding:18px 22px;border-radius:13px 13px 0 0;">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" dir="rtl"><tr>
-        <td align="right" valign="middle" style="{{ F }}font-size:22px;line-height:30px;font-weight:bold;color:#FFFFFF;direction:rtl;text-align:right;">{{ header }}</td>
-        {%- if show_logo and img.rasd_logo %}
-        <td align="left" valign="middle" width="150" style="text-align:left;">
-          <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="left" style="background:#FFFFFF;border-radius:10px;border-collapse:separate;"><tr>
-            <td style="padding:6px 12px;"><img src="{{ img.rasd_logo }}" width="117" height="60" alt="رصد" style="display:block;width:117px;height:60px;border:0;"></td>
+        <td width="192" align="right" valign="middle" style="text-align:right;">
+          {%- if img.co_logo %}
+          <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="right" style="background:#FFFFFF;border-radius:10px;border-collapse:separate;"><tr>
+            <td style="padding:10px 10px;"><img src="{{ img.co_logo }}" width="172" height="36" alt="{{ co_name or 'عالم النظم والبرامج' }}" style="display:block;width:172px;height:36px;border:0;"></td>
           </tr></table>
+          {%- endif %}
         </td>
-        {%- endif %}
+        <td align="center" valign="middle" style="padding:0 8px;{{ F }}font-size:22px;line-height:30px;font-weight:bold;color:#FFFFFF;direction:rtl;text-align:center;">{{ header }}</td>
+        <td width="122" align="left" valign="middle" style="text-align:left;">
+          {%- if img.rasd_logo %}
+          <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="left" style="background:#FFFFFF;border-radius:10px;border-collapse:separate;"><tr>
+            <td style="padding:4px 10px;"><img src="{{ img.rasd_logo }}" width="100" height="51" alt="رصد" style="display:block;width:100px;height:51px;border:0;"></td>
+          </tr></table>
+          {%- endif %}
+        </td>
+      </tr></table>
+    </td></tr>
+    {#- شريط الهوية بألوان عالم النظم -#}
+    <tr><td style="padding:0;font-size:0;line-height:0;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+        <td height="5" bgcolor="#2a64c8" style="background:#2a64c8;font-size:0;line-height:0;">&nbsp;</td>
+        <td height="5" bgcolor="#7fa8e0" style="background:#7fa8e0;font-size:0;line-height:0;">&nbsp;</td>
+        <td height="5" bgcolor="#f5b821" style="background:#f5b821;font-size:0;line-height:0;">&nbsp;</td>
+        <td height="5" bgcolor="#7cc142" style="background:#7cc142;font-size:0;line-height:0;">&nbsp;</td>
       </tr></table>
     </td></tr>
 
-    <tr><td style="padding:24px 26px 4px;{{ F }}font-size:20px;line-height:30px;font-weight:bold;color:{{ TEAL }};direction:rtl;text-align:right;">{{ title }}</td></tr>
+    <tr><td style="padding:26px 28px 6px;{{ F }}font-size:23px;line-height:34px;font-weight:bold;color:{{ NAVY }};direction:rtl;text-align:right;">{{ title }}</td></tr>
 
     {%- if info %}
-    <tr><td style="padding:14px 26px 4px;">
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" dir="rtl" style="background:#EEF3FB;border-radius:12px;border-collapse:separate;">
-        {%- for pair in info|batch(2) %}{% set first_row = loop.first %}
-        <tr>
-          {%- for label, value in pair %}
-          <td width="50%" valign="top" style="padding:{{ '16px' if first_row else '4px' }} 20px 12px;direction:rtl;text-align:right;">
-            <div style="{{ F }}font-size:13px;line-height:20px;color:#6B7280;">{{ label }}</div>
-            <div style="{{ F }}font-size:18px;line-height:28px;font-weight:bold;color:{{ BLUE }};">{{ value }}</div>
-          </td>
-          {%- endfor %}
-          {%- if pair|length == 1 %}<td width="50%">&nbsp;</td>{% endif %}
-        </tr>
+    {#- اليوم | التاريخ | الوقت | المدة — صف واحد بخانات متساوية -#}
+    <tr><td style="padding:14px 28px 4px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" dir="rtl"
+             style="background:{{ SOFT }};border:1px solid {{ LINE }};border-radius:12px;border-collapse:separate;"><tr>
+        {%- for label, value in info %}
+        <td width="{{ (100 / info|length)|round(0, 'floor')|int }}%" align="center" valign="top"
+            style="padding:16px 8px;direction:rtl;text-align:center;{% if not loop.last %}border-left:1px solid {{ LINE }};{% endif %}">
+          <div style="{{ F }}font-size:14px;line-height:22px;color:{{ MUTED }};">{{ label }}</div>
+          <div style="{{ F }}font-size:19px;line-height:30px;font-weight:bold;color:{{ BLUE }};white-space:nowrap;">{{ value }}</div>
+        </td>
         {%- endfor %}
-      </table>
+      </tr></table>
     </td></tr>
     {%- endif %}
 
-    <tr><td style="padding:18px 26px 0;{{ F }}font-size:15px;line-height:26px;font-weight:bold;color:#1F2A37;direction:rtl;text-align:right;">{{ greeting }}</td></tr>
+    <tr><td style="padding:22px 28px 0;{{ F }}font-size:17px;line-height:30px;font-weight:bold;color:{{ INK }};direction:rtl;text-align:right;">{{ greeting }}</td></tr>
     {%- for p in paragraphs %}
-    <tr><td style="padding:8px 26px 0;{{ F }}font-size:15px;line-height:27px;color:#1F2A37;direction:rtl;text-align:right;">{{ p }}</td></tr>
+    <tr><td style="padding:6px 28px 0;{{ F }}font-size:16px;line-height:30px;color:{{ INK }};direction:rtl;text-align:right;">{{ p }}</td></tr>
     {%- endfor %}
 
-    <tr><td style="padding:22px 26px 24px;{{ F }}font-size:14px;line-height:24px;color:#4B5563;direction:rtl;text-align:right;">
-      مع خالص التحية،<br><span style="font-weight:bold;color:{{ TEAL }};">{{ sender_name }}</span>
+    <tr><td style="padding:24px 28px 26px;{{ F }}font-size:15px;line-height:26px;color:{{ MUTED }};direction:rtl;text-align:right;">
+      مع خالص التحية،<br><span style="font-size:16px;font-weight:bold;color:{{ NAVY }};">{{ sender_name }}</span>
     </td></tr>
+
+    {%- if co_name or co_website %}
+    <tr><td align="center" style="background:{{ SOFT }};border-top:1px solid {{ LINE }};padding:14px 20px;border-radius:0 0 13px 13px;{{ F }}font-size:13px;line-height:22px;color:{{ MUTED }};text-align:center;direction:rtl;">
+      {{ co_name }}{% if co_name and co_website %} &nbsp;•&nbsp; {% endif %}{% if co_website %}<span dir="ltr">{{ co_website }}</span>{% endif %}
+    </td></tr>
+    {%- endif %}
   </table>
 </td></tr>
 </table>

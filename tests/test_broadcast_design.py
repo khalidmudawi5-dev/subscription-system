@@ -55,7 +55,33 @@ def test_non_rasd_product_has_no_rasd_logo(mod):
     camp = dict(CAMP, subject="إشعار تحديث نظام {النظام}", body="تحديث {النظام}.")
     with mod.app.app_context():
         _s, _t, html, images = mod._broadcast_message(camp, "", "أودو")
-    assert images == {} and "cid:rasd_logo" not in html and "أودو" in html
+    assert "rasd_logo" not in images and "cid:rasd_logo" not in html and "أودو" in html
+    assert "co_logo" in images and 'src="cid:co_logo"' in html  # شعار عالم النظم دائمًا
+
+
+def test_header_has_both_logos_and_cloud_title(mod):
+    with mod.app.app_context():
+        _s, _t, html, images = mod._broadcast_message(CAMP, "", "رصد التواجد")
+    assert set(images) == {"rasd_logo", "co_logo"}
+    assert "منظومة رصد السحابية" in html
+    # شعار عالم النظم يمين الترويسة (أول خانة في RTL) وشعار رصد يسارها
+    assert html.index("cid:co_logo") < html.index("منظومة رصد السحابية") < html.index("cid:rasd_logo")
+
+
+def test_duration_from_hours_when_no_end_time(mod):
+    assert mod._ar_duration("", "", "12") == "12 ساعة"
+    assert mod._ar_duration("22:00", "", "1.5") == "ساعة واحدة و30 دقيقة"
+    assert mod._ar_duration("22:30", "10:30", "3") == "12 ساعة"   # وقت النهاية له الأولوية
+    assert mod._ar_duration("", "", "abc") == "" and mod._ar_duration("", "", "100") == ""
+    info = mod._broadcast_info({"date": "2026-11-10", "hours": "12"})
+    assert info == [("اليوم", "الثلاثاء"), ("التاريخ", "10 نوفمبر 2026"), ("المدة", "12 ساعة")]
+
+
+def test_dangling_duration_phrase_is_removed(mod):
+    text = "يوم الثلاثاء 10 نوفمبر 2026 {البداية} ولمدة {المدة}، ولن تتوفر الخدمة."
+    assert mod._broadcast_fill(text, {"البداية": "", "المدة": ""}) == "يوم الثلاثاء 10 نوفمبر 2026، ولن تتوفر الخدمة."
+    assert mod._broadcast_fill(text, {"البداية": "", "المدة": "12 ساعة"}) == \
+        "يوم الثلاثاء 10 نوفمبر 2026 ولمدة 12 ساعة، ولن تتوفر الخدمة."
 
 
 def test_preview_uses_inline_data_image(mod):

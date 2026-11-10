@@ -41,6 +41,7 @@
           <div class="field"><label>تاريخ التحديث</label><input type="date" name="notice_date" id="bc-date" value="{{ today }}"></div>
           <div class="field"><label>من الساعة</label><input type="time" name="time_from" id="bc-from"></div>
           <div class="field"><label>إلى الساعة</label><input type="time" name="time_to" id="bc-to"></div>
+          <div class="field"><label>المدة (ساعات)</label><input type="number" name="duration_hours" id="bc-hours" value="12" min="0.5" max="72" step="0.5" title="تُستخدم إذا لم تحدد &quot;إلى الساعة&quot;"></div>
         </div>
         <div class="field bc-mt"><label>عنوان الإشعار (عنوان الإيميل)</label><input type="text" name="subject" id="bc-subject" maxlength="300"></div>
         <div class="field bc-mt"><label>نص الإشعار</label><textarea name="body" id="bc-body" rows="5"></textarea></div>
@@ -277,7 +278,7 @@
 .bc-card-head p{margin:2px 0 0;color:var(--muted);font-size:11.5px}
 .bc-step{flex:0 0 30px;height:30px;border-radius:9px;display:grid;place-items:center;background:var(--green-700);color:#fff;font-weight:800;font-size:14px}
 .bc-mt{margin-top:12px}
-.bc-grid4{display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr;gap:10px}
+.bc-grid4{display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr .8fr;gap:10px}
 .bc-grid3{display:grid;grid-template-columns:220px 1fr 1fr;gap:10px}
 .bc-filters{display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:10px;align-items:end}
 .bc-end{align-self:end}
@@ -424,15 +425,23 @@ document.addEventListener('DOMContentLoaded', function(){
   function startText(){ const a = arTime($('bc-from').value); return a ? 'من الساعة '+a : ''; }
   // نفس حساب الخادم: إذا كانت النهاية قبل البداية فالتوقف يمتد لليوم التالي
   function durationText(){
-    const f = $('bc-from').value, t = $('bc-to').value; if (!f || !t) return '';
-    const [h1,m1] = f.split(':').map(Number), [h2,m2] = t.split(':').map(Number);
-    let mins = (h2*60+m2) - (h1*60+m1); if (mins <= 0) mins += 1440;
+    // من وقت البداية والنهاية إن وُجدا، وإلا من خانة "المدة (ساعات)" — نفس حساب الخادم
+    const f = $('bc-from').value, t = $('bc-to').value;
+    let mins;
+    if (f && t) {
+      const [h1,m1] = f.split(':').map(Number), [h2,m2] = t.split(':').map(Number);
+      mins = (h2*60+m2) - (h1*60+m1); if (mins <= 0) mins += 1440;
+    } else {
+      const hv = parseFloat($('bc-hours').value);
+      if (!(hv > 0 && hv <= 72)) return '';
+      mins = Math.round(hv * 60);
+    }
     const h = Math.floor(mins/60), m = mins % 60;
     const hs = h === 0 ? '' : h === 1 ? 'ساعة واحدة' : h === 2 ? 'ساعتان' : (h <= 10 ? h+' ساعات' : h+' ساعة');
     const ms = m ? m+' دقيقة' : '';
     return hs && ms ? hs+' و'+ms : (hs || ms);
   }
-  function fill(t, vals){ Object.keys(vals).forEach(k => { t = t.split('{'+k+'}').join(vals[k]||''); }); return t.replace(/[ \t]{2,}/g,' ').replace(/ +([،,.])/g,'$1').trim(); }
+  function fill(t, vals){ Object.keys(vals).forEach(k => { t = t.split('{'+k+'}').join(vals[k]||''); }); return t.replace(/\s*ولمدة\s*(?=[،,.]|$)/g,'').replace(/[ \t]{2,}/g,' ').replace(/ +([،,.])/g,'$1').trim(); }
 
   function applyKind(){
     const k = KINDS[kind.value];
@@ -640,7 +649,7 @@ document.addEventListener('DOMContentLoaded', function(){
   }
 
   kind.addEventListener('change', applyKind);
-  ['bc-date','bc-from','bc-to','bc-subject','bc-body'].forEach(id => $(id).addEventListener('input', preview));
+  ['bc-date','bc-from','bc-to','bc-hours','bc-subject','bc-body'].forEach(id => $(id).addEventListener('input', preview));
   document.querySelectorAll('#bc-send-email, input[name=wa_mode], input[name=include_contacts]').forEach(el => el.addEventListener('change', () => { summary(); waNote(); }));
   $('bc-only-manual').addEventListener('click', function(){
     if (!(manualCount('bc-manual-phones') + manualCount('bc-manual-emails'))) { dsWarn('أضف رقم جوال أو بريد صحيح في قسم الإرسال المباشر.'); return; }

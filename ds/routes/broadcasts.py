@@ -18,7 +18,7 @@ import notification_service as nsvc
 import quote_service as qsvc
 from ds.config import BASE_DIR
 from ds.security import audit, current_user, login_required, require_permission
-from ds.settings_store import get_setting
+from ds.settings_store import DEFAULT_SETTINGS, get_setting
 from ds.utils import safe_date
 from ds.web import app
 
@@ -105,19 +105,32 @@ def _clean_time(value):
     return f"{int(m.group(1)):02d}:{m.group(2)}"
 
 
-def _ar_duration(time_from, time_to):
-    """مدة التوقف بالعربي (12 ساعة، ساعتان، 30 دقيقة). إذا كانت النهاية قبل البداية
-    فالتوقف يمتد لليوم التالي (مثل 10:30 مساءً ← 10:30 صباحًا = 12 ساعة)."""
-    a, b = _clean_time(time_from), _clean_time(time_to)
-    if not a or not b:
+def _ar_minutes(minutes):
+    """مدة بالعربي: 12 ساعة، ساعتان، 3 ساعات، 30 دقيقة، ساعة واحدة و30 دقيقة."""
+    if not minutes or minutes <= 0:
         return ""
-    minutes = (int(b[:2]) * 60 + int(b[3:])) - (int(a[:2]) * 60 + int(a[3:]))
-    if minutes <= 0:
-        minutes += 24 * 60
-    h, m = divmod(minutes, 60)
+    h, m = divmod(int(minutes), 60)
     hours = {0: "", 1: "ساعة واحدة", 2: "ساعتان"}.get(h) if h < 3 else (f"{h} ساعات" if h <= 10 else f"{h} ساعة")
     mins = f"{m} دقيقة" if m else ""
     return f"{hours} و{mins}" if hours and mins else (hours or mins)
+
+
+def _hours_minutes(hours):
+    try:
+        value = float(str(hours or "").replace("،", ".").strip())
+    except ValueError:
+        return 0
+    return int(round(value * 60)) if 0 < value <= 72 else 0
+
+
+def _ar_duration(time_from, time_to, hours=None):
+    """مدة التوقف بالعربي. من وقت البداية والنهاية إن وُجدا (إذا كانت النهاية قبل البداية
+    فالتوقف يمتد لليوم التالي: 10:30 مساءً ← 10:30 صباحًا = 12 ساعة)، وإلا من خانة المدة بالساعات."""
+    a, b = _clean_time(time_from), _clean_time(time_to)
+    if a and b:
+        minutes = (int(b[:2]) * 60 + int(b[3:])) - (int(a[:2]) * 60 + int(a[3:]))
+        return _ar_minutes(minutes if minutes > 0 else minutes + 24 * 60)
+    return _ar_minutes(_hours_minutes(hours))
 
 
 def _broadcast_start_text(time_from):
@@ -134,7 +147,7 @@ def _campaign_details(camp):
 
 
 def _broadcast_info(details):
-    """صفوف بطاقة البريد: اليوم، التاريخ، الوقت، المدة — ما توفر منها فقط."""
+    """خانات بطاقة البريد بالترتيب: اليوم، التاريخ، الوقت، المدة — ما توفر منها فقط."""
     info = []
     d = safe_date(details.get("date"))
     if d:
@@ -142,20 +155,34 @@ def _broadcast_info(details):
     start = _ar_time(_clean_time(details.get("time_from")))
     if start:
         info.append(("الوقت", start))
-    duration = _ar_duration(details.get("time_from"), details.get("time_to"))
+    duration = _ar_duration(details.get("time_from"), details.get("time_to"), details.get("hours"))
     if duration:
         info.append(("المدة", duration))
     return info
 
 
-BROADCAST_LOGO_FILE = BASE_DIR / "static" / "img" / "systems" / "rasd-logo.png"
+# شعارا البريد: رصد (يسار الترويسة) وعالم النظم والبرامج (يمينها) — نفس شعار عرض السعر
+BROADCAST_LOGOS = {
+    "rasd_logo": BASE_DIR / "static" / "img" / "systems" / "rasd-logo.png",
+    "co_logo": BASE_DIR / "static" / "quote" / "company_logo.png",
+}
 
 
-def _broadcast_logo():
+def _broadcast_logo(name="rasd_logo"):
     try:
-        return BROADCAST_LOGO_FILE.read_bytes()
-    except OSError:
+        return BROADCAST_LOGOS[name].read_bytes()
+    except (KeyError, OSError):
         return None
+
+
+def _setting_value(key):
+    """قراءة إعداد مباشرة من القاعدة — get_setting يعتمد على flask.g ولا يعمل في thread
+    الإرسال بالخلفية."""
+    try:
+        row = fetchone("SELECT SettingValue AS v FROM dbo.AppSettings WHERE SettingKey=?", (key,))
+    except Exception:
+        row = None
+    return ((row or {}).get("v") or DEFAULT_SETTINGS.get(key) or "").strip()
 
 
 def _broadcast_message(camp, company, product, inline="cid"):
@@ -167,8 +194,8 @@ def _broadcast_message(camp, company, product, inline="cid"):
     body = _broadcast_fill(camp["body"], values)
     text = _broadcast_email_body(company or "", body)
     is_rasd = "رصد" in f"{product or ''} {subject}"
-    logo = _broadcast_logo() if is_rasd else None
-    images = {"rasd_logo": logo} if logo else {}
+    images = {name: data for name, data in (("rasd_logo", _broadcast_logo("rasd_logo") if is_rasd else None),
+                                              ("co_logo", _broadcast_logo("co_logo"))) if data}
     if inline == "cid":
         img = {cid: f"cid:{cid}" for cid in images}
     else:
@@ -177,10 +204,11 @@ def _broadcast_message(camp, company, product, inline="cid"):
     # get_template().render بدل render_template: بدون context processors (المستخدم الحالي والجلسة)
     # لأن الإرسال التلقائي يعمل في thread بالخلفية بدون طلب HTTP
     html = app.jinja_env.get_template("broadcast_email.html").render(
-        title=subject, header="منظومة رصد" if is_rasd else (product or sender_name),
+        title=subject, header="منظومة رصد السحابية" if is_rasd else (product or sender_name),
         greeting=f"عميلنا العزيز {company}،" if company else "عميلنا العزيز،",
         paragraphs=[p.strip() for p in body.split("\n") if p.strip()],
-        info=_broadcast_info(_campaign_details(camp)), sender_name=sender_name, show_logo=bool(logo), img=img,
+        info=_broadcast_info(_campaign_details(camp)), sender_name=sender_name, img=img,
+        co_name=_setting_value("quote_company_name"), co_website=_setting_value("quote_website"),
     )
     return subject, text, html, images
 
@@ -188,6 +216,8 @@ def _broadcast_message(camp, company, product, inline="cid"):
 def _broadcast_fill(text, values):
     for key, val in values.items():
         text = text.replace("{" + key + "}", val or "")
+    # "ولمدة" بدون مدة (لم تُحدد) تُحذف بدل أن تبقى ناقصة: "...2026 ولمدة، ولن..." ← "...2026، ولن..."
+    text = re.sub(r"\s*ولمدة\s*(?=[،,.]|$)", "", text)
     text = re.sub(r"[ \t]{2,}", " ", text)
     text = re.sub(r" +([،,.])", r"\1", text)
     return text.strip()
@@ -435,18 +465,21 @@ def broadcasts():
 def _broadcast_form_texts():
     kind = request.form.get("kind") if request.form.get("kind") in BROADCAST_KINDS else "custom"
     time_from, time_to = request.form.get("time_from"), request.form.get("time_to")
+    # المدة بالساعات (افتراضي 12) تُستخدم إذا لم يُحدد وقت النهاية
+    hours = (request.form.get("duration_hours") or "").strip()
     values = {
         "التاريخ": _broadcast_date_text(request.form.get("notice_date")),
         "الوقت": _broadcast_time_text(time_from, time_to),
         "البداية": _broadcast_start_text(time_from),
-        "المدة": _ar_duration(time_from, time_to),
+        "المدة": _ar_duration(time_from, time_to, hours),
     }
     subject = _broadcast_fill((request.form.get("subject") or "").strip(), values)[:300]
     body = _broadcast_fill((request.form.get("body") or "").strip(), values)
     # تُحفظ مع الحملة لتظهر في بطاقة البريد (اليوم، التاريخ، الوقت، المدة)
     notice_date = safe_date(request.form.get("notice_date"))
     details = {k: v for k, v in {"date": notice_date.isoformat() if notice_date else "",
-                                 "time_from": _clean_time(time_from), "time_to": _clean_time(time_to)}.items() if v}
+                                 "time_from": _clean_time(time_from), "time_to": _clean_time(time_to),
+                                 "hours": hours if _hours_minutes(hours) else ""}.items() if v}
     return kind, subject, body, details
 
 
