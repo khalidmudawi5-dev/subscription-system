@@ -109,3 +109,28 @@ def test_mark_sent_updates_only_given_recipients_and_adds_notes(bc):
 def test_mark_sent_requires_csrf(bc):
     assert bc.client.post("/broadcasts/7/outlook/mark-sent", data={"ids": "1"}).status_code == 400
     assert bc.state["executed"] == []
+
+
+def test_compose_links_put_clients_in_bcc(bc):
+    from urllib.parse import parse_qs, urlsplit
+    links = bc.mod._compose_links("ds@worldofss.com", ["a@x.com", "b@y.com"], "إشعار تحديث نظام رصد", "سطر 1\nسطر 2")
+    owa = urlsplit(links["owa_url"])
+    assert owa.netloc == "outlook.office.com" and owa.path == "/mail/deeplink/compose"
+    q = parse_qs(owa.query)
+    assert q["to"] == ["ds@worldofss.com"] and q["bcc"] == ["a@x.com,b@y.com"]
+    assert q["subject"] == ["إشعار تحديث نظام رصد"] and q["body"] == ["سطر 1\r\nسطر 2"]
+    mailto = urlsplit(links["mailto_url"])
+    assert mailto.scheme == "mailto" and mailto.path == "ds@worldofss.com"
+    mq = parse_qs(mailto.query)
+    assert mq["bcc"] == ["a@x.com,b@y.com"] and "cc" not in mq and mq["body"] == ["سطر 1\r\nسطر 2"]
+
+
+def test_mailto_hidden_when_too_long(bc):
+    many = [f"client{i}@example.com" for i in range(100)]
+    links = bc.mod._compose_links("ds@worldofss.com", many, "موضوع", "نص " * 200)
+    assert links["mailto_url"] == "" and links["owa_url"]
+
+
+def test_detail_page_has_compose_buttons(bc):
+    page = bc.client.get("/broadcasts/7").get_data(as_text=True)
+    assert "outlook.office.com/mail/deeplink/compose" in page and 'href="mailto:' in page

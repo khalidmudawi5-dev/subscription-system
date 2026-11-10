@@ -57,7 +57,8 @@
       <div class="cell-sub" style="margin-top:2px">{{ b.subject }}</div>
     </div>
     <div class="ol-actions">
-      <a class="btn btn-primary no-page-loader" download href="{{ url_for('broadcast_outlook_eml', campaign_id=camp.id, ids=b.ids|join(',')) }}">فتح في Outlook (تحميل الرسالة)</a>
+      <a class="btn btn-primary no-page-loader" href="{{ b.owa_url }}" target="_blank" rel="noopener" title="يفتح رسالة جديدة جاهزة في outlook.office.com بالحساب المسجّل فيه">فتح في Outlook على المتصفح</a>
+      {% if b.mailto_url %}<a class="btn btn-light no-page-loader" href="{{ b.mailto_url }}" title="يفتح رسالة جديدة جاهزة في برنامج البريد على جهازك">فتح في برنامج Outlook</a>{% endif %}
       <button type="button" class="btn btn-light" data-ol-copy="{{ b.emails|join('; ') }}" data-ol-label="إيميلات العملاء ({{ b.emails|length }}) — الصقها في Bcc">نسخ الإيميلات</button>
       <button type="button" class="btn btn-light" data-ol-copy="{{ b.subject }}" data-ol-label="الموضوع">نسخ الموضوع</button>
       <button type="button" class="btn btn-light" data-ol-copy="{{ b.body }}" data-ol-label="نص الرسالة">نسخ النص</button>
@@ -72,11 +73,12 @@
   {% endfor %}
   <details class="ol-steps"><summary>طريقة الاستخدام</summary>
     <ol>
-      <li><b>Outlook على الكمبيوتر:</b> اضغط "فتح في Outlook"، ثم افتح الملف المحمَّل. تفتح رسالة جاهزة: الموضوع والنص، وإيميلات العملاء في <b>Bcc</b>. تأكد أن خانة Bcc فيها الإيميلات ثم اضغط إرسال.</li>
-      <li><b>Outlook على المتصفح (outlook.office.com):</b> رسالة جديدة ← إلى: بريدك ← اضغط <b>Bcc</b> والصق "نسخ الإيميلات" ← الصق الموضوع والنص ← إرسال.</li>
-      <li>ارجع هنا واضغط <b>"تم الإرسال من Outlook"</b>.</li>
+      <li>اضغط <b>"فتح في Outlook على المتصفح"</b> (وأنت داخل على outlook.office.com بحساب DS) أو <b>"فتح في برنامج Outlook"</b>. تفتح رسالة جديدة فيها الموضوع والنص والإيميلات.</li>
+      <li>قبل الإرسال تأكد من: <b>من</b> = حساب DS، وإيميلات العملاء في <b>Bcc</b>. إذا كانت خانة Bcc فاضية: اضغط Bcc والصق من زر "نسخ الإيميلات".</li>
+      <li>اضغط <b>إرسال</b> في Outlook، ثم ارجع هنا واضغط <b>"تم الإرسال من Outlook"</b>.</li>
     </ol>
-    <p style="margin:6px 0 0">لا تضع إيميلات العملاء في "إلى" أو "نسخة (CC)" حتى لا يراها الجميع.</p>
+    <p style="margin:6px 0 0">لا تضع إيميلات العملاء في "إلى" أو "نسخة (CC)" حتى لا يراها الجميع.
+      {% if outlook_batches|length == 1 %}لمستخدمي Outlook الكلاسيكي فقط: <a class="no-page-loader" download href="{{ url_for('broadcast_outlook_eml', campaign_id=camp.id, ids=outlook_batches[0].ids|join(',')) }}">تحميل الرسالة كملف ‎.eml‎</a>.{% endif %}</p>
   </details>
 </div></div>
 <script>

@@ -6,7 +6,7 @@ import threading
 import time
 import traceback
 from datetime import date
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 from flask import abort, flash, jsonify, redirect, render_template, request, send_file, url_for
 from openpyxl import load_workbook
@@ -722,9 +722,32 @@ def _outlook_batches(camp, rows):
         unique = list(ids_by_email.values())
         for start in range(0, len(unique), OUTLOOK_BCC_BATCH):
             chunk = unique[start:start + OUTLOOK_BCC_BATCH]
-            batches.append({"product": product, "emails": [address for address, _ in chunk],
-                            "ids": [i for _, ids in chunk for i in ids], "subject": subject, "body": body})
+            emails = [address for address, _ in chunk]
+            batches.append({"product": product, "emails": emails,
+                            "ids": [i for _, ids in chunk for i in ids], "subject": subject, "body": body,
+                            **_compose_links(_outlook_sender(), emails, subject, body)})
     return batches
+
+
+# رابط mailto أطول من هذا قد يُقطع في Windows/Outlook (النص العربي يتضاعف عند الترميز)
+MAILTO_MAX_LENGTH = 2000
+OWA_COMPOSE_URL = "https://outlook.office.com/mail/deeplink/compose"
+
+
+def _outlook_sender():
+    cfg = nsvc._settings()
+    return (cfg.get("smtp_sender_email") or cfg.get("smtp_username") or (current_user() or {}).get("email") or "").strip()
+
+
+def _compose_links(sender, emails, subject, body):
+    """روابط تفتح نافذة رسالة جديدة جاهزة: Outlook على المتصفح (الحساب المسجّل فيه)،
+    و mailto لبرنامج البريد الافتراضي على الجهاز (Outlook الجديد). العملاء في Bcc دائمًا."""
+    text = body.replace("\r\n", "\n").replace("\n", "\r\n")
+    owa = OWA_COMPOSE_URL + "?" + urlencode(
+        {"to": sender, "bcc": ",".join(emails), "subject": subject, "body": text}, quote_via=quote)
+    mailto = ("mailto:" + quote(sender, safe="@") + "?bcc=" + ",".join(quote(e, safe="@") for e in emails)
+              + "&subject=" + quote(subject, safe="") + "&body=" + quote(text, safe=""))
+    return {"owa_url": owa, "mailto_url": mailto if len(mailto) <= MAILTO_MAX_LENGTH else ""}
 
 
 def _campaign_or_404(campaign_id):
