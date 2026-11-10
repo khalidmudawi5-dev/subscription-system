@@ -148,5 +148,21 @@ def test_tajawal_font_with_outlook_fallback(mod):
     with mod.app.app_context():
         _s, _t, html, _i = mod._broadcast_message(CAMP, "", "رصد التواجد")
     assert "fonts.googleapis.com/css2?family=Tajawal" in html
-    assert "font-family:&#39;Tajawal&#39;,&#39;Segoe UI&#39;" in html  # القوالب تُرمّز ' داخل style
+    assert "font-family:Tajawal,Tahoma,Arial,sans-serif" in html
     assert "<!--[if mso]>" in html  # Outlook على ويندوز يرجع لـ Segoe UI بدل Times New Roman
+
+
+def test_styles_survive_outlook_web_paste(mod):
+    """منظّف اللصق في Outlook على المتصفح كان يحذف كل ما بعد تعريف خط فيه علامات اقتباس أو
+    خصائص mso — فطلعت النصوص سوداء وصغيرة. الآن: لا اقتباس ولا mso داخل style، وكل نص في span
+    فيه لونه وحجمه قبل الخط."""
+    import re
+    with mod.app.app_context():
+        _s, _t, html, _i = mod._broadcast_message(CAMP, "شركة المثال", "رصد التواجد")
+    styles = re.findall(r'style="([^"]*)"', html)
+    assert styles and not [s for s in styles if "'" in s or "&#39;" in s or "mso-" in s]
+    for text, color in (("منظومة رصد السحابية", "#FFFFFF"), ("إشعار بأعمال صيانة وتحديث منظومة رصد", "#0b2a63"),
+                        ("12 نوفمبر 2026", "#1b5fd0"), ("عميلنا العزيز شركة المثال،", "#14213d")):
+        span = re.search(r'<span style="([^"]*)">' + re.escape(text) + "</span>", html)
+        assert span, text
+        assert span.group(1).startswith(f"color:{color};font-size:") and span.group(1).endswith("sans-serif"), span.group(1)

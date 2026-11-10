@@ -1,40 +1,45 @@
 {#- بريد إشعارات المشتركين — بطاقة "منظومة رصد السحابية" بهوية عالم النظم والبرامج (ألوان عرض السعر).
     مبني بجداول وأنماط مضمّنة وأطوال بالبكسل حتى يظهر صحيحًا في Outlook (محرك Word) و Gmail.
     الصور في img: "cid:..." عند الإرسال، أو "data:..." للمعاينة والنسخ إلى Outlook على المتصفح.
-    المتغيرات: title, header, greeting, paragraphs, info [(label, value)], sender_name, img, co_name, co_website -#}
-{#- خط Tajawal من Google Fonts: يظهر في Apple Mail و iPhone و Outlook على الويب/الجوال وأغلب البرامج
-    الحديثة. البرامج التي لا تحمّل الخطوط (Gmail) تعرض البديل Segoe UI/Tahoma. Outlook على ويندوز
-    يعرض Times New Roman مع أي خط غير مثبت، لذلك له قاعدة خاصة (mso) ترجعه إلى Segoe UI. -#}
-{%- set F = "font-family:'Tajawal','Segoe UI','Segoe UI Arabic',Tahoma,Arial,sans-serif;mso-line-height-rule:exactly;" -%}
+    المتغيرات: title, header, greeting, paragraphs, info [(label, value)], sender_name, img, co_name, co_website
+
+    قواعد حتى يبقى التصميم عند اللصق في Outlook على المتصفح (منظّف اللصق كان يحذف كل ما بعد
+    تعريف الخط حين احتوى علامات اقتباس أو خصائص mso، فطلعت النصوص سوداء وصغيرة):
+    - لون وحجم وخط كل نص داخل <span> حول النص نفسه، والخط آخر خاصية وبدون علامات اقتباس.
+    - لا خصائص mso-* داخل style؛ هي في كتلة [if mso] فقط.
+    - خلفيات الخلايا بـ bgcolor بالإضافة إلى background. -#}
+{%- set FONT = "font-family:Tajawal,Tahoma,Arial,sans-serif" -%}
 {%- set NAVY = "#0b2a63" -%}{%- set BLUE = "#1b5fd0" -%}{%- set INK = "#14213d" -%}{%- set MUTED = "#5b6782" -%}
 {%- set LINE = "#e2e8f4" -%}{%- set SOFT = "#f3f6fc" -%}
+{%- macro text(size, line, color, bold=false) -%}
+style="color:{{ color }};font-size:{{ size }}px;line-height:{{ line }}px;{% if bold %}font-weight:bold;{% endif %}{{ FONT }}"
+{%- endmacro -%}
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{ title }}</title>
 <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&amp;display=swap" rel="stylesheet">
-<style>@import url('https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap');</style>
-<!--[if mso]><style>body,table,td,div,span,p{font-family:'Segoe UI',Tahoma,Arial,sans-serif !important;}</style><![endif]-->
+<!--[if mso]><style>body,table,td,div,span,p,a{font-family:Segoe UI,Tahoma,Arial,sans-serif !important;mso-line-height-rule:exactly;}</style><![endif]-->
 </head>
 <body style="margin:0;padding:0;background:#eef2f8;" dir="rtl">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" dir="rtl" style="background:#eef2f8;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" dir="rtl" bgcolor="#eef2f8" style="background:#eef2f8;">
 <tr><td align="center" style="padding:24px 12px;">
-  <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" dir="rtl"
+  <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" dir="rtl" bgcolor="#FFFFFF"
          style="width:600px;max-width:600px;background:#FFFFFF;border:1px solid {{ LINE }};border-radius:14px;border-collapse:separate;">
 
-    {#- الترويسة: شعار عالم النظم يمينًا، "منظومة رصد السحابية" بالوسط، شعار رصد يسارًا (نفس تدرّج عرض السعر) -#}
+    {#- الترويسة: شعار عالم النظم يمينًا، "منظومة رصد السحابية" بالوسط، شعار رصد يسارًا -#}
     <tr><td bgcolor="{{ NAVY }}" style="background:{{ NAVY }};background-image:linear-gradient(135deg,#082152 0%,#0f3a86 55%,{{ BLUE }} 100%);padding:18px 22px;border-radius:13px 13px 0 0;">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" dir="rtl"><tr>
-        <td width="192" align="right" valign="middle" style="text-align:right;">
+        <td width="192" align="right" valign="middle">
           {%- if img.co_logo %}
-          <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="right" style="background:#FFFFFF;border-radius:10px;border-collapse:separate;"><tr>
-            <td style="padding:10px 10px;"><img src="{{ img.co_logo }}" width="172" height="36" alt="{{ co_name or 'عالم النظم والبرامج' }}" style="display:block;width:172px;height:36px;border:0;"></td>
+          <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="right" bgcolor="#FFFFFF" style="background:#FFFFFF;border-radius:10px;border-collapse:separate;"><tr>
+            <td style="padding:10px;"><img src="{{ img.co_logo }}" width="172" height="36" alt="{{ co_name or 'عالم النظم والبرامج' }}" style="display:block;width:172px;height:36px;border:0;"></td>
           </tr></table>
           {%- endif %}
         </td>
-        <td align="center" valign="middle" style="padding:0 8px;{{ F }}font-size:22px;line-height:30px;font-weight:bold;color:#FFFFFF;direction:rtl;text-align:center;">{{ header }}</td>
-        <td width="122" align="left" valign="middle" style="text-align:left;">
+        <td align="center" valign="middle" style="padding:0 8px;"><span {{ text(22, 30, "#FFFFFF", true) }}>{{ header }}</span></td>
+        <td width="122" align="left" valign="middle">
           {%- if img.rasd_logo %}
-          <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="left" style="background:#FFFFFF;border-radius:10px;border-collapse:separate;"><tr>
+          <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="left" bgcolor="#FFFFFF" style="background:#FFFFFF;border-radius:10px;border-collapse:separate;"><tr>
             <td style="padding:4px 10px;"><img src="{{ img.rasd_logo }}" width="100" height="51" alt="رصد" style="display:block;width:100px;height:51px;border:0;"></td>
           </tr></table>
           {%- endif %}
@@ -51,36 +56,38 @@
       </tr></table>
     </td></tr>
 
-    <tr><td style="padding:26px 28px 6px;{{ F }}font-size:23px;line-height:34px;font-weight:bold;color:{{ NAVY }};direction:rtl;text-align:right;">{{ title }}</td></tr>
+    <tr><td align="right" dir="rtl" style="padding:26px 28px 6px;text-align:right;"><span {{ text(23, 34, NAVY, true) }}>{{ title }}</span></td></tr>
 
     {%- if info %}
     {#- اليوم | التاريخ | الوقت | المدة — صف واحد بخانات متساوية -#}
     <tr><td style="padding:14px 28px 4px;">
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" dir="rtl"
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" dir="rtl" bgcolor="{{ SOFT }}"
              style="background:{{ SOFT }};border:1px solid {{ LINE }};border-radius:12px;border-collapse:separate;"><tr>
         {%- for label, value in info %}
-        <td width="{{ (100 / info|length)|round(0, 'floor')|int }}%" align="center" valign="top"
-            style="padding:16px 8px;direction:rtl;text-align:center;{% if not loop.last %}border-left:1px solid {{ LINE }};{% endif %}">
-          <div style="{{ F }}font-size:14px;line-height:22px;color:{{ MUTED }};">{{ label }}</div>
-          <div style="{{ F }}font-size:19px;line-height:30px;font-weight:bold;color:{{ BLUE }};white-space:nowrap;">{{ value }}</div>
+        <td width="{{ (100 / info|length)|round(0, 'floor')|int }}%" align="center" valign="top" bgcolor="{{ SOFT }}"
+            style="padding:16px 8px;text-align:center;{% if not loop.last %}border-left:1px solid {{ LINE }};{% endif %}">
+          <span {{ text(14, 22, MUTED) }}>{{ label }}</span><br>
+          <span {{ text(19, 30, BLUE, true) }}>{{ value }}</span>
         </td>
         {%- endfor %}
       </tr></table>
     </td></tr>
     {%- endif %}
 
-    <tr><td style="padding:22px 28px 0;{{ F }}font-size:17px;line-height:30px;font-weight:bold;color:{{ INK }};direction:rtl;text-align:right;">{{ greeting }}</td></tr>
+    <tr><td align="right" dir="rtl" style="padding:22px 28px 0;text-align:right;"><span {{ text(17, 30, INK, true) }}>{{ greeting }}</span></td></tr>
     {%- for p in paragraphs %}
-    <tr><td style="padding:6px 28px 0;{{ F }}font-size:17px;line-height:31px;color:{{ INK }};direction:rtl;text-align:right;">{{ p }}</td></tr>
+    <tr><td align="right" dir="rtl" style="padding:6px 28px 0;text-align:right;"><span {{ text(17, 31, INK) }}>{{ p }}</span></td></tr>
     {%- endfor %}
 
-    <tr><td style="padding:24px 28px 26px;{{ F }}font-size:15px;line-height:26px;color:{{ MUTED }};direction:rtl;text-align:right;">
-      مع خالص التحية،<br><span style="font-size:16px;font-weight:bold;color:{{ NAVY }};">{{ sender_name }}</span>
+    <tr><td align="right" dir="rtl" style="padding:24px 28px 26px;text-align:right;">
+      <span {{ text(15, 26, MUTED) }}>مع خالص التحية،</span><br>
+      <span {{ text(16, 26, NAVY, true) }}>{{ sender_name }}</span>
     </td></tr>
 
     {%- if co_name or co_website %}
-    <tr><td align="center" style="background:{{ SOFT }};border-top:1px solid {{ LINE }};padding:14px 20px;border-radius:0 0 13px 13px;{{ F }}font-size:13px;line-height:22px;color:{{ MUTED }};text-align:center;direction:rtl;">
-      {{ co_name }}{% if co_name and co_website %} &nbsp;•&nbsp; {% endif %}{% if co_website %}<span dir="ltr">{{ co_website }}</span>{% endif %}
+    <tr><td align="center" bgcolor="{{ SOFT }}" style="background:{{ SOFT }};border-top:1px solid {{ LINE }};padding:14px 20px;border-radius:0 0 13px 13px;text-align:center;">
+      <span {{ text(13, 22, MUTED) }}>{{ co_name }}{% if co_name and co_website %} &nbsp;•&nbsp; {% endif %}</span>
+      {%- if co_website %}<a href="https://{{ co_website|replace('https://', '')|replace('http://', '') }}" dir="ltr" style="color:{{ MUTED }};text-decoration:none;font-size:13px;line-height:22px;{{ FONT }}">{{ co_website }}</a>{% endif %}
     </td></tr>
     {%- endif %}
   </table>
