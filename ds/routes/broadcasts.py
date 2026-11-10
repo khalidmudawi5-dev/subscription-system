@@ -1,6 +1,8 @@
 """إشعارات المشتركين (حملات بريد/واتساب)."""
+import base64
 import csv
 import io
+import json
 import re
 import threading
 import time
@@ -14,6 +16,7 @@ from openpyxl import load_workbook
 from db import connect, execute, execute_many, fetchall, fetchone
 import notification_service as nsvc
 import quote_service as qsvc
+from ds.config import BASE_DIR
 from ds.security import audit, current_user, login_required, require_permission
 from ds.settings_store import get_setting
 from ds.utils import safe_date
@@ -21,6 +24,12 @@ from ds.web import app
 
 
 BROADCAST_KINDS = {
+    "maintenance": {
+        "label": "صيانة وتحديث منظومة رصد",
+        "subject": "إشعار بأعمال صيانة وتحديث منظومة رصد",
+        "body": "نود إشعاركم بأعمال صيانة وتحديث على منظومة رصد يوم {التاريخ} {البداية} ولمدة {المدة}، "
+                "ولن تتوفر الخدمة خلالها. بعد اكتمال التحديث يمكنكم الدخول ببيانات الدخول الحالية. شاكرين تفهمكم.",
+    },
     "update": {
         "label": "تحديث مجدول للنظام",
         "subject": "إشعار تحديث نظام {النظام}",
@@ -87,6 +96,93 @@ def _broadcast_time_text(time_from, time_to):
     if a:
         return f"ابتداءً من الساعة {a}"
     return ""
+
+
+def _clean_time(value):
+    m = re.fullmatch(r"\s*(\d{1,2}):(\d{2})(?::\d{2})?\s*", str(value or ""))
+    if not m or int(m.group(1)) > 23 or int(m.group(2)) > 59:
+        return ""
+    return f"{int(m.group(1)):02d}:{m.group(2)}"
+
+
+def _ar_duration(time_from, time_to):
+    """مدة التوقف بالعربي (12 ساعة، ساعتان، 30 دقيقة). إذا كانت النهاية قبل البداية
+    فالتوقف يمتد لليوم التالي (مثل 10:30 مساءً ← 10:30 صباحًا = 12 ساعة)."""
+    a, b = _clean_time(time_from), _clean_time(time_to)
+    if not a or not b:
+        return ""
+    minutes = (int(b[:2]) * 60 + int(b[3:])) - (int(a[:2]) * 60 + int(a[3:]))
+    if minutes <= 0:
+        minutes += 24 * 60
+    h, m = divmod(minutes, 60)
+    hours = {0: "", 1: "ساعة واحدة", 2: "ساعتان"}.get(h) if h < 3 else (f"{h} ساعات" if h <= 10 else f"{h} ساعة")
+    mins = f"{m} دقيقة" if m else ""
+    return f"{hours} و{mins}" if hours and mins else (hours or mins)
+
+
+def _broadcast_start_text(time_from):
+    t = _ar_time(_clean_time(time_from))
+    return f"من الساعة {t}" if t else ""
+
+
+def _campaign_details(camp):
+    try:
+        details = json.loads((camp or {}).get("details") or "{}")
+    except (TypeError, ValueError):
+        return {}
+    return details if isinstance(details, dict) else {}
+
+
+def _broadcast_info(details):
+    """صفوف بطاقة البريد: اليوم، التاريخ، الوقت، المدة — ما توفر منها فقط."""
+    info = []
+    d = safe_date(details.get("date"))
+    if d:
+        info += [("اليوم", _AR_WEEKDAYS[d.weekday()]), ("التاريخ", f"{d.day} {qsvc.AR_MONTHS[d.month - 1]} {d.year}")]
+    start = _ar_time(_clean_time(details.get("time_from")))
+    if start:
+        info.append(("الوقت", start))
+    duration = _ar_duration(details.get("time_from"), details.get("time_to"))
+    if duration:
+        info.append(("المدة", duration))
+    return info
+
+
+BROADCAST_LOGO_FILE = BASE_DIR / "static" / "img" / "systems" / "rasd-logo.png"
+
+
+def _broadcast_logo():
+    try:
+        return BROADCAST_LOGO_FILE.read_bytes()
+    except OSError:
+        return None
+
+
+def _broadcast_message(camp, company, product, inline="cid"):
+    """رسالة البريد كاملة لمستلم واحد: (subject, text, html, images).
+    inline="cid": الصور مضمّنة كمرفقات داخلية (للإرسال). inline="data": داخل الـ HTML نفسه
+    (للمعاينة والنسخ إلى Outlook على المتصفح)."""
+    values = {"اسم العميل": company or "", "النظام": product or ""}
+    subject = _broadcast_fill(camp["subject"], values)
+    body = _broadcast_fill(camp["body"], values)
+    text = _broadcast_email_body(company or "", body)
+    is_rasd = "رصد" in f"{product or ''} {subject}"
+    logo = _broadcast_logo() if is_rasd else None
+    images = {"rasd_logo": logo} if logo else {}
+    if inline == "cid":
+        img = {cid: f"cid:{cid}" for cid in images}
+    else:
+        img = {cid: "data:image/png;base64," + base64.b64encode(data).decode("ascii") for cid, data in images.items()}
+    sender_name = nsvc._settings().get("smtp_sender_name") or "إدارة الحلول الرقمية ونجاح العملاء"
+    # get_template().render بدل render_template: بدون context processors (المستخدم الحالي والجلسة)
+    # لأن الإرسال التلقائي يعمل في thread بالخلفية بدون طلب HTTP
+    html = app.jinja_env.get_template("broadcast_email.html").render(
+        title=subject, header="منظومة رصد" if is_rasd else (product or sender_name),
+        greeting=f"عميلنا العزيز {company}،" if company else "عميلنا العزيز،",
+        paragraphs=[p.strip() for p in body.split("\n") if p.strip()],
+        info=_broadcast_info(_campaign_details(camp)), sender_name=sender_name, show_logo=bool(logo), img=img,
+    )
+    return subject, text, html, images
 
 
 def _broadcast_fill(text, values):
@@ -215,7 +311,8 @@ def _broadcast_wa_link(phone, company, body):
 
 def _broadcast_worker(campaign_id):
     try:
-        camp = fetchone("SELECT Id AS id, Subject AS subject, Body AS body FROM dbo.BroadcastCampaigns WHERE Id=?", (campaign_id,))
+        camp = fetchone("SELECT Id AS id, Subject AS subject, Body AS body, Details AS details "
+                        "FROM dbo.BroadcastCampaigns WHERE Id=?", (campaign_id,))
         if not camp:
             return
         cfg = nsvc._settings()
@@ -229,11 +326,11 @@ def _broadcast_worker(campaign_id):
         try:
             for r in pending:
                 values = {"اسم العميل": r["company"] or "", "النظام": r["product"] or ""}
-                subject = _broadcast_fill(camp["subject"], values)
                 body = _broadcast_fill(camp["body"], values)
                 try:
                     if r["channel"] == "email":
-                        ok, detail = smtp.send(r["recipient"], subject, _broadcast_email_body(r["company"] or "", body))
+                        m_subject, m_text, m_html, m_images = _broadcast_message(camp, r["company"] or "", r["product"] or "")
+                        ok, detail = smtp.send(r["recipient"], m_subject, m_text, html=m_html, images=m_images)
                         time.sleep(0.3)
                     else:
                         ok, detail = nsvc.send_whatsapp_notice(cfg, r["recipient"], r["company"] or "الكريم", body)
@@ -337,20 +434,27 @@ def broadcasts():
 
 def _broadcast_form_texts():
     kind = request.form.get("kind") if request.form.get("kind") in BROADCAST_KINDS else "custom"
+    time_from, time_to = request.form.get("time_from"), request.form.get("time_to")
     values = {
         "التاريخ": _broadcast_date_text(request.form.get("notice_date")),
-        "الوقت": _broadcast_time_text(request.form.get("time_from"), request.form.get("time_to")),
+        "الوقت": _broadcast_time_text(time_from, time_to),
+        "البداية": _broadcast_start_text(time_from),
+        "المدة": _ar_duration(time_from, time_to),
     }
     subject = _broadcast_fill((request.form.get("subject") or "").strip(), values)[:300]
     body = _broadcast_fill((request.form.get("body") or "").strip(), values)
-    return kind, subject, body
+    # تُحفظ مع الحملة لتظهر في بطاقة البريد (اليوم، التاريخ، الوقت، المدة)
+    notice_date = safe_date(request.form.get("notice_date"))
+    details = {k: v for k, v in {"date": notice_date.isoformat() if notice_date else "",
+                                 "time_from": _clean_time(time_from), "time_to": _clean_time(time_to)}.items() if v}
+    return kind, subject, body, details
 
 
 @app.post("/broadcasts/send")
 @login_required
 @require_permission("clients.contact")
 def broadcasts_send():
-    kind, subject, body = _broadcast_form_texts()
+    kind, subject, body, details = _broadcast_form_texts()
     product = (request.form.get("product") or "").strip()
     state = request.form.get("state") if request.form.get("state") in BROADCAST_STATES else "active"
     customer_type = "ODOO" if request.form.get("customer_type") == "ODOO" else "RASD"
@@ -427,9 +531,10 @@ def broadcasts_send():
     with connect() as con:
         cur = con.cursor()
         cur.execute("""
-            INSERT INTO dbo.BroadcastCampaigns(Kind,Subject,Body,Channels,ProductFilter,CreatedBy)
-            OUTPUT INSERTED.Id VALUES(?,?,?,?,?,?)
-        """, (kind, subject, body, ",".join(channels), product or None, me["id"] if me else None))
+            INSERT INTO dbo.BroadcastCampaigns(Kind,Subject,Body,Channels,ProductFilter,CreatedBy,Details)
+            OUTPUT INSERTED.Id VALUES(?,?,?,?,?,?,?)
+        """, (kind, subject, body, ",".join(channels), product or None, me["id"] if me else None,
+              json.dumps(details, ensure_ascii=False) if details else None))
         campaign_id = int(cur.fetchone()[0])
         cur.fast_executemany = False
         cur.executemany(
@@ -464,10 +569,12 @@ def broadcasts_send():
 @require_permission("clients.contact")
 def broadcasts_test():
     """إرسال تجريبي لبريدك/جوالك للتأكد من الإعدادات وشكل الرسالة قبل الإرسال للمشتركين."""
-    _kind, subject, body = _broadcast_form_texts()
+    _kind, subject, body, details = _broadcast_form_texts()
     product = (request.form.get("product") or "").strip() or "رصد التواجد"
     values = {"اسم العميل": "عميل تجريبي", "النظام": product}
-    subject, body = _broadcast_fill(subject or "رسالة تجريبية", values), _broadcast_fill(body or "رسالة تجريبية من DS.", values)
+    test_camp = {"subject": subject or "رسالة تجريبية", "body": body or "رسالة تجريبية من DS.",
+                 "details": json.dumps(details, ensure_ascii=False)}
+    subject, body = _broadcast_fill(test_camp["subject"], values), _broadcast_fill(test_camp["body"], values)
     cfg = nsvc._settings()
     results = []
     test_email = (request.form.get("test_email") or "").strip()
@@ -477,7 +584,8 @@ def broadcasts_test():
     if test_email:
         smtp = nsvc.SmtpSession(cfg)
         try:
-            ok, detail = smtp.send(test_email, "[تجربة] " + subject, _broadcast_email_body("عميل تجريبي", body))
+            m_subject, m_text, m_html, m_images = _broadcast_message(test_camp, "عميل تجريبي", product)
+            ok, detail = smtp.send(test_email, "[تجربة] " + m_subject, m_text, html=m_html, images=m_images)
         finally:
             smtp.close()
         results.append({"channel": "البريد", "ok": ok, "detail": detail})
@@ -709,9 +817,11 @@ def _outlook_batches(camp, rows):
         groups.setdefault((r.get("product") or "").strip(), []).append(r)
     batches = []
     for product, items in groups.items():
-        values = {"اسم العميل": "", "النظام": product}
-        subject = _broadcast_fill(camp["subject"], values)
-        body = _broadcast_email_body("", _broadcast_fill(camp["body"], values))
+        # رسالة واحدة للجميع: بدون اسم عميل، والتحية "عميلنا العزيز"
+        subject, body, html, _images = _broadcast_message(camp, "", product, inline="data")
+        # للنسخ إلى Outlook: محتوى <body> فقط (بدون <title> و <head>)
+        found = re.search(r"<body[^>]*>(.*)</body>", html, re.S)
+        html = found.group(1).strip() if found else html
         # نفس الإيميل لأكثر من اشتراك في نفس النظام يستلم الرسالة مرة واحدة فقط،
         # وكل صفوفه تُعلَّم "تم الإرسال" معًا
         ids_by_email = {}
@@ -725,7 +835,7 @@ def _outlook_batches(camp, rows):
             emails = [address for address, _ in chunk]
             batches.append({"product": product, "emails": emails,
                             "ids": [i for _, ids in chunk for i in ids], "subject": subject, "body": body,
-                            **_compose_links(_outlook_sender(), emails, subject, body)})
+                            "html": html, **_compose_links(_outlook_sender(), emails, subject, body)})
     return batches
 
 
@@ -745,15 +855,17 @@ def _compose_links(sender, emails, subject, body):
     """روابط تفتح نافذة رسالة جديدة جاهزة: Outlook على المتصفح (الحساب المسجّل فيه)،
     و mailto لبرنامج البريد الافتراضي على الجهاز (Outlook الجديد). العملاء في Bcc دائمًا."""
     text = body.replace("\r\n", "\n").replace("\n", "\r\n")
+    # بدون نص في رابط المتصفح: الرسالة المصمَّمة تُلصق في نص الرسالة (زر "نسخ الرسالة بالتصميم")
     owa = OWA_COMPOSE_URL + "?" + urlencode(
-        {"to": sender, "bcc": ",".join(emails), "subject": subject, "body": text}, quote_via=quote)
+        {"to": sender, "bcc": ",".join(emails), "subject": subject}, quote_via=quote)
     mailto = ("mailto:" + quote(sender, safe="@") + "?bcc=" + ",".join(quote(e, safe="@") for e in emails)
               + "&subject=" + quote(subject, safe="") + "&body=" + quote(text, safe=""))
     return {"owa_url": owa, "mailto_url": mailto if len(mailto) <= MAILTO_MAX_LENGTH else ""}
 
 
 def _campaign_or_404(campaign_id):
-    camp = fetchone("SELECT Id AS id, Subject AS subject, Body AS body FROM dbo.BroadcastCampaigns WHERE Id=?", (campaign_id,))
+    camp = fetchone("SELECT Id AS id, Subject AS subject, Body AS body, Details AS details "
+                    "FROM dbo.BroadcastCampaigns WHERE Id=?", (campaign_id,))
     if not camp:
         abort(404)
     return camp
@@ -779,9 +891,22 @@ def broadcast_outlook_eml(campaign_id):
     msg["Bcc"] = ", ".join(batch["emails"])
     msg["Subject"] = batch["subject"]
     msg.set_content(batch["body"])
-    nsvc.polish_message(msg, cfg, batch["body"])
+    nsvc.polish_message(msg, cfg, batch["body"], html=batch["html"])
     return send_file(io.BytesIO(msg.as_bytes()), mimetype="message/rfc822", as_attachment=True,
                      download_name=f"DS_broadcast_{campaign_id}_{len(batch['emails'])}.eml")
+
+
+@app.get("/broadcasts/<int:campaign_id>/email-preview")
+@login_required
+@require_permission("clients.contact")
+def broadcast_email_preview(campaign_id):
+    """معاينة رسالة البريد المصمَّمة كما تصل للعميل (لأول مستلم، أو للنظام المحدد)."""
+    camp = _campaign_or_404(campaign_id)
+    row = fetchone("SELECT TOP 1 CompanyName AS company, Product AS product FROM dbo.BroadcastRecipients "
+                   "WHERE CampaignId=? AND Channel=N'email' ORDER BY Id", (campaign_id,)) or {}
+    product = (request.args.get("product") or row.get("product") or "").strip()
+    _subject, _text, html, _images = _broadcast_message(camp, row.get("company") or "", product, inline="data")
+    return html
 
 
 @app.post("/broadcasts/<int:campaign_id>/outlook/mark-sent")
@@ -819,7 +944,8 @@ def broadcast_outlook_mark_sent(campaign_id):
 def broadcast_detail(campaign_id):
     camp = fetchone("""
         SELECT b.Id AS id, b.Kind AS kind, b.Subject AS subject, b.Body AS body, b.Channels AS channels,
-               b.Status AS status, b.CreatedAt AS created_at, b.FinishedAt AS finished_at, u.Name AS created_by
+               b.Status AS status, b.CreatedAt AS created_at, b.FinishedAt AS finished_at, u.Name AS created_by,
+               b.Details AS details
         FROM dbo.BroadcastCampaigns b LEFT JOIN dbo.Users u ON u.Id=b.CreatedBy WHERE b.Id=?
     """, (campaign_id,))
     if not camp:

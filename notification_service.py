@@ -90,8 +90,9 @@ def _rtl_plain(body):
     return "\n".join(("\u200f" + line) if line.strip() else line for line in str(body or "").split("\n"))
 
 
-def polish_message(msg, cfg, body):
-    """يُستدعى بعد msg.set_content(body) وقبل أي مرفقات."""
+def polish_message(msg, cfg, body, html=None):
+    """يُستدعى بعد msg.set_content(body) وقبل أي مرفقات. html: نسخة HTML مصمَّمة جاهزة
+    (مثل بطاقة إشعارات المشتركين)؛ بدونها تُبنى نسخة HTML بسيطة من النص."""
     sender = (cfg.get("smtp_sender_email") or cfg.get("smtp_username") or "").strip()
     domain = sender.split("@", 1)[1] if "@" in sender else None
     if "From" in msg:
@@ -105,7 +106,7 @@ def polish_message(msg, cfg, body):
     if reply_to and "Reply-To" not in msg:
         msg["Reply-To"] = reply_to
     msg.set_content(_rtl_plain(body))
-    msg.add_alternative(_text_to_html(body), subtype="html")
+    msg.add_alternative(html or _text_to_html(body), subtype="html")
     return msg
 
 
@@ -704,7 +705,9 @@ class SmtpSession:
         smtp_authenticate(smtp, cfg)
         self.smtp = smtp
 
-    def send(self, recipient, subject, body):
+    def send(self, recipient, subject, body, html=None, images=None):
+        """html: نسخة مصمَّمة (اختيارية). images: {cid: png bytes} صور مضمّنة داخل الرسالة
+        يشير لها الـ HTML بـ src="cid:<cid>" (تظهر داخل النص وليست مرفقات)."""
         cfg = self.cfg
         sender = (cfg.get("smtp_sender_email") or cfg.get("smtp_username") or "").strip()
         if not (cfg.get("smtp_host") or "").strip() or not sender or not recipient:
@@ -714,7 +717,11 @@ class SmtpSession:
         msg["From"] = f'{cfg.get("smtp_sender_name") or "إدارة الحلول الرقمية ونجاح العملاء"} <{sender}>'
         msg["To"] = recipient
         msg.set_content(body)
-        polish_message(msg, cfg, body)
+        polish_message(msg, cfg, body, html=html)
+        if html and images:
+            html_part = next(p for p in msg.iter_parts() if p.get_content_type() == "text/html")
+            for cid, data in images.items():
+                html_part.add_related(data, "image", "png", cid=f"<{cid}>", disposition="inline")
         last_error = None
         for _attempt in range(2):
             try:

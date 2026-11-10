@@ -49,7 +49,9 @@
           <button type="button" class="bc-chip" data-ins="{اسم العميل}">اسم العميل</button>
           <button type="button" class="bc-chip" data-ins="{النظام}">النظام</button>
           <button type="button" class="bc-chip" data-ins="{التاريخ}">التاريخ</button>
-          <button type="button" class="bc-chip" data-ins="{الوقت}">الوقت</button>
+          <button type="button" class="bc-chip" data-ins="{الوقت}">الوقت (من – إلى)</button>
+          <button type="button" class="bc-chip" data-ins="{البداية}">وقت البداية</button>
+          <button type="button" class="bc-chip" data-ins="{المدة}">المدة</button>
           <span class="bc-hint">يتعبّى لكل مشترك. الإيميل يبدأ بـ"عميلنا العزيز" وينتهي بالتوقيع تلقائياً.</span>
         </div>
 
@@ -419,6 +421,17 @@ document.addEventListener('DOMContentLoaded', function(){
   function arTime(v){ if(!v) return ''; let [h,m] = v.split(':').map(Number); return ((h%12)||12) + ':' + String(m).padStart(2,'0') + ' ' + (h<12?'صباحًا':'مساءً'); }
   function dateText(){ const v = $('bc-date').value; if(!v) return ''; const d = new Date(v+'T00:00:00'); return AR_DAYS[d.getDay()]+' '+d.getDate()+' '+AR_MONTHS[d.getMonth()]+' '+d.getFullYear(); }
   function timeText(){ const a = arTime($('bc-from').value), b = arTime($('bc-to').value); return a&&b ? 'من الساعة '+a+' حتى الساعة '+b : (a ? 'ابتداءً من الساعة '+a : ''); }
+  function startText(){ const a = arTime($('bc-from').value); return a ? 'من الساعة '+a : ''; }
+  // نفس حساب الخادم: إذا كانت النهاية قبل البداية فالتوقف يمتد لليوم التالي
+  function durationText(){
+    const f = $('bc-from').value, t = $('bc-to').value; if (!f || !t) return '';
+    const [h1,m1] = f.split(':').map(Number), [h2,m2] = t.split(':').map(Number);
+    let mins = (h2*60+m2) - (h1*60+m1); if (mins <= 0) mins += 1440;
+    const h = Math.floor(mins/60), m = mins % 60;
+    const hs = h === 0 ? '' : h === 1 ? 'ساعة واحدة' : h === 2 ? 'ساعتان' : (h <= 10 ? h+' ساعات' : h+' ساعة');
+    const ms = m ? m+' دقيقة' : '';
+    return hs && ms ? hs+' و'+ms : (hs || ms);
+  }
   function fill(t, vals){ Object.keys(vals).forEach(k => { t = t.split('{'+k+'}').join(vals[k]||''); }); return t.replace(/[ \t]{2,}/g,' ').replace(/ +([،,.])/g,'$1').trim(); }
 
   function applyKind(){
@@ -428,7 +441,7 @@ document.addEventListener('DOMContentLoaded', function(){
   }
   function preview(){
     const first = rows.find(r => r.querySelector('.bc-row').checked) || rows[0];
-    const vals = {'اسم العميل': first ? first.dataset.company : 'العميل', 'النظام': first ? first.dataset.product : '', 'التاريخ': dateText(), 'الوقت': timeText()};
+    const vals = {'اسم العميل': first ? first.dataset.company : 'العميل', 'النظام': first ? first.dataset.product : '', 'التاريخ': dateText(), 'الوقت': timeText(), 'البداية': startText(), 'المدة': durationText()};
     $('bc-preview-subject').textContent = fill(subject.value, vals) || '(بدون عنوان)';
     $('bc-preview-text').textContent = 'عميلنا العزيز ' + vals['اسم العميل'] + '،\n' + fill(body.value, vals);
   }

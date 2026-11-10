@@ -15,6 +15,7 @@
     <form method="post" action="{{ url_for('broadcast_retry', campaign_id=camp.id) }}"><button class="btn btn-primary">استكمال الإرسال المتوقف ({{ counts.pending }})</button></form>
     {% endif %}
     {% if counts.links %}<button type="button" class="btn btn-primary" id="wa-next">فتح التالي في واتساب (<span id="wa-left">{{ counts.links }}</span>)</button>{% endif %}
+    <a class="btn btn-light no-page-loader" href="{{ url_for('broadcast_email_preview', campaign_id=camp.id) }}" target="_blank" rel="noopener">معاينة البريد</a>
     <a class="btn btn-light" href="{{ url_for('broadcasts') }}">إشعار جديد</a>
   </div>
 </div>
@@ -61,7 +62,8 @@
       {% if b.mailto_url %}<a class="btn btn-light no-page-loader" href="{{ b.mailto_url }}" data-ol-open="{{ b.emails|join('; ') }}" title="يفتح رسالة جديدة جاهزة في برنامج البريد على جهازك">فتح في برنامج Outlook</a>{% endif %}
       <button type="button" class="btn btn-light" data-ol-copy="{{ b.emails|join('; ') }}" data-ol-label="إيميلات العملاء ({{ b.emails|length }}) — الصقها في Bcc">نسخ الإيميلات</button>
       <button type="button" class="btn btn-light" data-ol-copy="{{ b.subject }}" data-ol-label="الموضوع">نسخ الموضوع</button>
-      <button type="button" class="btn btn-light" data-ol-copy="{{ b.body }}" data-ol-label="نص الرسالة">نسخ النص</button>
+      <button type="button" class="btn btn-primary" data-ol-html="ol-html-{{ loop.index }}">نسخ الرسالة بالتصميم</button>
+      <template id="ol-html-{{ loop.index }}">{{ b.html|safe }}</template>
       <form method="post" action="{{ url_for('broadcast_outlook_mark_sent', campaign_id=camp.id) }}"
             data-confirm="هل أرسلت هذه الرسالة من Outlook؟ سيتم تعليم {{ b.ids|length }} مستلم كمُرسَل." data-confirm-label="نعم، تم الإرسال" data-confirm-tone="primary">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -73,8 +75,9 @@
   {% endfor %}
   <details class="ol-steps"><summary>طريقة الاستخدام</summary>
     <ol>
-      <li>اضغط <b>"فتح في Outlook على المتصفح"</b> (وأنت داخل على outlook.office.com بحساب DS). تفتح رسالة جديدة فيها الموضوع والنص، و<b>تُنسخ إيميلات العملاء تلقائيًا</b>.</li>
+      <li>اضغط <b>"فتح في Outlook على المتصفح"</b> (وأنت داخل على outlook.office.com بحساب DS). تفتح رسالة جديدة فيها الموضوع، و<b>تُنسخ إيميلات العملاء تلقائيًا</b>.</li>
       <li>في الرسالة: اضغط <b>Bcc</b> ثم <b>Ctrl+V</b>. تأكد أن <b>من</b> = حساب DS.</li>
+      <li>ارجع هنا واضغط <b>"نسخ الرسالة بالتصميم"</b>، ثم في Outlook اضغط داخل نص الرسالة (فوق التوقيع) و<b>Ctrl+V</b>.</li>
       <li>اضغط <b>Send</b>، ثم ارجع هنا واضغط <b>"تم الإرسال من Outlook"</b>.</li>
     </ol>
     <p style="margin:6px 0 0">لا تضع إيميلات العملاء في "إلى" أو "نسخة (CC)" حتى لا يراها الجميع.
@@ -91,9 +94,35 @@ function olCopy(text, okMessage) {
   try { document.execCommand('copy') ? done() : fail(); } catch (e) { fail(); }
   ta.remove();
 }
+function olCopyHtml(tpl) {
+  // نسخ "منسّق" (HTML): يُلصق في Outlook كالبطاقة نفسها بالألوان والشعار
+  const html = tpl.innerHTML;
+  const ok = () => window.DSToast && window.DSToast.show('تم نسخ الرسالة بالتصميم — الصقها داخل نص الرسالة في Outlook (Ctrl+V)', 'success');
+  const viaSelection = () => {
+    const box = document.createElement('div');
+    box.style.cssText = 'position:fixed;left:-10000px;top:0;width:640px;background:#fff';
+    box.innerHTML = html; document.body.appendChild(box);
+    const range = document.createRange(); range.selectNodeContents(box);
+    const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(range);
+    let done = false; try { done = document.execCommand('copy'); } catch (e) {}
+    sel.removeAllRanges(); box.remove();
+    done ? ok() : (window.DSToast && window.DSToast.show('تعذر النسخ — افتح "معاينة البريد" وانسخ منها (Ctrl+A ثم Ctrl+C).', 'error'));
+  };
+  if (window.ClipboardItem && navigator.clipboard && navigator.clipboard.write && window.isSecureContext) {
+    const text = tpl.content.textContent.replace(/\s+/g, ' ').trim();
+    navigator.clipboard.write([new ClipboardItem({
+      'text/html': new Blob([html], {type: 'text/html'}),
+      'text/plain': new Blob([text], {type: 'text/plain'}),
+    })]).then(ok, viaSelection);
+    return;
+  }
+  viaSelection();
+}
 document.addEventListener('click', function (ev) {
   // زر الفتح: Outlook على المتصفح لا يعبّئ Bcc من الرابط، فننسخ الإيميلات في نفس الضغطة
   // (والرابط يفتح الرسالة في تبويب جديد) — يبقى على المستخدم Ctrl+V في خانة Bcc
+  const design = ev.target.closest && ev.target.closest('[data-ol-html]');
+  if (design) { olCopyHtml(document.getElementById(design.getAttribute('data-ol-html'))); return; }
   const open = ev.target.closest && ev.target.closest('[data-ol-open]');
   if (open) {
     olCopy(open.getAttribute('data-ol-open'), 'تم نسخ إيميلات العملاء — في Outlook اضغط Bcc ثم Ctrl+V');

@@ -669,6 +669,12 @@ BEGIN
     );
 END;
 
+-- تفاصيل الحملة (التاريخ ووقت البداية والنهاية) بصيغة JSON — لعرضها في بطاقة البريد المصمَّم
+IF COL_LENGTH('dbo.BroadcastCampaigns','Details') IS NULL
+BEGIN
+    ALTER TABLE dbo.BroadcastCampaigns ADD Details NVARCHAR(MAX) NULL;
+END;
+
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name='IX_BroadcastRecipients_Campaign' AND object_id=OBJECT_ID('dbo.BroadcastRecipients'))
     CREATE INDEX IX_BroadcastRecipients_Campaign ON dbo.BroadcastRecipients(CampaignId, Status);
 

@@ -43,7 +43,7 @@ def bc(app_module, monkeypatch):
     app_module.audit = lambda *a, **k: None
     cfg = {"smtp_sender_email": "ds@worldofss.com", "smtp_sender_name": "DS"}
     monkeypatch.setattr(mod, "nsvc", types.SimpleNamespace(
-        _settings=lambda: cfg, polish_message=lambda msg, c, body: msg))
+        _settings=lambda: cfg, polish_message=lambda msg, c, body, html=None: msg))
     with client.session_transaction() as s:
         s["user_id"] = 1
         s["pwf"] = app_module._password_fingerprint("h")
@@ -54,7 +54,8 @@ def bc(app_module, monkeypatch):
 def test_batches_group_by_system_and_split_by_100(bc):
     rows = _rows(150, "رصد التواجد") + _rows(3, "رصد الفوترة", start=1000)
     rows.append(dict(rows[0], id=9999, recipient="C1@Example.com"))  # نفس الإيميل لاشتراك ثانٍ
-    batches = bc.mod._outlook_batches(CAMP, rows)
+    with bc.mod.app.test_request_context():
+        batches = bc.mod._outlook_batches(CAMP, rows)
     assert [(b["product"], len(b["emails"])) for b in batches] == [("رصد التواجد", 100), ("رصد التواجد", 50), ("رصد الفوترة", 3)]
     all_emails = [e.lower() for b in batches for e in b["emails"]]
     assert len(all_emails) == len(set(all_emails))           # لا أحد يستلم الرسالة مرتين
@@ -118,7 +119,7 @@ def test_compose_links_put_clients_in_bcc(bc):
     assert owa.netloc == "outlook.office.com" and owa.path == "/mail/0/deeplink/compose"
     q = parse_qs(owa.query)
     assert q["to"] == ["ds@worldofss.com"] and q["bcc"] == ["a@x.com,b@y.com"]
-    assert q["subject"] == ["إشعار تحديث نظام رصد"] and q["body"] == ["سطر 1\r\nسطر 2"]
+    assert q["subject"] == ["إشعار تحديث نظام رصد"] and "body" not in q  # الرسالة المصمّمة تُلصق يدويًا
     mailto = urlsplit(links["mailto_url"])
     assert mailto.scheme == "mailto" and mailto.path == "ds@worldofss.com"
     mq = parse_qs(mailto.query)

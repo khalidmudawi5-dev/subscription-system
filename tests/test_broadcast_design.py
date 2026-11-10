@@ -1,0 +1,118 @@
+"""بريد إشعارات المشتركين المصمَّم (بطاقة منظومة رصد): المدة، بطاقة التفاصيل، الشعار المضمّن."""
+import importlib.util
+import json
+import sys
+import types
+from email import message_from_bytes, policy
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+CAMP = {"subject": "إشعار بأعمال صيانة وتحديث منظومة رصد",
+        "body": "نود إشعاركم بأعمال صيانة وتحديث على منظومة رصد. شاكرين تفهمكم.",
+        "details": json.dumps({"date": "2026-11-12", "time_from": "22:30", "time_to": "10:30"})}
+
+
+@pytest.fixture
+def mod(app_module, monkeypatch):
+    m = sys.modules["ds.routes.broadcasts"]
+    monkeypatch.setattr(m, "nsvc", types.SimpleNamespace(_settings=lambda: {"smtp_sender_name": "إدارة الحلول الرقمية"}))
+    return m
+
+
+@pytest.mark.parametrize("start, end, expected", [
+    ("22:30", "10:30", "12 ساعة"),         # يمتد لليوم التالي (مثال التصميم)
+    ("09:00", "10:00", "ساعة واحدة"),
+    ("09:00", "11:00", "ساعتان"),
+    ("08:00", "13:30", "5 ساعات و30 دقيقة"),
+    ("10:00", "10:45", "45 دقيقة"),
+    ("10:00", "", ""),
+    ("25:00", "10:00", ""),
+])
+def test_duration(mod, start, end, expected):
+    assert mod._ar_duration(start, end) == expected
+
+
+def test_info_box_matches_design(mod):
+    assert mod._broadcast_info(json.loads(CAMP["details"])) == [
+        ("اليوم", "الخميس"), ("التاريخ", "12 نوفمبر 2026"), ("الوقت", "10:30 مساءً"), ("المدة", "12 ساعة")]
+    assert mod._broadcast_info({}) == []
+
+
+def test_designed_message_has_logo_card_and_no_support_button(mod):
+    with mod.app.app_context():
+        subject, text, html, images = mod._broadcast_message(CAMP, "شركة المثال", "رصد التواجد")
+    assert subject == CAMP["subject"]
+    assert text.startswith("عميلنا العزيز شركة المثال،")
+    assert 'src="cid:rasd_logo"' in html and images["rasd_logo"][:8] == b"\x89PNG\r\n\x1a\n"
+    for part in ("منظومة رصد", "الخميس", "12 نوفمبر 2026", "10:30 مساءً", "12 ساعة", "عميلنا العزيز شركة المثال،"):
+        assert part in html
+    assert "تواصل مع الدعم" not in html
+
+
+def test_non_rasd_product_has_no_rasd_logo(mod):
+    camp = dict(CAMP, subject="إشعار تحديث نظام {النظام}", body="تحديث {النظام}.")
+    with mod.app.app_context():
+        _s, _t, html, images = mod._broadcast_message(camp, "", "أودو")
+    assert images == {} and "cid:rasd_logo" not in html and "أودو" in html
+
+
+def test_preview_uses_inline_data_image(mod):
+    with mod.app.app_context():
+        _s, _t, html, images = mod._broadcast_message(CAMP, "", "رصد التواجد", inline="data")
+    assert 'src="data:image/png;base64,' in html
+
+
+@pytest.fixture
+def real_nsvc(monkeypatch):
+    fake_db = types.ModuleType("db")
+    for name in ("fetchone", "fetchall", "execute", "connect"):
+        setattr(fake_db, name, lambda *a, **k: None)
+    monkeypatch.setitem(sys.modules, "db", fake_db)
+    spec = importlib.util.spec_from_file_location("ns_real_design", ROOT / "notification_service.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_smtp_send_embeds_logo_inside_html(real_nsvc):
+    sent = []
+    session = real_nsvc.SmtpSession({"smtp_host": "smtp.example.com", "smtp_sender_email": "ds@example.com"})
+    session.smtp = types.SimpleNamespace(send_message=lambda msg: sent.append(msg.as_bytes()))
+    ok, _ = session.send("c@example.com", "موضوع", "نص", html='<img src="cid:rasd_logo">', images={"rasd_logo": b"\x89PNGdata"})
+    assert ok
+    msg = message_from_bytes(sent[0], policy=policy.default)
+    types_ = [p.get_content_type() for p in msg.walk()]
+    assert types_ == ["multipart/alternative", "text/plain", "multipart/related", "text/html", "image/png"]
+    img = [p for p in msg.walk() if p.get_content_type() == "image/png"][0]
+    assert img["Content-ID"] == "<rasd_logo>" and img.get_content_disposition() == "inline"
+
+
+def test_worker_sends_designed_email(app_module, monkeypatch):
+    mod = sys.modules["ds.routes.broadcasts"]
+    sent, updates = [], []
+
+    class FakeSmtp:
+        def __init__(self, cfg):
+            pass
+
+        def send(self, recipient, subject, text, html=None, images=None):
+            sent.append((recipient, subject, html, images))
+            return True, "ok"
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(mod, "nsvc", types.SimpleNamespace(_settings=lambda: {}, SmtpSession=FakeSmtp))
+    monkeypatch.setattr(mod.time, "sleep", lambda s: None)
+    monkeypatch.setattr(mod, "fetchone", lambda sql, p=(): dict(CAMP, id=7) if "BroadcastCampaigns" in sql else {})
+    monkeypatch.setattr(mod, "fetchall", lambda sql, p=(): [
+        {"id": 1, "client_id": None, "company": "شركة 1", "product": "رصد التواجد", "channel": "email", "recipient": "c1@x.com"}
+    ] if "Status=N'pending'" in sql else [])
+    monkeypatch.setattr(mod, "execute", lambda sql, p=(): updates.append(p))
+    monkeypatch.setattr(mod, "execute_many", lambda s: None)
+    mod._broadcast_running.add(7)
+    mod._broadcast_worker(7)  # يعمل خارج أي طلب، كما في thread الإرسال
+    assert sent and sent[0][0] == "c1@x.com" and "cid:rasd_logo" in sent[0][2] and "12 ساعة" in sent[0][2]
+    assert updates[0][0] == "sent"
