@@ -2,12 +2,19 @@
     مبني بجداول وأنماط مضمّنة وأطوال بالبكسل حتى يظهر صحيحًا في Outlook (محرك Word) و Gmail.
     الصور في img: "cid:..." عند الإرسال، أو "data:..." للمعاينة والنسخ إلى Outlook على المتصفح.
     المتغيرات: title, header, greeting, paragraphs, info [(label, value)], sender_name, img, co_name, co_website -#}
-{%- set F = "font-family:'Segoe UI','Segoe UI Arabic',Tahoma,Arial,sans-serif;mso-line-height-rule:exactly;" -%}
+{#- خط Tajawal من Google Fonts: يظهر في Apple Mail و iPhone و Outlook على الويب/الجوال وأغلب البرامج
+    الحديثة. البرامج التي لا تحمّل الخطوط (Gmail) تعرض البديل Segoe UI/Tahoma. Outlook على ويندوز
+    يعرض Times New Roman مع أي خط غير مثبت، لذلك له قاعدة خاصة (mso) ترجعه إلى Segoe UI. -#}
+{%- set F = "font-family:'Tajawal','Segoe UI','Segoe UI Arabic',Tahoma,Arial,sans-serif;mso-line-height-rule:exactly;" -%}
 {%- set NAVY = "#0b2a63" -%}{%- set BLUE = "#1b5fd0" -%}{%- set INK = "#14213d" -%}{%- set MUTED = "#5b6782" -%}
 {%- set LINE = "#e2e8f4" -%}{%- set SOFT = "#f3f6fc" -%}
 <!doctype html>
 <html lang="ar" dir="rtl">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{ title }}</title></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{ title }}</title>
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&amp;display=swap" rel="stylesheet">
+<style>@import url('https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap');</style>
+<!--[if mso]><style>body,table,td,div,span,p{font-family:'Segoe UI',Tahoma,Arial,sans-serif !important;}</style><![endif]-->
+</head>
 <body style="margin:0;padding:0;background:#eef2f8;" dir="rtl">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" dir="rtl" style="background:#eef2f8;">
 <tr><td align="center" style="padding:24px 12px;">
@@ -64,7 +71,7 @@
 
     <tr><td style="padding:22px 28px 0;{{ F }}font-size:17px;line-height:30px;font-weight:bold;color:{{ INK }};direction:rtl;text-align:right;">{{ greeting }}</td></tr>
     {%- for p in paragraphs %}
-    <tr><td style="padding:6px 28px 0;{{ F }}font-size:16px;line-height:30px;color:{{ INK }};direction:rtl;text-align:right;">{{ p }}</td></tr>
+    <tr><td style="padding:6px 28px 0;{{ F }}font-size:17px;line-height:31px;color:{{ INK }};direction:rtl;text-align:right;">{{ p }}</td></tr>
     {%- endfor %}
 
     <tr><td style="padding:24px 28px 26px;{{ F }}font-size:15px;line-height:26px;color:{{ MUTED }};direction:rtl;text-align:right;">

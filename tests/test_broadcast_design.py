@@ -142,3 +142,11 @@ def test_worker_sends_designed_email(app_module, monkeypatch):
     mod._broadcast_worker(7)  # يعمل خارج أي طلب، كما في thread الإرسال
     assert sent and sent[0][0] == "c1@x.com" and "cid:rasd_logo" in sent[0][2] and "12 ساعة" in sent[0][2]
     assert updates[0][0] == "sent"
+
+
+def test_tajawal_font_with_outlook_fallback(mod):
+    with mod.app.app_context():
+        _s, _t, html, _i = mod._broadcast_message(CAMP, "", "رصد التواجد")
+    assert "fonts.googleapis.com/css2?family=Tajawal" in html
+    assert "font-family:'Tajawal','Segoe UI'" in html
+    assert "<!--[if mso]>" in html  # Outlook على ويندوز يرجع لـ Segoe UI بدل Times New Roman
