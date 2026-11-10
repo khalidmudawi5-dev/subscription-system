@@ -3,12 +3,14 @@ from __future__ import annotations
 import json
 import smtplib
 import ssl
+import threading
 import time
 import uuid
 from datetime import date, datetime, timedelta
 from email.message import EmailMessage
 from urllib import request as urlrequest
 from urllib.error import HTTPError, URLError
+from urllib.parse import quote as urlquote, urlencode
 
 from db import fetchall, fetchone, execute
 
@@ -26,6 +28,11 @@ DEFAULTS = {
     "smtp_sender_name": "إدارة الحلول الرقمية ونجاح العملاء",
     "smtp_security": "tls",
     "smtp_reply_to": "",
+    # password = اسم مستخدم + كلمة مرور (Basic). oauth_m365 = تطبيق Microsoft Entra (OAuth)
+    "smtp_auth_mode": "password",
+    "smtp_oauth_tenant_id": "",
+    "smtp_oauth_client_id": "",
+    "smtp_oauth_client_secret": "",
     "whatsapp_phone_number_id": "",
     "whatsapp_access_token": "",
     "whatsapp_template_name": "",
@@ -140,6 +147,93 @@ def smtp_security(cfg, port):
     if port == 465 and security == "tls":
         return "ssl"
     return security
+
+
+# ---------------------------------------------------------------------
+# تسجيل الدخول إلى SMTP بـ OAuth لـ Microsoft 365 (بدل كلمة المرور).
+# Microsoft توقف الدخول بكلمة المرور (Basic auth) لـ SMTP افتراضيًا نهاية ديسمبر 2026.
+# البديل: تطبيق مسجّل في Microsoft Entra بصلاحية SMTP.SendAsApp (client credentials)،
+# يأخذ منه النظام access token ويسجّل الدخول بآلية XOAUTH2. لا يتأثر بالتحقق بخطوتين.
+# خطوات الإعداد لمسؤول Microsoft 365: deploy/M365_SMTP_OAUTH_AR.md
+# ---------------------------------------------------------------------
+M365_TOKEN_URL = "https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token"
+M365_SMTP_SCOPE = "https://outlook.office365.com/.default"
+_OAUTH_TOKENS = {}  # (tenant, client_id) -> (access_token, expires_at)
+_OAUTH_LOCK = threading.Lock()
+
+
+class SmtpOAuthError(RuntimeError):
+    """تعذر الحصول على access token من Microsoft (بيانات التطبيق أو الصلاحيات)."""
+
+
+def smtp_uses_oauth(cfg):
+    return (cfg.get("smtp_auth_mode") or "password").strip().lower() == "oauth_m365"
+
+
+def _m365_access_token(cfg, force_new=False):
+    tenant = (cfg.get("smtp_oauth_tenant_id") or "").strip()
+    client_id = (cfg.get("smtp_oauth_client_id") or "").strip()
+    secret = cfg.get("smtp_oauth_client_secret") or ""
+    if not tenant or not client_id or not secret:
+        raise SmtpOAuthError("إعداد OAuth غير مكتمل: Tenant ID و Client ID و Client Secret مطلوبة.")
+    key = (tenant.lower(), client_id)
+    with _OAUTH_LOCK:
+        cached = _OAUTH_TOKENS.get(key)
+        # يُجدَّد قبل انتهائه بخمس دقائق حتى لا ينتهي أثناء حملة إرسال طويلة
+        if cached and not force_new and cached[1] - 300 > time.time():
+            return cached[0]
+    data = urlencode({
+        "grant_type": "client_credentials",
+        "client_id": client_id,
+        "client_secret": secret,
+        "scope": M365_SMTP_SCOPE,
+    }).encode("ascii")
+    req = urlrequest.Request(
+        M365_TOKEN_URL.format(tenant=urlquote(tenant, safe="")), data=data,
+        headers={"Content-Type": "application/x-www-form-urlencoded"},
+    )
+    try:
+        with urlrequest.urlopen(req, timeout=20) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+    except HTTPError as exc:
+        try:
+            err = json.loads(exc.read().decode("utf-8"))
+            detail = (err.get("error_description") or err.get("error") or "").splitlines()[0]
+        except Exception:
+            detail = ""
+        raise SmtpOAuthError(f"رفض Microsoft تسجيل دخول التطبيق (HTTP {exc.code}): {detail[:300]}") from None
+    except (URLError, TimeoutError, OSError) as exc:
+        raise SmtpOAuthError(f"تعذر الاتصال بـ login.microsoftonline.com: {exc}") from None
+    token = payload.get("access_token")
+    if not token:
+        raise SmtpOAuthError("لم يرجع Microsoft أي access token.")
+    expires_at = time.time() + int(payload.get("expires_in") or 3599)
+    with _OAUTH_LOCK:
+        _OAUTH_TOKENS[key] = (token, expires_at)
+    return token
+
+
+def _xoauth2(smtp, user, token):
+    auth = f"user={user}\x01auth=Bearer {token}\x01\x01"
+    # عند الرفض يرسل الخادم تحديًا (334) بتفاصيل الخطأ وينتظر سطرًا فارغًا ثم يرد 535
+    smtp.auth("XOAUTH2", lambda challenge=None: auth if challenge is None else "", initial_response_ok=True)
+
+
+def smtp_authenticate(smtp, cfg):
+    """تسجيل الدخول على اتصال SMTP مفتوح (بعد STARTTLS) حسب طريقة الدخول في الإعدادات."""
+    if smtp_uses_oauth(cfg):
+        user = (cfg.get("smtp_username") or cfg.get("smtp_sender_email") or "").strip()
+        if not user:
+            raise SmtpOAuthError("أدخل بريد الحساب المرسل (اسم المستخدم) لاستخدام OAuth.")
+        try:
+            _xoauth2(smtp, user, _m365_access_token(cfg))
+        except smtplib.SMTPAuthenticationError:
+            # token قديم أو أُلغي قبل موعده: نجرب مرة واحدة بـ token جديد
+            _xoauth2(smtp, user, _m365_access_token(cfg, force_new=True))
+        return
+    username = (cfg.get("smtp_username") or "").strip()
+    if username:
+        smtp.login(username, cfg.get("smtp_password") or "")
 
 
 def normalize_phone(phone, country_code="966"):
@@ -257,8 +351,6 @@ def _send_email(cfg, recipient, company, product, end_date, days_before):
         return False, "إعداد SMTP أو بريد المرسل/المستلم غير مكتمل."
 
     port = _int(cfg.get("smtp_port"), 587, 1, 65535)
-    username = (cfg.get("smtp_username") or "").strip()
-    password = cfg.get("smtp_password") or ""
     security = smtp_security(cfg, port)
 
     subject = "تذكير بانتهاء الاشتراك غدًا" if days_before == 1 else "تذكير بقرب انتهاء الاشتراك"
@@ -274,8 +366,7 @@ def _send_email(cfg, recipient, company, product, end_date, days_before):
     try:
         if security == "ssl":
             with smtplib.SMTP_SSL(host, port, timeout=20, context=context) as smtp:
-                if username:
-                    smtp.login(username, password)
+                smtp_authenticate(smtp, cfg)
                 smtp.send_message(msg)
         else:
             with smtplib.SMTP(host, port, timeout=20) as smtp:
@@ -283,8 +374,7 @@ def _send_email(cfg, recipient, company, product, end_date, days_before):
                 if security == "tls":
                     smtp.starttls(context=context)
                     smtp.ehlo()
-                if username:
-                    smtp.login(username, password)
+                smtp_authenticate(smtp, cfg)
                 smtp.send_message(msg)
         return True, "SMTP accepted message"
     except Exception as exc:
@@ -519,8 +609,6 @@ def send_password_reset_email(recipient, name, reset_link):
         return False, "إعداد SMTP غير مكتمل."
 
     port = _int(cfg.get("smtp_port"), 587, 1, 65535)
-    username = (cfg.get("smtp_username") or "").strip()
-    password = cfg.get("smtp_password") or ""
     security = smtp_security(cfg, port)
 
     body = (
@@ -540,8 +628,7 @@ def send_password_reset_email(recipient, name, reset_link):
     try:
         if security == "ssl":
             with smtplib.SMTP_SSL(host, port, timeout=20, context=context) as smtp:
-                if username:
-                    smtp.login(username, password)
+                smtp_authenticate(smtp, cfg)
                 smtp.send_message(msg)
         else:
             with smtplib.SMTP(host, port, timeout=20) as smtp:
@@ -549,8 +636,7 @@ def send_password_reset_email(recipient, name, reset_link):
                 if security == "tls":
                     smtp.starttls(context=context)
                     smtp.ehlo()
-                if username:
-                    smtp.login(username, password)
+                smtp_authenticate(smtp, cfg)
                 smtp.send_message(msg)
         return True, "SMTP accepted message"
     except Exception as exc:
@@ -568,7 +654,12 @@ def channel_status(cfg=None):
         email_missing.append("SMTP Host")
     if not (cfg.get("smtp_sender_email") or cfg.get("smtp_username") or "").strip():
         email_missing.append("بريد المرسل")
-    if (cfg.get("smtp_username") or "").strip() and not (cfg.get("smtp_password") or ""):
+    if smtp_uses_oauth(cfg):
+        for key, label in (("smtp_oauth_tenant_id", "Tenant ID"), ("smtp_oauth_client_id", "Client ID"),
+                           ("smtp_oauth_client_secret", "Client Secret")):
+            if not (cfg.get(key) or "").strip():
+                email_missing.append(label)
+    elif (cfg.get("smtp_username") or "").strip() and not (cfg.get("smtp_password") or ""):
         email_missing.append("كلمة مرور SMTP")
     wa_missing = []
     if not (cfg.get("whatsapp_phone_number_id") or "").strip():
@@ -600,8 +691,6 @@ class SmtpSession:
         cfg = self.cfg
         host = (cfg.get("smtp_host") or "").strip()
         port = _int(cfg.get("smtp_port"), 587, 1, 65535)
-        username = (cfg.get("smtp_username") or "").strip()
-        password = cfg.get("smtp_password") or ""
         security = smtp_security(cfg, port)
         context = ssl.create_default_context()
         if security == "ssl":
@@ -612,8 +701,7 @@ class SmtpSession:
             if security == "tls":
                 smtp.starttls(context=context)
                 smtp.ehlo()
-        if username:
-            smtp.login(username, password)
+        smtp_authenticate(smtp, cfg)
         self.smtp = smtp
 
     def send(self, recipient, subject, body):

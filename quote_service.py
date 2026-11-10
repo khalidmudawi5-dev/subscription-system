@@ -22,7 +22,7 @@ from email.message import EmailMessage
 from pathlib import Path
 from urllib import request as urlrequest
 from urllib.error import HTTPError, URLError
-from notification_service import _settings as channel_settings, _int, normalize_phone, polish_message, smtp_security
+from notification_service import _settings as channel_settings, _int, normalize_phone, polish_message, smtp_authenticate, smtp_security
 BASE_DIR = Path(__file__).resolve().parent
 QUOTE_STATIC_DIR = BASE_DIR / "static" / "quote"
 QUOTE_STATUSES = ["مسودة", "مرسل", "مقبول", "تم الاشتراك", "مرفوض", "منتهي"]
@@ -247,8 +247,6 @@ def send_email_with_pdf(recipient, subject, body, pdf_bytes, filename):
         return False, "أدخل بريد المستلم."
 
     port = _int(cfg.get("smtp_port"), 587, 1, 65535)
-    username = (cfg.get("smtp_username") or "").strip()
-    password = cfg.get("smtp_password") or ""
     security = smtp_security(cfg, port)
 
     msg = EmailMessage()
@@ -263,8 +261,7 @@ def send_email_with_pdf(recipient, subject, body, pdf_bytes, filename):
     try:
         if security == "ssl":
             with smtplib.SMTP_SSL(host, port, timeout=30, context=context) as smtp:
-                if username:
-                    smtp.login(username, password)
+                smtp_authenticate(smtp, cfg)
                 smtp.send_message(msg)
         else:
             with smtplib.SMTP(host, port, timeout=30) as smtp:
@@ -272,8 +269,7 @@ def send_email_with_pdf(recipient, subject, body, pdf_bytes, filename):
                 if security == "tls":
                     smtp.starttls(context=context)
                     smtp.ehlo()
-                if username:
-                    smtp.login(username, password)
+                smtp_authenticate(smtp, cfg)
                 smtp.send_message(msg)
         return True, "تم إرسال البريد بنجاح."
     except Exception as exc:
@@ -348,8 +344,6 @@ def send_quote_email(recipient, cc, subject, text, html, images, pdf_bytes, file
     if not recipient:
         return False, "أدخل بريد المستلم."
     port = _int(cfg.get("smtp_port"), 587, 1, 65535)
-    username = (cfg.get("smtp_username") or "").strip()
-    password = cfg.get("smtp_password") or ""
     security = smtp_security(cfg, port)
 
     msg = build_quote_mime({
@@ -364,8 +358,7 @@ def send_quote_email(recipient, cc, subject, text, html, images, pdf_bytes, file
     try:
         if security == "ssl":
             with smtplib.SMTP_SSL(host, port, timeout=30, context=context) as smtp:
-                if username:
-                    smtp.login(username, password)
+                smtp_authenticate(smtp, cfg)
                 smtp.send_message(msg)
         else:
             with smtplib.SMTP(host, port, timeout=30) as smtp:
@@ -373,8 +366,7 @@ def send_quote_email(recipient, cc, subject, text, html, images, pdf_bytes, file
                 if security == "tls":
                     smtp.starttls(context=context)
                     smtp.ehlo()
-                if username:
-                    smtp.login(username, password)
+                smtp_authenticate(smtp, cfg)
                 smtp.send_message(msg)
         return True, "تم إرسال البريد بنجاح."
     except Exception as exc:

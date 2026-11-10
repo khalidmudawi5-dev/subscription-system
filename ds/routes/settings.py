@@ -90,11 +90,12 @@ SETTINGS_SECTIONS = {
         "fields": [
             "auto_reminder_days", "auto_reminder_hour",
             "smtp_host", "smtp_port", "smtp_username", "smtp_sender_email", "smtp_sender_name", "smtp_security", "smtp_reply_to",
+            "smtp_auth_mode", "smtp_oauth_tenant_id", "smtp_oauth_client_id",
             "whatsapp_phone_number_id", "whatsapp_template_name", "whatsapp_broadcast_template_name",
             "whatsapp_template_language", "whatsapp_graph_version",
         ],
         "toggles": ["auto_reminders_enabled", "auto_whatsapp_enabled", "auto_email_enabled"],
-        "secrets": ["smtp_password", "whatsapp_access_token"],
+        "secrets": ["smtp_password", "smtp_oauth_client_secret", "whatsapp_access_token"],
     },
     "odoo_leads": {
         "fields": ["odoo_leads_url", "odoo_leads_db", "odoo_leads_username", "odoo_leads_sync_interval_minutes", "odoo_leads_default_owner"],

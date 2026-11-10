@@ -180,16 +180,34 @@
             <div class="toggle-row"><div class="toggle-copy"><b>إيميل تلقائي</b><span>يرسل مباشرة من DS باستخدام إعدادات SMTP أدناه.</span></div><label class="toggle"><input type="checkbox" name="auto_email_enabled" value="1" {% if settings.auto_email_enabled=='1' %}checked{% endif %}><span class="toggle-slider"></span></label></div>
 
             <div class="section-head" style="margin-top:15px"><div><h2>إعداد البريد الإلكتروني SMTP</h2><p>لن يتم إظهار كلمة المرور المحفوظة في الصفحة.</p></div></div>
-            <div class="setting-row">
+            <div class="setting-row" id="smtp-settings">
+              <div class="field"><label>طريقة تسجيل الدخول</label><select name="smtp_auth_mode" id="smtp_auth_mode"><option value="password" {% if settings.smtp_auth_mode!='oauth_m365' %}selected{% endif %}>اسم مستخدم وكلمة مرور</option><option value="oauth_m365" {% if settings.smtp_auth_mode=='oauth_m365' %}selected{% endif %}>Microsoft 365 — OAuth (موصى به)</option></select></div>
               <div class="field"><label>SMTP Host</label><input name="smtp_host" value="{{ settings.smtp_host }}" placeholder="smtp.office365.com"></div>
               <div class="field"><label>SMTP Port</label><input type="number" min="1" max="65535" name="smtp_port" value="{{ settings.smtp_port }}"></div>
-              <div class="field"><label>اسم المستخدم</label><input name="smtp_username" value="{{ settings.smtp_username }}" autocomplete="off"></div>
-              <div class="field"><label>كلمة المرور / App Password</label><input type="password" name="smtp_password" value="" autocomplete="new-password" placeholder="{% if settings.smtp_password %}محفوظة — اتركها فارغة للإبقاء عليها{% else %}أدخل كلمة المرور{% endif %}"></div>
+              <div class="field"><label>اسم المستخدم <span data-smtp-oauth>(بريد الحساب المرسل)</span></label><input name="smtp_username" value="{{ settings.smtp_username }}" autocomplete="off" dir="ltr"></div>
+              <div class="field" data-smtp-password><label>كلمة المرور / App Password</label><input type="password" name="smtp_password" value="" autocomplete="new-password" placeholder="{% if settings.smtp_password %}محفوظة — اتركها فارغة للإبقاء عليها{% else %}أدخل كلمة المرور{% endif %}"></div>
+              <div class="field" data-smtp-oauth><label>Tenant ID (Directory ID)</label><input name="smtp_oauth_tenant_id" value="{{ settings.smtp_oauth_tenant_id }}" dir="ltr" autocomplete="off" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx أو worldofss.com"></div>
+              <div class="field" data-smtp-oauth><label>Client ID (Application ID)</label><input name="smtp_oauth_client_id" value="{{ settings.smtp_oauth_client_id }}" dir="ltr" autocomplete="off" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"></div>
+              <div class="field" data-smtp-oauth><label>Client Secret</label><input type="password" name="smtp_oauth_client_secret" value="" autocomplete="new-password" placeholder="{% if settings.smtp_oauth_client_secret %}محفوظ — اتركه فارغًا للإبقاء عليه{% else %}قيمة السر (Value) من Entra{% endif %}"></div>
               <div class="field"><label>بريد المرسل</label><input type="email" name="smtp_sender_email" value="{{ settings.smtp_sender_email }}"></div>
               <div class="field"><label>اسم المرسل</label><input name="smtp_sender_name" value="{{ settings.smtp_sender_name }}"></div>
               <div class="field"><label>بريد الرد Reply-To (اختياري)</label><input type="email" name="smtp_reply_to" value="{{ settings.smtp_reply_to }}" dir="ltr" placeholder="يُستخدم بريد المرسل إذا تُرك فارغًا"></div>
               <div class="field"><label>نوع الحماية</label><select name="smtp_security"><option value="tls" {% if settings.smtp_security=='tls' %}selected{% endif %}>STARTTLS — المنفذ 587 (Office 365 / Gmail)</option><option value="ssl" {% if settings.smtp_security=='ssl' %}selected{% endif %}>SSL — المنفذ 465</option><option value="none" {% if settings.smtp_security=='none' %}selected{% endif %}>بدون</option></select></div>
             </div>
+            <p class="muted" data-smtp-oauth style="margin:6px 0 0">OAuth لا يحتاج كلمة مرور ولا يتأثر بالتحقق بخطوتين. خطوات إنشاء التطبيق في Microsoft Entra لمسؤول Microsoft 365: <code dir="ltr">deploy/M365_SMTP_OAUTH_AR.md</code></p>
+            <script>
+              (function () {
+                var mode = document.getElementById('smtp_auth_mode');
+                if (!mode) return;
+                function sync() {
+                  var oauth = mode.value === 'oauth_m365';
+                  document.querySelectorAll('[data-smtp-oauth]').forEach(function (el) { el.hidden = !oauth; });
+                  document.querySelectorAll('[data-smtp-password]').forEach(function (el) { el.hidden = oauth; });
+                }
+                mode.addEventListener('change', sync);
+                sync();
+              })();
+            </script>
 
             <div class="section-head" style="margin-top:15px"><div><h2>إعداد WhatsApp Business API</h2><p>التذكير اليدوي سيظل يعمل عبر زر واتساب حتى لو لم تضف بيانات API.</p></div></div>
             <div class="setting-row">
