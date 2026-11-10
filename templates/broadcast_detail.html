@@ -29,6 +29,72 @@
 
 <div class="panel" style="margin-bottom:14px"><div class="panel-body" style="white-space:pre-wrap;line-height:1.9">{{ camp.body }}</div></div>
 
+{% if outlook_batches %}
+<style>
+.ol-card{margin-bottom:14px;border:1px solid var(--line);border-inline-start:4px solid #0f6cbd}
+.ol-card h3{margin:0 0 4px;font-size:15px;display:flex;align-items:center;gap:8px}
+.ol-card .ol-lead{color:var(--muted);font-size:12px;line-height:1.8;margin:0 0 10px}
+.ol-batch{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border:1px solid var(--line-soft);border-radius:12px;background:var(--surface-soft);margin-top:8px}
+.ol-batch .ol-title{font-size:12.5px}
+.ol-batch .ol-title small{color:var(--muted);font-weight:600}
+.ol-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.ol-actions .btn{padding:6px 12px;font-size:12px}
+.ol-actions form{margin:0}
+.ol-steps{margin:10px 0 0;font-size:12px;color:var(--muted)}
+.ol-steps summary{cursor:pointer;font-weight:700;color:var(--text)}
+.ol-steps ol{margin:8px 0 0;padding-inline-start:20px;line-height:1.9}
+</style>
+<div class="panel ol-card"><div class="panel-body">
+  <h3>✉️ إرسال من Outlook <span class="badge pending">بدون SMTP</span></h3>
+  <p class="ol-lead">
+    إذا تعذّر الإرسال التلقائي، أرسل الإشعار من Outlook على جهازك: <b>رسالة واحدة لكل نظام</b>، والعملاء في <b>نسخة مخفية (Bcc)</b> فلا يرى أحدهم إيميلات الآخرين.
+    بعد الإرسال اضغط <b>"تم الإرسال من Outlook"</b> ليتحدّث سجل الحملة وملفات العملاء.
+  </p>
+  {% for b in outlook_batches %}
+  <div class="ol-batch">
+    <div class="ol-title"><b>{{ b.product or 'بدون نظام' }}</b> — {{ b.emails|length }} مستلم
+      {% if outlook_batches|length > 1 %}<small>(رسالة {{ loop.index }} من {{ outlook_batches|length }})</small>{% endif %}
+      <div class="cell-sub" style="margin-top:2px">{{ b.subject }}</div>
+    </div>
+    <div class="ol-actions">
+      <a class="btn btn-primary no-page-loader" download href="{{ url_for('broadcast_outlook_eml', campaign_id=camp.id, ids=b.ids|join(',')) }}">فتح في Outlook (تحميل الرسالة)</a>
+      <button type="button" class="btn btn-light" data-ol-copy="{{ b.emails|join('; ') }}" data-ol-label="إيميلات العملاء ({{ b.emails|length }}) — الصقها في Bcc">نسخ الإيميلات</button>
+      <button type="button" class="btn btn-light" data-ol-copy="{{ b.subject }}" data-ol-label="الموضوع">نسخ الموضوع</button>
+      <button type="button" class="btn btn-light" data-ol-copy="{{ b.body }}" data-ol-label="نص الرسالة">نسخ النص</button>
+      <form method="post" action="{{ url_for('broadcast_outlook_mark_sent', campaign_id=camp.id) }}"
+            data-confirm="هل أرسلت هذه الرسالة من Outlook؟ سيتم تعليم {{ b.ids|length }} مستلم كمُرسَل." data-confirm-label="نعم، تم الإرسال" data-confirm-tone="primary">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="ids" value="{{ b.ids|join(',') }}">
+        <button class="btn btn-light">✓ تم الإرسال من Outlook</button>
+      </form>
+    </div>
+  </div>
+  {% endfor %}
+  <details class="ol-steps"><summary>طريقة الاستخدام</summary>
+    <ol>
+      <li><b>Outlook على الكمبيوتر:</b> اضغط "فتح في Outlook"، ثم افتح الملف المحمَّل. تفتح رسالة جاهزة: الموضوع والنص، وإيميلات العملاء في <b>Bcc</b>. تأكد أن خانة Bcc فيها الإيميلات ثم اضغط إرسال.</li>
+      <li><b>Outlook على المتصفح (outlook.office.com):</b> رسالة جديدة ← إلى: بريدك ← اضغط <b>Bcc</b> والصق "نسخ الإيميلات" ← الصق الموضوع والنص ← إرسال.</li>
+      <li>ارجع هنا واضغط <b>"تم الإرسال من Outlook"</b>.</li>
+    </ol>
+    <p style="margin:6px 0 0">لا تضع إيميلات العملاء في "إلى" أو "نسخة (CC)" حتى لا يراها الجميع.</p>
+  </details>
+</div></div>
+<script>
+document.addEventListener('click', function (ev) {
+  const btn = ev.target.closest && ev.target.closest('[data-ol-copy]');
+  if (!btn) return;
+  const text = btn.getAttribute('data-ol-copy'), label = btn.getAttribute('data-ol-label');
+  const done = () => window.DSToast && window.DSToast.show('تم نسخ ' + label, 'success');
+  const fail = () => window.DSToast && window.DSToast.show('تعذر النسخ، انسخ يدويًا.', 'error');
+  if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(text).then(done, fail); return; }
+  const ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+  document.body.appendChild(ta); ta.select();
+  try { document.execCommand('copy') ? done() : fail(); } catch (e) { fail(); }
+  ta.remove();
+});
+</script>
+{% endif %}
+
 <div class="table-wrap"><table class="table">
   <thead><tr><th>العميل</th><th>النظام</th><th>القناة</th><th>المستلم</th><th>الحالة</th><th>التفاصيل</th><th>الوقت</th></tr></thead>
   <tbody>{% for r in recipients %}

@@ -670,6 +670,124 @@ def _broadcast_form_import_rows(country_code, default_product):
     return out
 
 
+# ---------------------------------------------------------------------------
+# الإرسال اليدوي من Outlook (بديل عند تعطل SMTP): رسالة واحدة لكل نظام، والعملاء في
+# نسخة مخفية (Bcc) فلا يرى أحد إيميلات الآخرين. المستخدم يحمّل الرسالة جاهزة (.eml)
+# أو ينسخ الإيميلات/الموضوع/النص، يرسلها من Outlook، ثم يعلّمها "تم الإرسال" هنا.
+# ---------------------------------------------------------------------------
+OUTLOOK_BCC_BATCH = 100  # Microsoft 365 يقبل حتى 500 مستلم للرسالة؛ 100 أسلم من حظر الإرسال
+OUTLOOK_SENT_DETAIL = "أُرسل يدويًا من Outlook (نسخة مخفية Bcc)"
+
+
+def _parse_ids(raw):
+    ids = set()
+    for part in str(raw or "").split(",")[:5000]:
+        part = part.strip()
+        if part.isdigit():
+            ids.add(int(part))
+    return ids
+
+
+def _outlook_recipients(campaign_id, ids=None):
+    """رسائل البريد التي لم تصل بعد (فاشلة أو بالانتظار) في الحملة."""
+    rows = fetchall("""
+        SELECT Id AS id, ClientId AS client_id, CompanyName AS company, Product AS product, Recipient AS recipient
+        FROM dbo.BroadcastRecipients
+        WHERE CampaignId=? AND Channel=N'email' AND Status IN (N'failed', N'pending')
+        ORDER BY Product, Id
+    """, (campaign_id,))
+    if ids is not None:
+        rows = [r for r in rows if r["id"] in ids]
+    return rows
+
+
+def _outlook_batches(camp, rows):
+    """مجموعة لكل نظام (لأن {النظام} يختلف في النص)، مقسّمة إلى رسائل من 100 مستلم.
+    {اسم العميل} يُترك فارغًا لأن الرسالة واحدة للجميع، والتحية تصير "عميلنا العزيز"."""
+    groups = {}
+    for r in rows:
+        groups.setdefault((r.get("product") or "").strip(), []).append(r)
+    batches = []
+    for product, items in groups.items():
+        values = {"اسم العميل": "", "النظام": product}
+        subject = _broadcast_fill(camp["subject"], values)
+        body = _broadcast_email_body("", _broadcast_fill(camp["body"], values))
+        # نفس الإيميل لأكثر من اشتراك في نفس النظام يستلم الرسالة مرة واحدة فقط،
+        # وكل صفوفه تُعلَّم "تم الإرسال" معًا
+        ids_by_email = {}
+        for r in items:
+            address = (r.get("recipient") or "").strip()
+            if address:
+                ids_by_email.setdefault(address.lower(), (address, []))[1].append(r["id"])
+        unique = list(ids_by_email.values())
+        for start in range(0, len(unique), OUTLOOK_BCC_BATCH):
+            chunk = unique[start:start + OUTLOOK_BCC_BATCH]
+            batches.append({"product": product, "emails": [address for address, _ in chunk],
+                            "ids": [i for _, ids in chunk for i in ids], "subject": subject, "body": body})
+    return batches
+
+
+def _campaign_or_404(campaign_id):
+    camp = fetchone("SELECT Id AS id, Subject AS subject, Body AS body FROM dbo.BroadcastCampaigns WHERE Id=?", (campaign_id,))
+    if not camp:
+        abort(404)
+    return camp
+
+
+@app.get("/broadcasts/<int:campaign_id>/outlook.eml")
+@login_required
+@require_permission("clients.contact")
+def broadcast_outlook_eml(campaign_id):
+    """رسالة غير مُرسلة (X-Unsent) تفتح في Outlook جاهزة: To = بريد المرسل، Bcc = العملاء."""
+    from email.message import EmailMessage
+    camp = _campaign_or_404(campaign_id)
+    batches = _outlook_batches(camp, _outlook_recipients(campaign_id, _parse_ids(request.args.get("ids"))))
+    if len(batches) != 1 or not batches[0]["emails"]:
+        abort(404)
+    batch = batches[0]
+    cfg = nsvc._settings()
+    sender = (cfg.get("smtp_sender_email") or cfg.get("smtp_username") or (current_user() or {}).get("email") or "").strip()
+    msg = EmailMessage()
+    msg["X-Unsent"] = "1"  # Outlook يفتحها كرسالة جديدة قابلة للتعديل والإرسال
+    if sender:
+        msg["To"] = sender
+    msg["Bcc"] = ", ".join(batch["emails"])
+    msg["Subject"] = batch["subject"]
+    msg.set_content(batch["body"])
+    nsvc.polish_message(msg, cfg, batch["body"])
+    return send_file(io.BytesIO(msg.as_bytes()), mimetype="message/rfc822", as_attachment=True,
+                     download_name=f"DS_broadcast_{campaign_id}_{len(batch['emails'])}.eml")
+
+
+@app.post("/broadcasts/<int:campaign_id>/outlook/mark-sent")
+@login_required
+@require_permission("clients.contact")
+def broadcast_outlook_mark_sent(campaign_id):
+    camp = _campaign_or_404(campaign_id)
+    rows = _outlook_recipients(campaign_id, _parse_ids(request.form.get("ids")))
+    if not rows:
+        flash("لا توجد رسائل بانتظار التعليم كمُرسَلة.", "info")
+        return redirect(url_for("broadcast_detail", campaign_id=campaign_id))
+    statements = [(
+        "UPDATE dbo.BroadcastRecipients SET Status=N'sent', Detail=?, SentAt=SYSDATETIME() "
+        "WHERE Id=? AND CampaignId=? AND Channel=N'email' AND Status IN (N'failed', N'pending')",
+        (OUTLOOK_SENT_DETAIL, r["id"], campaign_id)) for r in rows]
+    # ملاحظة في ملف كل عميل (مثل الإرسال التلقائي)
+    noted = set()
+    for r in rows:
+        if r.get("client_id") and r["client_id"] not in noted:
+            noted.add(r["client_id"])
+            subject = _broadcast_fill(camp["subject"], {"اسم العميل": r.get("company") or "", "النظام": r.get("product") or ""})
+            statements.append(("INSERT INTO dbo.ClientNotes(ClientId,UserId,Body) VALUES(?,?,?)",
+                               (r["client_id"], (current_user() or {}).get("id"), f"تم إرسال إشعار: {subject} (بريد — من Outlook)")))
+    execute_many(statements)
+    if not _broadcast_counts(campaign_id)["pending"]:
+        _broadcast_refresh_status(campaign_id)
+    audit("إرسال إشعار جماعي يدويًا من Outlook", "broadcast", campaign_id, f"{len(rows)} مستلم")
+    flash(f"تم تعليم {len(rows)} مستلم كمُرسَل من Outlook.", "success")
+    return redirect(url_for("broadcast_detail", campaign_id=campaign_id))
+
+
 @app.get("/broadcasts/<int:campaign_id>")
 @login_required
 @require_permission("clients.contact")
@@ -692,8 +810,11 @@ def broadcast_detail(campaign_id):
             r["wa_link"] = _broadcast_wa_link(r["recipient"], r["company"] or "", text)
     with _broadcast_lock:
         running = campaign_id in _broadcast_running
+    # أثناء الإرسال التلقائي لا نعرض خيار Outlook حتى لا تصل الرسالة للعميل مرتين
+    outlook_batches = [] if running else _outlook_batches(camp, _outlook_recipients(campaign_id))
     return render_template("broadcast_detail.html", camp=camp, recipients=recipients,
-                           counts=_broadcast_counts(campaign_id), running=running, kinds=BROADCAST_KINDS)
+                           counts=_broadcast_counts(campaign_id), running=running, kinds=BROADCAST_KINDS,
+                           outlook_batches=outlook_batches)
 
 
 @app.get("/broadcasts/<int:campaign_id>/status")
