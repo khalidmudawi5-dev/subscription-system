@@ -148,5 +148,5 @@ def test_tajawal_font_with_outlook_fallback(mod):
     with mod.app.app_context():
         _s, _t, html, _i = mod._broadcast_message(CAMP, "", "رصد التواجد")
     assert "fonts.googleapis.com/css2?family=Tajawal" in html
-    assert "font-family:'Tajawal','Segoe UI'" in html
+    assert "font-family:&#39;Tajawal&#39;,&#39;Segoe UI&#39;" in html  # القوالب تُرمّز ' داخل style
     assert "<!--[if mso]>" in html  # Outlook على ويندوز يرجع لـ Segoe UI بدل Times New Roman
