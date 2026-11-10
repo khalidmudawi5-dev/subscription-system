@@ -731,7 +731,9 @@ def _outlook_batches(camp, rows):
 
 # رابط mailto أطول من هذا قد يُقطع في Windows/Outlook (النص العربي يتضاعف عند الترميز)
 MAILTO_MAX_LENGTH = 2000
-OWA_COMPOSE_URL = "https://outlook.office.com/mail/deeplink/compose"
+# صيغة الرابط التي تفتح رسالة جديدة فعلًا (جُرّبت: to/subject/body تُعبّأ، و bcc يتجاهله Outlook
+# على المتصفح — لذلك زر الفتح ينسخ الإيميلات للحافظة ليلصقها المستخدم في Bcc)
+OWA_COMPOSE_URL = "https://outlook.office.com/mail/0/deeplink/compose"
 
 
 def _outlook_sender():

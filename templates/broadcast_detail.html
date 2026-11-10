@@ -57,8 +57,8 @@
       <div class="cell-sub" style="margin-top:2px">{{ b.subject }}</div>
     </div>
     <div class="ol-actions">
-      <a class="btn btn-primary no-page-loader" href="{{ b.owa_url }}" target="_blank" rel="noopener" title="يفتح رسالة جديدة جاهزة في outlook.office.com بالحساب المسجّل فيه">فتح في Outlook على المتصفح</a>
-      {% if b.mailto_url %}<a class="btn btn-light no-page-loader" href="{{ b.mailto_url }}" title="يفتح رسالة جديدة جاهزة في برنامج البريد على جهازك">فتح في برنامج Outlook</a>{% endif %}
+      <a class="btn btn-primary no-page-loader" href="{{ b.owa_url }}" target="_blank" rel="noopener" data-ol-open="{{ b.emails|join('; ') }}" title="ينسخ إيميلات العملاء ويفتح رسالة جديدة جاهزة في outlook.office.com — الصق الإيميلات في Bcc">فتح في Outlook على المتصفح</a>
+      {% if b.mailto_url %}<a class="btn btn-light no-page-loader" href="{{ b.mailto_url }}" data-ol-open="{{ b.emails|join('; ') }}" title="يفتح رسالة جديدة جاهزة في برنامج البريد على جهازك">فتح في برنامج Outlook</a>{% endif %}
       <button type="button" class="btn btn-light" data-ol-copy="{{ b.emails|join('; ') }}" data-ol-label="إيميلات العملاء ({{ b.emails|length }}) — الصقها في Bcc">نسخ الإيميلات</button>
       <button type="button" class="btn btn-light" data-ol-copy="{{ b.subject }}" data-ol-label="الموضوع">نسخ الموضوع</button>
       <button type="button" class="btn btn-light" data-ol-copy="{{ b.body }}" data-ol-label="نص الرسالة">نسخ النص</button>
@@ -73,26 +73,35 @@
   {% endfor %}
   <details class="ol-steps"><summary>طريقة الاستخدام</summary>
     <ol>
-      <li>اضغط <b>"فتح في Outlook على المتصفح"</b> (وأنت داخل على outlook.office.com بحساب DS) أو <b>"فتح في برنامج Outlook"</b>. تفتح رسالة جديدة فيها الموضوع والنص والإيميلات.</li>
-      <li>قبل الإرسال تأكد من: <b>من</b> = حساب DS، وإيميلات العملاء في <b>Bcc</b>. إذا كانت خانة Bcc فاضية: اضغط Bcc والصق من زر "نسخ الإيميلات".</li>
-      <li>اضغط <b>إرسال</b> في Outlook، ثم ارجع هنا واضغط <b>"تم الإرسال من Outlook"</b>.</li>
+      <li>اضغط <b>"فتح في Outlook على المتصفح"</b> (وأنت داخل على outlook.office.com بحساب DS). تفتح رسالة جديدة فيها الموضوع والنص، و<b>تُنسخ إيميلات العملاء تلقائيًا</b>.</li>
+      <li>في الرسالة: اضغط <b>Bcc</b> ثم <b>Ctrl+V</b>. تأكد أن <b>من</b> = حساب DS.</li>
+      <li>اضغط <b>Send</b>، ثم ارجع هنا واضغط <b>"تم الإرسال من Outlook"</b>.</li>
     </ol>
     <p style="margin:6px 0 0">لا تضع إيميلات العملاء في "إلى" أو "نسخة (CC)" حتى لا يراها الجميع.
       {% if outlook_batches|length == 1 %}لمستخدمي Outlook الكلاسيكي فقط: <a class="no-page-loader" download href="{{ url_for('broadcast_outlook_eml', campaign_id=camp.id, ids=outlook_batches[0].ids|join(',')) }}">تحميل الرسالة كملف ‎.eml‎</a>.{% endif %}</p>
   </details>
 </div></div>
 <script>
-document.addEventListener('click', function (ev) {
-  const btn = ev.target.closest && ev.target.closest('[data-ol-copy]');
-  if (!btn) return;
-  const text = btn.getAttribute('data-ol-copy'), label = btn.getAttribute('data-ol-label');
-  const done = () => window.DSToast && window.DSToast.show('تم نسخ ' + label, 'success');
-  const fail = () => window.DSToast && window.DSToast.show('تعذر النسخ، انسخ يدويًا.', 'error');
+function olCopy(text, okMessage) {
+  const done = () => window.DSToast && window.DSToast.show(okMessage, 'success');
+  const fail = () => window.DSToast && window.DSToast.show('تعذر النسخ تلقائيًا — استخدم زر "نسخ الإيميلات".', 'error');
   if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(text).then(done, fail); return; }
   const ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
   document.body.appendChild(ta); ta.select();
   try { document.execCommand('copy') ? done() : fail(); } catch (e) { fail(); }
   ta.remove();
+}
+document.addEventListener('click', function (ev) {
+  // زر الفتح: Outlook على المتصفح لا يعبّئ Bcc من الرابط، فننسخ الإيميلات في نفس الضغطة
+  // (والرابط يفتح الرسالة في تبويب جديد) — يبقى على المستخدم Ctrl+V في خانة Bcc
+  const open = ev.target.closest && ev.target.closest('[data-ol-open]');
+  if (open) {
+    olCopy(open.getAttribute('data-ol-open'), 'تم نسخ إيميلات العملاء — في Outlook اضغط Bcc ثم Ctrl+V');
+    return;
+  }
+  const btn = ev.target.closest && ev.target.closest('[data-ol-copy]');
+  if (!btn) return;
+  olCopy(btn.getAttribute('data-ol-copy'), 'تم نسخ ' + btn.getAttribute('data-ol-label'));
 });
 </script>
 {% endif %}

@@ -115,7 +115,7 @@ def test_compose_links_put_clients_in_bcc(bc):
     from urllib.parse import parse_qs, urlsplit
     links = bc.mod._compose_links("ds@worldofss.com", ["a@x.com", "b@y.com"], "إشعار تحديث نظام رصد", "سطر 1\nسطر 2")
     owa = urlsplit(links["owa_url"])
-    assert owa.netloc == "outlook.office.com" and owa.path == "/mail/deeplink/compose"
+    assert owa.netloc == "outlook.office.com" and owa.path == "/mail/0/deeplink/compose"
     q = parse_qs(owa.query)
     assert q["to"] == ["ds@worldofss.com"] and q["bcc"] == ["a@x.com,b@y.com"]
     assert q["subject"] == ["إشعار تحديث نظام رصد"] and q["body"] == ["سطر 1\r\nسطر 2"]
@@ -133,4 +133,9 @@ def test_mailto_hidden_when_too_long(bc):
 
 def test_detail_page_has_compose_buttons(bc):
     page = bc.client.get("/broadcasts/7").get_data(as_text=True)
-    assert "outlook.office.com/mail/deeplink/compose" in page and 'href="mailto:' in page
+    assert "outlook.office.com/mail/0/deeplink/compose" in page and 'href="mailto:' in page
+
+
+def test_open_button_copies_emails_for_bcc(bc):
+    page = bc.client.get("/broadcasts/7").get_data(as_text=True)
+    assert 'data-ol-open="c1@example.com; c2@example.com"' in page
