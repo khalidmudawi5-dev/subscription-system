@@ -36,7 +36,7 @@ def test_duration(mod, start, end, expected):
 
 def test_info_box_matches_design(mod):
     assert mod._broadcast_info(json.loads(CAMP["details"])) == [
-        ("اليوم", "الخميس"), ("التاريخ", "12 نوفمبر 2026"), ("الوقت", "10:30 مساءً"), ("المدة", "12 ساعة")]
+        ("اليوم", "الخميس"), ("التاريخ", "12 نوفمبر 2026"), ("من الساعة", "10:30 مساءً"), ("المدة", "12 ساعة")]
     assert mod._broadcast_info({}) == []
 
 
@@ -44,9 +44,9 @@ def test_designed_message_has_logo_card_and_no_support_button(mod):
     with mod.app.app_context():
         subject, text, html, images = mod._broadcast_message(CAMP, "شركة المثال", "رصد التواجد")
     assert subject == CAMP["subject"]
-    assert text.startswith("عميلنا العزيز شركة المثال،")
+    assert text.startswith("عملاءنا الأعزاء،")
     assert 'src="cid:rasd_logo"' in html and images["rasd_logo"][:8] == b"\x89PNG\r\n\x1a\n"
-    for part in ("منظومة رصد", "الخميس", "12 نوفمبر 2026", "10:30 مساءً", "12 ساعة", "عميلنا العزيز شركة المثال،"):
+    for part in ("منظومة رصد", "الخميس", "12 نوفمبر 2026", "10:30 مساءً", "12 ساعة", "عملاءنا الأعزاء"):
         assert part in html
     assert "تواصل مع الدعم" not in html
 
@@ -162,7 +162,7 @@ def test_styles_survive_outlook_web_paste(mod):
     styles = re.findall(r'style="([^"]*)"', html)
     assert styles and not [s for s in styles if "'" in s or "&#39;" in s or "mso-" in s]
     for text, color in (("منظومة رصد السحابية", "#0b2a63"), ("إشعار بأعمال صيانة وتحديث منظومة رصد", "#0b2a63"),
-                        ("12 نوفمبر 2026", "#1b5fd0"), ("عميلنا العزيز شركة المثال،", "#14213d")):
+                        ("12 نوفمبر 2026", "#1b5fd0"), ("عملاءنا الأعزاء", "#0b2a63")):
         span = re.search(r'<span style="([^"]*)">' + re.escape(text) + "</span>", html)
         assert span, text
         assert span.group(1).startswith(f"color:{color};font-size:") and span.group(1).endswith("sans-serif"), span.group(1)
@@ -177,3 +177,46 @@ def test_title_is_regular_weight_and_no_subtitle(mod):
     title = re.search(r'<span style="([^"]*)">' + re.escape(subject) + "</span>", html).group(1)
     assert "font-weight:bold" not in title
     assert "إشعار رسمي للمشتركين" not in html
+
+
+def test_maintenance_content_layout(mod):
+    """المحتوى من نموذج "عملاءنا الأعزاء": مقدمة ← بطاقة الموعد ← مربع الملاحظة ← الخاتمة."""
+    kind = mod.BROADCAST_KINDS["maintenance"]
+    camp = {"subject": kind["subject"], "body": kind["body"],
+            "details": json.dumps({"date": "2026-11-12", "time_from": "22:00", "hours": "12"})}
+    with mod.app.app_context():
+        _s, text, html, _i = mod._broadcast_message(camp, "", "رصد التواجد")
+    order = ["عملاءنا الأعزاء", "نحيطكم علماً", "من الساعة", "10:00 مساءً", "12 ساعة",
+             "ستكون الخدمة غير متاحة", "شاكرين لكم حسن تفهمكم"]
+    positions = [html.index(part) for part in order]
+    assert positions == sorted(positions)
+    assert "#fff8e6" in html and "border-right:4px solid #f5b821" in html  # مربع الملاحظة
+    # النص العادي (بدون بطاقة): تفاصيل الموعد سطورًا بعد "أدناه:"
+    lines = text.split("\n")
+    i = next(n for n, line in enumerate(lines) if line.endswith("أدناه:"))
+    assert lines[i + 1:i + 5] == ["اليوم: الخميس", "التاريخ: 12 نوفمبر 2026", "من الساعة: 10:00 مساءً", "المدة: 12 ساعة"]
+
+
+def test_whatsapp_api_text_is_single_line(mod):
+    body = mod.BROADCAST_KINDS["maintenance"]["body"]
+    one_line = mod._with_schedule(body, {"date": "2026-11-12", "hours": "12"}, inline=True)
+    assert "\n" not in one_line and "التاريخ: 12 نوفمبر 2026" in one_line
+    assert mod._with_schedule("نص بدون نقطتين", {"date": "2026-11-12"}) == "نص بدون نقطتين"
+
+
+def test_sent_email_matches_preview_and_outlook_copy(mod):
+    """نفس المحتوى والتصميم في المعاينة والإرسال التلقائي والنسخ إلى Outlook — الفرق الوحيد طريقة
+    تضمين الشعار (cid عند الإرسال، data للمعاينة والنسخ)."""
+    import re
+    kind = mod.BROADCAST_KINDS["maintenance"]
+    camp = {"subject": kind["subject"], "body": kind["body"],
+            "details": json.dumps({"date": "2026-11-12", "time_from": "22:00", "hours": "12"})}
+    with mod.app.test_request_context():
+        s1, t1, sent_html, _ = mod._broadcast_message(camp, "", "رصد التواجد", inline="cid")
+        s2, t2, preview_html, _ = mod._broadcast_message(camp, "", "رصد التواجد", inline="data")
+        batch = mod._outlook_batches(camp, [{"id": 1, "client_id": None, "company": "", "product": "رصد التواجد",
+                                             "recipient": "a@x.com"}])[0]
+    normalize = lambda h: re.sub(r'src="(cid:|data:image/png;base64,)[^"]*"', 'src="LOGO"', h)
+    assert (s1, t1) == (s2, t2) and normalize(sent_html) == normalize(preview_html)
+    body_only = re.search(r"<body[^>]*>(.*)</body>", preview_html, re.S).group(1).strip()
+    assert batch["html"] == body_only and batch["subject"] == s1

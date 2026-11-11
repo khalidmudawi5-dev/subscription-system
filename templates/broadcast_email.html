@@ -57,9 +57,17 @@ style="color:{{ color }};font-size:{{ size }}px;line-height:{{ line }}px;{% if b
 
     <tr><td align="right" dir="rtl" style="padding:26px 28px 6px;text-align:right;"><span {{ text(22, 34, NAVY) }}>{{ title }}</span></td></tr>
 
+    {#- ترتيب المحتوى: التحية ← الفقرة الأولى (المقدمة) ← بطاقة الموعد ← الفقرات الوسطى في مربع ملاحظة
+        بحد ذهبي ← الفقرة الأخيرة (الخاتمة). رسالة من فقرة واحدة: تحية + فقرة + بطاقة الموعد. -#}
+    {%- set intro = paragraphs[:1] %}{% set notes = paragraphs[1:-1] %}{% set closing = paragraphs[1:][-1:] %}
+    <tr><td align="right" dir="rtl" style="padding:16px 28px 0;text-align:right;"><span {{ text(18, 30, NAVY, true) }}>{{ greeting }}</span></td></tr>
+    {%- for p in intro %}
+    <tr><td align="right" dir="rtl" style="padding:10px 28px 0;text-align:right;"><span {{ text(17, 31, INK) }}>{{ p }}</span></td></tr>
+    {%- endfor %}
+
     {%- if info %}
-    {#- اليوم | التاريخ | الوقت | المدة — صف واحد بخانات متساوية -#}
-    <tr><td style="padding:14px 28px 4px;">
+    {#- اليوم | التاريخ | من الساعة | المدة — صف واحد بخانات متساوية -#}
+    <tr><td style="padding:18px 28px 4px;">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" dir="rtl" bgcolor="{{ SOFT }}"
              style="background:{{ SOFT }};border:1px solid {{ LINE }};border-radius:12px;border-collapse:separate;"><tr>
         {%- for label, value in info %}
@@ -73,9 +81,18 @@ style="color:{{ color }};font-size:{{ size }}px;line-height:{{ line }}px;{% if b
     </td></tr>
     {%- endif %}
 
-    <tr><td align="right" dir="rtl" style="padding:22px 28px 0;text-align:right;"><span {{ text(17, 30, INK, true) }}>{{ greeting }}</span></td></tr>
-    {%- for p in paragraphs %}
-    <tr><td align="right" dir="rtl" style="padding:6px 28px 0;text-align:right;"><span {{ text(17, 31, INK) }}>{{ p }}</span></td></tr>
+    {%- if notes %}
+    <tr><td style="padding:18px 28px 0;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" dir="rtl" bgcolor="#fff8e6"
+             style="background:#fff8e6;border-right:4px solid #f5b821;border-collapse:separate;"><tr>
+        <td align="right" dir="rtl" bgcolor="#fff8e6" style="padding:14px 18px;text-align:right;">
+          {%- for p in notes %}<span {{ text(16, 30, INK) }}>{{ p }}</span>{% if not loop.last %}<br>{% endif %}{% endfor %}
+        </td>
+      </tr></table>
+    </td></tr>
+    {%- endif %}
+    {%- for p in closing %}
+    <tr><td align="right" dir="rtl" style="padding:18px 28px 0;text-align:right;"><span {{ text(17, 31, INK) }}>{{ p }}</span></td></tr>
     {%- endfor %}
 
     <tr><td align="right" dir="rtl" style="padding:24px 28px 26px;text-align:right;">

@@ -27,8 +27,13 @@ BROADCAST_KINDS = {
     "maintenance": {
         "label": "صيانة وتحديث منظومة رصد",
         "subject": "صيانة مجدولة لمنظومة رصد السحابية",
-        "body": "نود إشعاركم بأعمال صيانة وتحديث على منظومة رصد يوم {التاريخ} {البداية} ولمدة {المدة}، "
-                "ولن تتوفر الخدمة خلالها. بعد اكتمال التحديث يمكنكم الدخول ببيانات الدخول الحالية. شاكرين تفهمكم.",
+        # ثلاث فقرات: المقدمة (تنتهي بـ "أدناه:" فتأتي بعدها بطاقة الموعد)، ثم الملاحظة (مربع مميّز)،
+        # ثم الخاتمة. في الواتساب والنص العادي تُكتب تفاصيل الموعد كسطور بعد المقدمة.
+        "body": "نحيطكم علماً بأنه سيتم تنفيذ أعمال صيانة وتحديث مجدولة على منظومة رصد السحابية وذلك ضمن "
+                "جهودنا المستمرة لتحسين جودة الخدمة ورفع كفاءتها وفق الموعد الموضّح أدناه:\n"
+                "ستكون الخدمة غير متاحة طوال فترة الصيانة وبعد اكتمال التحديث يمكنكم الدخول إلى المنظومة "
+                "باستخدام بيانات الدخول الحالية دون الحاجة لأي إجراء من طرفكم.\n"
+                "شاكرين لكم حسن تفهمكم وتعاونكم ونعتذر عن أي إزعاج قد ينتج عن ذلك.",
     },
     "update": {
         "label": "تحديث مجدول للنظام",
@@ -154,7 +159,7 @@ def _broadcast_info(details):
         info += [("اليوم", _AR_WEEKDAYS[d.weekday()]), ("التاريخ", f"{d.day} {qsvc.AR_MONTHS[d.month - 1]} {d.year}")]
     start = _ar_time(_clean_time(details.get("time_from")))
     if start:
-        info.append(("الوقت", start))
+        info.append(("من الساعة", start))
     duration = _ar_duration(details.get("time_from"), details.get("time_to"), details.get("hours"))
     if duration:
         info.append(("المدة", duration))
@@ -192,7 +197,8 @@ def _broadcast_message(camp, company, product, inline="cid"):
     values = {"اسم العميل": company or "", "النظام": product or ""}
     subject = _broadcast_fill(camp["subject"], values)
     body = _broadcast_fill(camp["body"], values)
-    text = _broadcast_email_body(company or "", body)
+    details = _campaign_details(camp)
+    text = _broadcast_email_body(company or "", _with_schedule(body, details), greeting=EMAIL_GREETING)
     is_rasd = "رصد" in f"{product or ''} {subject}"
     images = {name: data for name, data in (("rasd_logo", _broadcast_logo("rasd_logo") if is_rasd else None),
                                               ("co_logo", _broadcast_logo("co_logo"))) if data}
@@ -205,9 +211,9 @@ def _broadcast_message(camp, company, product, inline="cid"):
     # لأن الإرسال التلقائي يعمل في thread بالخلفية بدون طلب HTTP
     html = app.jinja_env.get_template("broadcast_email.html").render(
         title=subject, header="منظومة رصد السحابية" if is_rasd else (product or sender_name),
-        greeting=f"عميلنا العزيز {company}،" if company else "عميلنا العزيز،",
+        greeting=EMAIL_GREETING,
         paragraphs=[p.strip() for p in body.split("\n") if p.strip()],
-        info=_broadcast_info(_campaign_details(camp)), sender_name=sender_name, img=img,
+        info=_broadcast_info(details), sender_name=sender_name, img=img,
         co_name=_setting_value("quote_company_name"), co_website=_setting_value("quote_website"),
     )
     return subject, text, html, images
@@ -329,10 +335,28 @@ def _broadcast_product_options():
         return []
 
 
-def _broadcast_email_body(company, body):
+EMAIL_GREETING = "عملاءنا الأعزاء"
+
+
+def _broadcast_email_body(company, body, greeting=None):
+    """النص الكامل (تحية + نص + توقيع). البريد يبدأ بـ "عملاءنا الأعزاء"، والواتساب اليدوي باسم العميل."""
     sender_name = nsvc._settings().get("smtp_sender_name") or "إدارة الحلول الرقمية ونجاح العملاء"
-    greeting = f"عميلنا العزيز {company}،" if company else "عميلنا العزيز،"
-    return f"{greeting}\n\n{body}\n\nمع خالص التحية،\n{sender_name}"
+    if greeting is None:
+        greeting = f"عميلنا العزيز {company}" if company else "عميلنا العزيز"
+    return f"{greeting}،\n\n{body}\n\nمع خالص التحية،\n{sender_name}"
+
+
+def _with_schedule(body, details, inline=False):
+    """إذا انتهت أول فقرة بنقطتين ("...الموضّح أدناه:") تُكتب تفاصيل الموعد بعدها — للنسخ النصية
+    (الواتساب ونص البريد العادي) التي ليس فيها بطاقة الموعد. inline: سطر واحد (قوالب واتساب API
+    لا تقبل أسطرًا جديدة)."""
+    info = _broadcast_info(details)
+    paragraphs = body.split("\n")
+    if not info or not paragraphs[0].rstrip().endswith(":"):
+        return body
+    if inline:
+        return " ".join([paragraphs[0].rstrip(), "، ".join(f"{k}: {v}" for k, v in info) + "."] + paragraphs[1:])
+    return "\n".join([paragraphs[0]] + [f"{k}: {v}" for k, v in info] + paragraphs[1:])
 
 
 def _broadcast_wa_link(phone, company, body):
@@ -363,7 +387,8 @@ def _broadcast_worker(campaign_id):
                         ok, detail = smtp.send(r["recipient"], m_subject, m_text, html=m_html, images=m_images)
                         time.sleep(0.3)
                     else:
-                        ok, detail = nsvc.send_whatsapp_notice(cfg, r["recipient"], r["company"] or "الكريم", body)
+                        wa_text = _with_schedule(body, _campaign_details(camp), inline=True)
+                        ok, detail = nsvc.send_whatsapp_notice(cfg, r["recipient"], r["company"] or "الكريم", wa_text)
                         time.sleep(0.15)
                 except Exception as exc:
                     ok, detail = False, f"{type(exc).__name__}: {exc}"
@@ -597,7 +622,8 @@ def broadcasts_send():
         execute("UPDATE dbo.BroadcastRecipients SET Status=N'sent', Detail=N'فُتحت محادثة واتساب', SentAt=SYSDATETIME() "
                 "WHERE CampaignId=?", (campaign_id,))
         _broadcast_refresh_status(campaign_id)
-        return redirect(_broadcast_wa_link(phone, company or "", _broadcast_fill(body, {"اسم العميل": company or "", "النظام": prod or ""})))
+        wa_text = _with_schedule(_broadcast_fill(body, {"اسم العميل": company or "", "النظام": prod or ""}), details)
+        return redirect(_broadcast_wa_link(phone, company or "", wa_text))
     if auto_rows:
         _start_broadcast(campaign_id)
     else:
@@ -639,8 +665,10 @@ def broadcasts_test():
     if test_phone:
         phones = _manual_phones(test_phone, request.form.get("country_code"))
         if request.form.get("wa_mode") == "link":
-            return jsonify(ok=True, results=results, wa_link=_broadcast_wa_link(phones[0], "عميل تجريبي", body) if phones else "")
-        ok, detail = nsvc.send_whatsapp_notice(cfg, phones[0] if phones else "", "عميل تجريبي", body)
+            return jsonify(ok=True, results=results,
+                           wa_link=_broadcast_wa_link(phones[0], "عميل تجريبي", _with_schedule(body, details)) if phones else "")
+        ok, detail = nsvc.send_whatsapp_notice(cfg, phones[0] if phones else "", "عميل تجريبي",
+                                               _with_schedule(body, details, inline=True))
         results.append({"channel": "واتساب", "ok": ok, "detail": detail})
     return jsonify(ok=all(r["ok"] for r in results), results=results)
 
@@ -1005,7 +1033,7 @@ def broadcast_detail(campaign_id):
     for r in recipients:
         if r["channel"] == "whatsapp_link":
             text = _broadcast_fill(camp["body"], {"اسم العميل": r["company"] or "", "النظام": r["product"] or ""})
-            r["wa_link"] = _broadcast_wa_link(r["recipient"], r["company"] or "", text)
+            r["wa_link"] = _broadcast_wa_link(r["recipient"], r["company"] or "", _with_schedule(text, _campaign_details(camp)))
     with _broadcast_lock:
         running = campaign_id in _broadcast_running
     # أثناء الإرسال التلقائي لا نعرض خيار Outlook حتى لا تصل الرسالة للعميل مرتين

@@ -62,7 +62,7 @@ def test_batches_group_by_system_and_split_by_100(bc):
     assert batches[0]["ids"][:2] == [1, 9999]                  # الصفّان يُعلَّمان معًا
     assert batches[0]["subject"] == "إشعار تحديث نظام رصد التواجد"
     assert "{" not in batches[0]["body"] and "رصد التواجد" in batches[0]["body"]
-    assert batches[0]["body"].startswith("عميلنا العزيز،")
+    assert batches[0]["body"].startswith("عملاءنا الأعزاء،")
 
 
 def test_detail_page_shows_outlook_section(bc):

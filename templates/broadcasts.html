@@ -53,7 +53,7 @@
           <button type="button" class="bc-chip" data-ins="{الوقت}">الوقت (من – إلى)</button>
           <button type="button" class="bc-chip" data-ins="{البداية}">وقت البداية</button>
           <button type="button" class="bc-chip" data-ins="{المدة}">المدة</button>
-          <span class="bc-hint">يتعبّى لكل مشترك. الإيميل يبدأ بـ"عميلنا العزيز" وينتهي بالتوقيع تلقائياً.</span>
+          <span class="bc-hint">يتعبّى لكل مشترك. الإيميل يبدأ بـ"عملاءنا الأعزاء" وينتهي بالتوقيع تلقائياً.</span>
         </div>
 
         <div class="bc-preview">
@@ -462,7 +462,7 @@ document.addEventListener('DOMContentLoaded', function(){
     const first = rows.find(r => r.querySelector('.bc-row').checked) || rows[0];
     const vals = {'اسم العميل': first ? first.dataset.company : 'العميل', 'النظام': first ? first.dataset.product : '', 'التاريخ': dateText(), 'الوقت': timeText(), 'البداية': startText(), 'المدة': durationText()};
     $('bc-preview-subject').textContent = fill(subject.value, vals) || '(بدون عنوان)';
-    $('bc-preview-text').textContent = 'عميلنا العزيز ' + vals['اسم العميل'] + '،\n' + fill(body.value, vals);
+    $('bc-preview-text').textContent = 'عملاءنا الأعزاء،\n' + fill(body.value, vals);
   }
 
   // إدراج المتغيرات في مكان المؤشر
