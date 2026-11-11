@@ -176,12 +176,13 @@ def test_launch_header_badge_title_subtitle(mod):
     camp = dict(CAMP, kind="maintenance", subject=kind["subject"], body=kind["body"])
     with mod.app.app_context():
         subject, _t, html, _i = mod._broadcast_message(camp, "", "رصد التواجد")
-    assert subject == "منظومة رصد السحابية بحَلة جديدة"  # عنوان البريد في صندوق الوارد
+    assert subject == "إصدار جديد لمنظومة رصد السحابية"  # عنوان البريد في صندوق الوارد
     # آخر كلمة بالأزرق، والباقي كحلي، وكلاهما بحجم 28
-    main = re.search(r'<span style="([^"]*)">منظومة رصد السحابية بحَلة </span>', html).group(1)
-    hl = re.search(r'<span style="([^"]*)">جديدة</span>', html).group(1)
+    hl = re.search(r'<span style="([^"]*)">إصدار جديد</span>', html).group(1)
+    main = re.search(r'<span style="([^"]*)"> لمنظومة رصد السحابية</span>', html).group(1)
     assert main.startswith("color:#14234f;font-size:28px") and hl.startswith("color:#2a5bd7;font-size:28px")
-    order = ["✨ قريبًا", "بحَلة ", "أسرع، أذكى، وأسهل من قبل", "عملاءنا الأعزاء"]
+    order = ["✨ قريبًا", "إصدار جديد<", " لمنظومة رصد السحابية<", "تحسينات في الأداء وتجربة الاستخدام<",
+             "عملاءنا الأعزاء"]
     positions = [html.index(part, html.index("<body")) for part in order]
     assert positions == sorted(positions)
     assert "إشعار رسمي للمشتركين" not in html
@@ -197,29 +198,30 @@ def test_no_signature_in_email(mod):
 
 
 def test_maintenance_content_layout(mod):
-    """التصميم المرجعي: مقدمة ← المزايا ← موعد الانطلاق ← جدول الموعد ← الملاحظة (عريض) ← الخاتمة."""
+    """التصميم المرجعي: مقدمة ← موعد التحديث ← جدول الموعد ← الملاحظة (عريض) ← الخاتمة."""
     kind = mod.BROADCAST_KINDS["maintenance"]
     camp = {"kind": "maintenance", "subject": kind["subject"], "body": kind["body"],
             "details": json.dumps({"date": "2026-11-12", "time_from": "22:00", "days": "الخميس – الجمعة"})}
     with mod.app.app_context():
         _s, text, html, _i = mod._broadcast_message(camp, "", "رصد التواجد")
-    order = ["عملاءنا الأعزاء", "يسعدنا إطلاق الإصدار الجديد", "📅 موعد الانطلاق:",
+    order = ["عملاءنا الأعزاء", "نحيطكم علماً بأنه سيتم تحديث", "📅 موعد التحديث:",
              "الخميس – الجمعة", "12 – 13 نوفمبر 2026", "10:00 مساءً",
-             "تتوقف الخدمة مؤقتًا", "دون أي إجراء", "شكرًا لتفهمكم وتعاونكم ونعتذر عن أي إزعاج قد ينتج عن ذلك."]
+             "ستكون الخدمة غير متاحة", "دون الحاجة لأي إجراء من طرفكم",
+             "شاكرين لكم حسن تفهمكم وتعاونكم، ونعتذر عن أي إزعاج قد ينتج عن ذلك."]
     positions = [html.index(part, html.index("<body")) for part in order]
     assert positions == sorted(positions)
-    assert "<strong" in html and "**" not in html          # **دون أي إجراء** صار عريضًا
+    assert "<strong" in html and "**" not in html          # الجملة بين ** صارت عريضة
     assert "#f8f6ee" in html and "border-right:4px solid #c9a24a" in html  # مربع الملاحظة
     assert "المدة" not in html                              # بدون مدة لا يظهر عمودها
     assert "أداء أسرع" not in html and "تجربة استخدام أسهل" not in html  # المزايا حُذفت
-    # النص العادي: المزايا وموعد الانطلاق والتفاصيل سطورًا بعد المقدمة، وبدون نجوم
+    # النص العادي: موعد التحديث والتفاصيل سطورًا بعد المقدمة، وبدون نجوم
     lines = text.split("\n")
-    i = next(n for n, line in enumerate(lines) if line.endswith("وكفاءة:"))
-    assert lines[i + 1:i + 5] == ["📅 موعد الانطلاق:",
+    i = next(n for n, line in enumerate(lines) if line.endswith("أدناه:"))
+    assert lines[i + 1:i + 5] == ["📅 موعد التحديث:",
                                   "اليوم: الخميس – الجمعة", "التاريخ: 12 – 13 نوفمبر 2026", "من الساعة: 10:00 مساءً"]
-    assert "**" not in text and "دون أي إجراء" in text
+    assert "**" not in text and "دون الحاجة لأي إجراء" in text
     # الواتساب: *عريض*
-    assert "*دون أي إجراء*" in mod._plain_markup(kind["body"], whatsapp=True)
+    assert "*دون الحاجة لأي إجراء من طرفكم*" in mod._plain_markup(kind["body"], whatsapp=True)
 
 
 def test_whatsapp_api_text_is_single_line(mod):

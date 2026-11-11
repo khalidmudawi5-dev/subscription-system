@@ -25,18 +25,20 @@ from ds.web import app
 
 BROADCAST_KINDS = {
     "maintenance": {
-        "label": "إطلاق الإصدار الجديد من منظومة رصد",
-        "subject": "منظومة رصد السحابية بحَلة جديدة",
-        # ثلاث فقرات: المقدمة (تنتهي بنقطتين فتأتي بعدها "موعد الانطلاق" وبطاقة الموعد)، ثم الملاحظة (مربع
+        "label": "تحديث منظومة رصد إلى إصدار جديد",
+        "subject": "إصدار جديد لمنظومة رصد السحابية",
+        # ثلاث فقرات: المقدمة (تنتهي بنقطتين فتأتي بعدها "موعد التحديث" وبطاقة الموعد)، ثم الملاحظة (مربع
         # مميّز)، ثم الخاتمة. **نص** يظهر عريضًا. في الواتساب والنص العادي يُكتب الموعد سطورًا.
-        "body": "يسعدنا إطلاق الإصدار الجديد 🚀 صممناه ليمنحكم تجربة عمل أكثر سلاسة وكفاءة:\n"
-                "⏳ تتوقف الخدمة مؤقتًا خلال التحديث، وبعده ادخلوا ببياناتكم الحالية مباشرة، **دون أي إجراء**.\n"
-                "شكرًا لتفهمكم وتعاونكم ونعتذر عن أي إزعاج قد ينتج عن ذلك.",
-        # عناصر التصميم الخاصة بهذا النوع (لا تُكتب في خانة النص)
+        "body": "نحيطكم علماً بأنه سيتم تحديث منظومة رصد السحابية إلى إصدار جديد يتضمن تحسينات في الأداء "
+                "وتجربة الاستخدام، وذلك ضمن جهودنا المستمرة لتطوير خدماتنا ورفع كفاءتها، وفق الموعد الموضّح أدناه:\n"
+                "⏳ ستكون الخدمة غير متاحة طوال فترة التحديث، وبعد اكتماله يمكنكم الدخول إلى المنظومة "
+                "باستخدام بيانات الدخول الحالية **دون الحاجة لأي إجراء من طرفكم**.\n"
+                "شاكرين لكم حسن تفهمكم وتعاونكم، ونعتذر عن أي إزعاج قد ينتج عن ذلك.",
+        # عناصر التصميم الخاصة بهذا النوع (لا تُكتب في خانة النص). highlight: جزء من العنوان يظهر بالأزرق
         "badge": "✨ قريبًا",
-        "highlight": "جديدة",
-        "subtitle": "أسرع، أذكى، وأسهل من قبل",
-        "schedule_label": "📅 موعد الانطلاق:",
+        "highlight": "إصدار جديد",
+        "subtitle": "تحسينات في الأداء وتجربة الاستخدام",
+        "schedule_label": "📅 موعد التحديث:",
     },
     "update": {
         "label": "تحديث مجدول للنظام",
@@ -288,12 +290,14 @@ def _broadcast_message(camp, company, product, inline="cid"):
     # get_template().render بدل render_template: بدون context processors (المستخدم الحالي والجلسة)
     # لأن الإرسال التلقائي يعمل في thread بالخلفية بدون طلب HTTP
     highlight = extras.get("highlight") or ""
-    title_main, title_hl = subject, ""
-    if highlight and subject.endswith(highlight):
-        title_main, title_hl = subject[: -len(highlight)], highlight
+    # العنوان ثلاثة أجزاء: قبل الجزء المميّز ← الجزء المميّز (أزرق) ← بعده
+    title_main, title_hl, title_after = subject, "", ""
+    if highlight and highlight in subject:
+        title_main, _sep, title_after = subject.partition(highlight)
+        title_hl = highlight
     bold = "font-weight:bold;color:#14234f"
     html = app.jinja_env.get_template("broadcast_email.html").render(
-        title=subject, title_main=title_main, title_highlight=title_hl,
+        title=subject, title_main=title_main, title_highlight=title_hl, title_after=title_after,
         badge=extras.get("badge", ""), subtitle=extras.get("subtitle", ""),
         features=extras.get("features") or [], schedule_label=extras.get("schedule_label", ""),
         is_rasd=is_rasd, sender_name=sender_name, greeting=EMAIL_GREETING,

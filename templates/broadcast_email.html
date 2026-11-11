@@ -1,6 +1,6 @@
 {#- بريد إشعارات المشتركين — مطابق للتصميم المرجعي المعتمد (الإصدار الجديد):
-    ترويسة بيضاء بشعار عالم النظم يمينًا ← شارة "قريبًا" ← العنوان (آخر كلمة بالأزرق) ← سطر فرعي ← خط ذهبي
-    ← "عملاءنا الأعزاء" ← المقدمة ← بطاقتا المزايا ← "موعد الانطلاق" ← جدول الموعد ← مربع الملاحظة
+    ترويسة بيضاء بشعار عالم النظم يمينًا ← شارة "قريبًا" ← العنوان (جزء منه بالأزرق) ← سطر فرعي ← خط ذهبي
+    ← "عملاءنا الأعزاء" ← المقدمة ← "موعد التحديث" ← جدول الموعد ← مربع الملاحظة
     ← الخاتمة ← صندوق الدعم الفني ← الموقع ← شريط الهوية.
     مبني بجداول وأنماط مضمّنة وأطوال بالبكسل حتى يظهر صحيحًا في Outlook (محرك Word) و Gmail.
     الصور في img: "cid:..." عند الإرسال، أو "data:..." للمعاينة والنسخ إلى Outlook على المتصفح.
@@ -34,7 +34,7 @@ style="color:{{ color }};font-size:{{ size }}px;line-height:{{ line }}px;{% if b
       {%- if img.co_logo %}<img src="{{ img.co_logo }}" width="240" height="41" alt="{{ co_name or 'عالم النظم والبرامج' }}" style="display:block;width:240px;height:41px;border:0;">{% endif %}
     </td></tr>
 
-    {#- شارة "قريبًا" ← العنوان (آخر كلمة بالأزرق) ← سطر فرعي ← خط ذهبي -#}
+    {#- شارة "قريبًا" ← العنوان (جزء منه بالأزرق) ← سطر فرعي ← خط ذهبي -#}
     {%- if badge %}
     <tr><td align="center" style="padding:30px 28px 0;">
       <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center"><tr>
@@ -43,7 +43,7 @@ style="color:{{ color }};font-size:{{ size }}px;line-height:{{ line }}px;{% if b
     </td></tr>
     {%- endif %}
     <tr><td align="center" style="padding:{{ '14px' if badge else '30px' }} 28px 0;text-align:center;">
-      <span {{ text(28, 40, NAVY, true) }}>{{ title_main }}</span>{% if title_highlight %}<span {{ text(28, 40, BLUE, true) }}>{{ title_highlight }}</span>{% endif %}
+      <span {{ text(28, 40, NAVY, true) }}>{{ title_main }}</span>{% if title_highlight %}<span {{ text(28, 40, BLUE, true) }}>{{ title_highlight }}</span>{% endif %}{% if title_after %}<span {{ text(28, 40, NAVY, true) }}>{{ title_after }}</span>{% endif %}
     </td></tr>
     {%- if subtitle %}
     <tr><td align="center" style="padding:8px 28px 0;text-align:center;"><span {{ text(18, 28, MUTED) }}>{{ subtitle }}</span></td></tr>
@@ -54,7 +54,7 @@ style="color:{{ color }};font-size:{{ size }}px;line-height:{{ line }}px;{% if b
       </tr></table>
     </td></tr>
 
-    {#- ترتيب المحتوى: التحية ← الفقرة الأولى ← المزايا ← "موعد الانطلاق" ← جدول الموعد ← الفقرات الوسطى في
+    {#- ترتيب المحتوى: التحية ← الفقرة الأولى ← "موعد التحديث" ← جدول الموعد ← الفقرات الوسطى في
         مربع ملاحظة بحد ذهبي ← الفقرة الأخيرة. -#}
     {%- set intro = paragraphs[:1] %}{% set notes = paragraphs[1:-1] %}{% set closing = paragraphs[1:][-1:] %}
     <tr><td align="right" dir="rtl" style="padding:26px 32px 0;text-align:right;"><span {{ text(19, 30, NAVY, true) }}>{{ greeting }}</span></td></tr>
