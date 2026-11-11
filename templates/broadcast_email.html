@@ -26,8 +26,8 @@ style="color:{{ color }};font-size:{{ size }}px;line-height:{{ line }}px;{% if b
   <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" dir="rtl" bgcolor="#FFFFFF"
          style="width:600px;max-width:600px;background:#FFFFFF;border:1px solid {{ LINE }};border-radius:14px;border-collapse:separate;">
 
-    {#- الترويسة (الخيار A — أبيض نظيف): الشعاران على خلفيتهما البيضاء الطبيعية بدون مربعات،
-        شعار عالم النظم يمينًا، اسم المنظومة بالكحلي في الوسط، شعار رصد يسارًا، وخط كحلي رفيع أعلى البطاقة -#}
+    {#- الترويسة: شعار عالم النظم يمينًا، وفي الوسط "منظومة رصد السحابية" وتحته سطر العنوان (مثل
+        "صيانة مجدولة") بلون أغمق ثم خط ذهبي قصير، وشعار رصد يسارًا -#}
     <tr><td bgcolor="#FFFFFF" style="background:#FFFFFF;border-top:4px solid {{ NAVY }};border-bottom:1px solid {{ LINE }};padding:20px 26px 18px;border-radius:13px 13px 0 0;">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" dir="rtl"><tr>
         <td width="172" align="right" valign="middle">
@@ -36,7 +36,11 @@ style="color:{{ color }};font-size:{{ size }}px;line-height:{{ line }}px;{% if b
           {%- endif %}
         </td>
         <td align="center" valign="middle" style="padding:0 8px;text-align:center;">
-          <span {{ text(19, 28, NAVY, true, nowrap=true) }}>{{ header }}</span>
+          <span {{ text(19, 28, NAVY, true, nowrap=true) }}>{{ header }}</span><br>
+          <span {{ text(17, 28, "#10182b", nowrap=true) }}>{{ headline }}</span>
+          <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin-top:8px;"><tr>
+            <td width="48" height="3" bgcolor="#f5b821" style="width:48px;background:#f5b821;font-size:0;line-height:0;">&nbsp;</td>
+          </tr></table>
         </td>
         <td width="112" align="left" valign="middle">
           {%- if img.rasd_logo %}
@@ -45,18 +49,11 @@ style="color:{{ color }};font-size:{{ size }}px;line-height:{{ line }}px;{% if b
         </td>
       </tr></table>
     </td></tr>
-    {#- العنوان بالوسط، وتحته خط ذهبي قصير بدل شريط الهوية (انتقل إلى أسفل البطاقة) -#}
-    <tr><td align="center" dir="rtl" style="padding:26px 28px 0;text-align:center;"><span {{ text(22, 34, NAVY) }}>{{ title }}</span></td></tr>
-    <tr><td align="center" style="padding:10px 0 4px;font-size:0;line-height:0;">
-      <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center"><tr>
-        <td width="56" height="3" bgcolor="#f5b821" style="width:56px;background:#f5b821;font-size:0;line-height:0;">&nbsp;</td>
-      </tr></table>
-    </td></tr>
 
     {#- ترتيب المحتوى: التحية ← الفقرة الأولى (المقدمة) ← بطاقة الموعد ← الفقرات الوسطى في مربع ملاحظة
         بحد ذهبي ← الفقرة الأخيرة (الخاتمة). رسالة من فقرة واحدة: تحية + فقرة + بطاقة الموعد. -#}
     {%- set intro = paragraphs[:1] %}{% set notes = paragraphs[1:-1] %}{% set closing = paragraphs[1:][-1:] %}
-    <tr><td align="right" dir="rtl" style="padding:16px 28px 0;text-align:right;"><span {{ text(18, 30, NAVY, true) }}>{{ greeting }}</span></td></tr>
+    <tr><td align="right" dir="rtl" style="padding:26px 28px 0;text-align:right;"><span {{ text(18, 30, NAVY, true) }}>{{ greeting }}</span></td></tr>
     {%- for p in intro %}
     <tr><td align="right" dir="rtl" style="padding:10px 28px 0;text-align:right;"><span {{ text(17, 31, INK) }}>{{ p }}</span></td></tr>
     {%- endfor %}
@@ -91,10 +88,7 @@ style="color:{{ color }};font-size:{{ size }}px;line-height:{{ line }}px;{% if b
     <tr><td align="right" dir="rtl" style="padding:18px 28px 0;text-align:right;"><span {{ text(17, 31, INK) }}>{{ p }}</span></td></tr>
     {%- endfor %}
 
-    <tr><td align="right" dir="rtl" style="padding:24px 28px 26px;text-align:right;">
-      <span {{ text(15, 26, MUTED) }}>مع خالص التحية،</span><br>
-      <span {{ text(16, 26, NAVY, true) }}>{{ sender_name }}</span>
-    </td></tr>
+    <tr><td style="padding:0 0 26px;font-size:0;line-height:0;">&nbsp;</td></tr>
 
     {%- if co_name or co_website %}
     <tr><td align="center" bgcolor="{{ SOFT }}" style="background:{{ SOFT }};border-top:1px solid {{ LINE }};padding:14px 20px;text-align:center;">

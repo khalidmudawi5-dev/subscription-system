@@ -64,7 +64,7 @@ def test_header_has_both_logos_and_cloud_title(mod):
         _s, _t, html, images = mod._broadcast_message(CAMP, "", "رصد التواجد")
     assert set(images) == {"rasd_logo", "co_logo"}
     assert "منظومة رصد السحابية" in html
-    # شعار عالم النظم يمين الترويسة (أول خانة في RTL) وشعار رصد يسارها
+    # شعار عالم النظم يمين الترويسة، والاسم والعنوان في الوسط، وشعار رصد يسارها
     assert html.index("cid:co_logo") < html.index("منظومة رصد السحابية") < html.index("cid:rasd_logo")
 
 
@@ -161,7 +161,7 @@ def test_styles_survive_outlook_web_paste(mod):
         _s, _t, html, _i = mod._broadcast_message(CAMP, "شركة المثال", "رصد التواجد")
     styles = re.findall(r'style="([^"]*)"', html)
     assert styles and not [s for s in styles if "'" in s or "&#39;" in s or "mso-" in s]
-    for text, color in (("منظومة رصد السحابية", "#0b2a63"), ("إشعار بأعمال صيانة وتحديث منظومة رصد", "#0b2a63"),
+    for text, color in (("منظومة رصد السحابية", "#0b2a63"), ("إشعار بأعمال صيانة وتحديث", "#10182b"),
                         ("12 نوفمبر 2026", "#1b5fd0"), ("عملاءنا الأعزاء", "#0b2a63")):
         span = re.search(r'<span style="([^"]*)">' + re.escape(text) + "</span>", html)
         assert span, text
@@ -173,10 +173,21 @@ def test_title_is_regular_weight_and_no_subtitle(mod):
     camp = dict(CAMP, subject=mod.BROADCAST_KINDS["maintenance"]["subject"])
     with mod.app.app_context():
         subject, _t, html, _i = mod._broadcast_message(camp, "", "رصد التواجد")
-    assert subject == "صيانة مجدولة لمنظومة رصد السحابية"
-    title = re.search(r'<span style="([^"]*)">' + re.escape(subject) + "</span>", html).group(1)
-    assert "font-weight:bold" not in title
+    assert subject == "صيانة مجدولة لمنظومة رصد السحابية"  # عنوان البريد في صندوق الوارد كامل
+    # في الترويسة: "منظومة رصد السحابية" ثم "صيانة مجدولة" فقط، بلون أغمق وبدون Bold
+    headline = re.search(r'<span style="([^"]*)">صيانة مجدولة</span>', html).group(1)
+    assert "font-weight:bold" not in headline and headline.startswith("color:#10182b;")
+    assert html.index("منظومة رصد السحابية") < html.index(">صيانة مجدولة<")
     assert "إشعار رسمي للمشتركين" not in html
+
+
+def test_no_signature_in_email(mod):
+    with mod.app.app_context():
+        _s, text, html, _i = mod._broadcast_message(CAMP, "", "رصد التواجد")
+    for part in ("مع خالص التحية", "إدارة الحلول الرقمية ونجاح العملاء"):
+        assert part not in html and part not in text
+    # الواتساب اليدوي يبقى بالتوقيع
+    assert "مع خالص التحية" in mod._broadcast_email_body("شركة", "نص")
 
 
 def test_maintenance_content_layout(mod):

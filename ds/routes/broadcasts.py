@@ -198,7 +198,7 @@ def _broadcast_message(camp, company, product, inline="cid"):
     subject = _broadcast_fill(camp["subject"], values)
     body = _broadcast_fill(camp["body"], values)
     details = _campaign_details(camp)
-    text = _broadcast_email_body(company or "", _with_schedule(body, details), greeting=EMAIL_GREETING)
+    text = _broadcast_email_body(company or "", _with_schedule(body, details), greeting=EMAIL_GREETING, signature=False)
     is_rasd = "رصد" in f"{product or ''} {subject}"
     images = {name: data for name, data in (("rasd_logo", _broadcast_logo("rasd_logo") if is_rasd else None),
                                               ("co_logo", _broadcast_logo("co_logo"))) if data}
@@ -210,7 +210,8 @@ def _broadcast_message(camp, company, product, inline="cid"):
     # get_template().render بدل render_template: بدون context processors (المستخدم الحالي والجلسة)
     # لأن الإرسال التلقائي يعمل في thread بالخلفية بدون طلب HTTP
     html = app.jinja_env.get_template("broadcast_email.html").render(
-        title=subject, header="منظومة رصد السحابية" if is_rasd else (product or sender_name),
+        title=subject, headline=_broadcast_headline(subject) if is_rasd else subject,
+        header="منظومة رصد السحابية" if is_rasd else (product or sender_name),
         greeting=EMAIL_GREETING,
         paragraphs=[p.strip() for p in body.split("\n") if p.strip()],
         info=_broadcast_info(details), sender_name=sender_name, img=img,
@@ -338,12 +339,23 @@ def _broadcast_product_options():
 EMAIL_GREETING = "عملاءنا الأعزاء"
 
 
-def _broadcast_email_body(company, body, greeting=None):
-    """النص الكامل (تحية + نص + توقيع). البريد يبدأ بـ "عملاءنا الأعزاء"، والواتساب اليدوي باسم العميل."""
-    sender_name = nsvc._settings().get("smtp_sender_name") or "إدارة الحلول الرقمية ونجاح العملاء"
+def _broadcast_email_body(company, body, greeting=None, signature=True):
+    """النص الكامل (تحية + نص + توقيع). البريد يبدأ بـ "عملاءنا الأعزاء" وبدون توقيع (حسب التصميم
+    المعتمد)، والواتساب اليدوي باسم العميل ومع التوقيع."""
     if greeting is None:
         greeting = f"عميلنا العزيز {company}" if company else "عميلنا العزيز"
-    return f"{greeting}،\n\n{body}\n\nمع خالص التحية،\n{sender_name}"
+    text = f"{greeting}،\n\n{body}"
+    if signature:
+        sender_name = nsvc._settings().get("smtp_sender_name") or "إدارة الحلول الرقمية ونجاح العملاء"
+        text += f"\n\nمع خالص التحية،\n{sender_name}"
+    return text
+
+
+def _broadcast_headline(subject):
+    """سطر الترويسة تحت "منظومة رصد السحابية": العنوان بدون اسم المنظومة المكرر
+    ("صيانة مجدولة لمنظومة رصد السحابية" ← "صيانة مجدولة")."""
+    short = re.sub(r"\s*(?:على\s+|في\s+|ل)?منظومة\s+رصد(?:\s+السحابية)?\s*$", "", subject or "").strip()
+    return short or subject
 
 
 def _with_schedule(body, details, inline=False):
