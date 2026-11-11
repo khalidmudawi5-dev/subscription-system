@@ -161,7 +161,7 @@ def test_styles_survive_outlook_web_paste(mod):
         _s, _t, html, _i = mod._broadcast_message(CAMP, "شركة المثال", "رصد التواجد")
     styles = re.findall(r'style="([^"]*)"', html)
     assert styles and not [s for s in styles if "'" in s or "&#39;" in s or "mso-" in s]
-    for text, color in (("منظومة رصد السحابية", "#8a91a3"), ("إشعار بأعمال صيانة وتحديث", "#14234f"),
+    for text, color in (("منظومة رصد السحابية", "#14234f"), ("إشعار بأعمال صيانة وتحديث", "#14234f"),
                         ("12 نوفمبر 2026", "#1f2937"), ("عملاءنا الأعزاء", "#14234f")):
         span = re.search(r'<span style="([^"]*)">' + re.escape(text) + "</span>", html)
         assert span, text
@@ -176,7 +176,9 @@ def test_title_is_regular_weight_and_no_subtitle(mod):
     assert subject == "صيانة مجدولة لمنظومة رصد السحابية"  # عنوان البريد في صندوق الوارد كامل
     # التصميم المرجعي: "منظومة رصد السحابية" صغير رمادي، وتحته "صيانة مجدولة" فقط كبير غامق
     headline = re.search(r'<span style="([^"]*)">صيانة مجدولة</span>', html).group(1)
-    assert headline.startswith("color:#14234f;font-size:26px")
+    assert headline.startswith("color:#14234f;font-size:22px")
+    header = re.search(r'<span style="([^"]*)">منظومة رصد السحابية</span>', html).group(1)
+    assert header.startswith("color:#14234f;font-size:30px")  # أكبر نص في الرسالة
     assert html.index("منظومة رصد السحابية") < html.index(">صيانة مجدولة<")
     assert "إشعار رسمي للمشتركين" not in html
 
