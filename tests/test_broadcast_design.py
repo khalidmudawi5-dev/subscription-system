@@ -181,7 +181,7 @@ def test_launch_header_badge_title_subtitle(mod):
     hl = re.search(r'<span style="([^"]*)">إصدار جديد</span>', html).group(1)
     main = re.search(r'<span style="([^"]*)"> لمنظومة رصد السحابية</span>', html).group(1)
     assert main.startswith("color:#14234f;font-size:28px") and hl.startswith("color:#2a5bd7;font-size:28px")
-    order = ["✨ قريبًا", "إصدار جديد<", " لمنظومة رصد السحابية<", "تحسينات في الأداء وتجربة الاستخدام<",
+    order = ["✨ قريبًا", "إصدار جديد<", " لمنظومة رصد السحابية<", "صيانة مجدولة<",
              "عملاءنا الأعزاء"]
     positions = [html.index(part, html.index("<body")) for part in order]
     assert positions == sorted(positions)
