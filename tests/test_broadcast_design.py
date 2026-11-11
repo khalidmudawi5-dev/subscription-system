@@ -64,8 +64,8 @@ def test_header_has_both_logos_and_cloud_title(mod):
         _s, _t, html, images = mod._broadcast_message(CAMP, "", "رصد التواجد")
     assert set(images) == {"rasd_logo", "co_logo"}
     assert "منظومة رصد السحابية" in html
-    # شعار عالم النظم يمين الترويسة، والاسم والعنوان في الوسط، وشعار رصد يسارها
-    assert html.index("cid:co_logo") < html.index("منظومة رصد السحابية") < html.index("cid:rasd_logo")
+    # الترويسة: شعار عالم النظم يمينًا ثم رصد يسارًا، وتحتها "منظومة رصد السحابية" ثم العنوان
+    assert html.index("cid:co_logo") < html.index("cid:rasd_logo") < html.index("منظومة رصد السحابية")
 
 
 def test_duration_from_hours_when_no_end_time(mod):
@@ -161,8 +161,8 @@ def test_styles_survive_outlook_web_paste(mod):
         _s, _t, html, _i = mod._broadcast_message(CAMP, "شركة المثال", "رصد التواجد")
     styles = re.findall(r'style="([^"]*)"', html)
     assert styles and not [s for s in styles if "'" in s or "&#39;" in s or "mso-" in s]
-    for text, color in (("منظومة رصد السحابية", "#0b2a63"), ("إشعار بأعمال صيانة وتحديث", "#10182b"),
-                        ("12 نوفمبر 2026", "#1b5fd0"), ("عملاءنا الأعزاء", "#0b2a63")):
+    for text, color in (("منظومة رصد السحابية", "#8a91a3"), ("إشعار بأعمال صيانة وتحديث", "#14234f"),
+                        ("12 نوفمبر 2026", "#1f2937"), ("عملاءنا الأعزاء", "#14234f")):
         span = re.search(r'<span style="([^"]*)">' + re.escape(text) + "</span>", html)
         assert span, text
         assert span.group(1).startswith(f"color:{color};font-size:") and span.group(1).endswith("sans-serif"), span.group(1)
@@ -174,9 +174,9 @@ def test_title_is_regular_weight_and_no_subtitle(mod):
     with mod.app.app_context():
         subject, _t, html, _i = mod._broadcast_message(camp, "", "رصد التواجد")
     assert subject == "صيانة مجدولة لمنظومة رصد السحابية"  # عنوان البريد في صندوق الوارد كامل
-    # في الترويسة: "منظومة رصد السحابية" ثم "صيانة مجدولة" فقط، بلون أغمق وبدون Bold
+    # التصميم المرجعي: "منظومة رصد السحابية" صغير رمادي، وتحته "صيانة مجدولة" فقط كبير غامق
     headline = re.search(r'<span style="([^"]*)">صيانة مجدولة</span>', html).group(1)
-    assert "font-weight:bold" not in headline and headline.startswith("color:#10182b;")
+    assert headline.startswith("color:#14234f;font-size:26px")
     assert html.index("منظومة رصد السحابية") < html.index(">صيانة مجدولة<")
     assert "إشعار رسمي للمشتركين" not in html
 
@@ -201,7 +201,7 @@ def test_maintenance_content_layout(mod):
              "ستكون الخدمة غير متاحة", "شاكرين لكم حسن تفهمكم"]
     positions = [html.index(part) for part in order]
     assert positions == sorted(positions)
-    assert "#fff8e6" in html and "border-right:4px solid #f5b821" in html  # مربع الملاحظة
+    assert "#f8f6ee" in html and "border-right:4px solid #c9a24a" in html  # مربع الملاحظة
     # النص العادي (بدون بطاقة): تفاصيل الموعد سطورًا بعد "أدناه:"
     lines = text.split("\n")
     i = next(n for n, line in enumerate(lines) if line.endswith("أدناه:"))
