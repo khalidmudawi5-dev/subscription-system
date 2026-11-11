@@ -665,6 +665,13 @@ document.addEventListener('DOMContentLoaded', function(){
   const emailMode = document.querySelector('.bc-email-mode');
   const syncEmailMode = () => { if (emailMode) emailMode.hidden = !$('bc-send-email').checked; };
   $('bc-send-email').addEventListener('change', syncEmailMode); syncEmailMode();
+  // المدة مطلوبة إذا لم يُحدد "إلى الساعة" — بدونها تختفي خانة المدة من بطاقة البريد
+  const hoursInput = $('bc-hours');
+  const syncHoursRequired = () => {
+    hoursInput.required = !$('bc-to').value;
+    hoursInput.setCustomValidity(hoursInput.required && !hoursInput.value ? 'اكتب مدة التحديث بالساعات (مثل 12) أو حدد "إلى الساعة".' : '');
+  };
+  ['bc-to', 'bc-hours'].forEach(id => $(id).addEventListener('input', syncHoursRequired)); syncHoursRequired();
   $('bc-only-manual').addEventListener('click', function(){
     if (!(manualCount('bc-manual-phones') + manualCount('bc-manual-emails'))) { dsWarn('أضف رقم جوال أو بريد صحيح في قسم الإرسال المباشر.'); return; }
     rows.forEach(r => r.querySelector('.bc-row').checked = false); $('bc-all').checked = false;
