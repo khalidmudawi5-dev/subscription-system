@@ -176,13 +176,12 @@ def test_launch_header_badge_title_subtitle(mod):
     camp = dict(CAMP, kind="maintenance", subject=kind["subject"], body=kind["body"])
     with mod.app.app_context():
         subject, _t, html, _i = mod._broadcast_message(camp, "", "رصد التواجد")
-    assert subject == "إصدار جديد لمنظومة رصد السحابية"  # عنوان البريد في صندوق الوارد
-    # آخر كلمة بالأزرق، والباقي كحلي، وكلاهما بحجم 28
-    hl = re.search(r'<span style="([^"]*)">إصدار جديد</span>', html).group(1)
-    main = re.search(r'<span style="([^"]*)"> لمنظومة رصد السحابية</span>', html).group(1)
-    assert main.startswith("color:#14234f;font-size:28px") and hl.startswith("color:#2a5bd7;font-size:28px")
-    order = ["✨ قريبًا", "إصدار جديد<", " لمنظومة رصد السحابية<", "صيانة مجدولة<",
-             "عملاءنا الأعزاء"]
+    assert subject == "منظومة رصد السحابية"  # عنوان البريد في صندوق الوارد
+    # العنوان كحلي بحجم 28، و"إصدار جديد" سطر فرعي تحته
+    main = re.search(r'<span style="([^"]*)">منظومة رصد السحابية</span>', html).group(1)
+    assert main.startswith("color:#14234f;font-size:28px")
+    order = ["✨ قريبًا", ">منظومة رصد السحابية<", ">إصدار جديد<", "عملاءنا الأعزاء"]
+    assert "صيانة مجدولة" not in html
     positions = [html.index(part, html.index("<body")) for part in order]
     assert positions == sorted(positions)
     assert "إشعار رسمي للمشتركين" not in html
