@@ -401,13 +401,20 @@ def _broadcast_worker(campaign_id):
             _broadcast_running.discard(campaign_id)
 
 
+# قنوات يدوية: لا يرسلها الإرسال التلقائي، المستخدم يرسلها بنفسه ثم يعلّمها "تم"
+MANUAL_CHANNELS = ("whatsapp_link", "email_outlook")
+
+
 def _broadcast_refresh_status(campaign_id):
     """مكتمل لما ما يبقى شي — أو "بانتظار واتساب يدوي" لو باقي محادثات واتساب تُفتح يدويًا."""
     left = fetchone("""
-        SELECT SUM(CASE WHEN Status=N'pending' AND Channel=N'whatsapp_link' THEN 1 ELSE 0 END) AS links
+        SELECT SUM(CASE WHEN Status=N'pending' AND Channel=N'whatsapp_link' THEN 1 ELSE 0 END) AS links,
+               SUM(CASE WHEN Status IN (N'pending', N'failed') AND Channel=N'email_outlook' THEN 1 ELSE 0 END) AS outlook
         FROM dbo.BroadcastRecipients WHERE CampaignId=?
     """, (campaign_id,)) or {}
-    if int(left.get("links") or 0):
+    if int(left.get("outlook") or 0):
+        execute("UPDATE dbo.BroadcastCampaigns SET Status=N'بانتظار الإرسال من Outlook' WHERE Id=?", (campaign_id,))
+    elif int(left.get("links") or 0):
         execute("UPDATE dbo.BroadcastCampaigns SET Status=N'بانتظار واتساب يدوي' WHERE Id=?", (campaign_id,))
     else:
         execute("UPDATE dbo.BroadcastCampaigns SET Status=N'مكتمل', FinishedAt=SYSDATETIME() WHERE Id=?", (campaign_id,))
@@ -427,11 +434,12 @@ def _broadcast_counts(campaign_id):
         SELECT COUNT(*) AS total,
                SUM(CASE WHEN Status=N'sent' THEN 1 ELSE 0 END) AS sent,
                SUM(CASE WHEN Status=N'failed' THEN 1 ELSE 0 END) AS failed,
-               SUM(CASE WHEN Status=N'pending' AND Channel<>N'whatsapp_link' THEN 1 ELSE 0 END) AS pending,
-               SUM(CASE WHEN Status=N'pending' AND Channel=N'whatsapp_link' THEN 1 ELSE 0 END) AS links
+               SUM(CASE WHEN Status=N'pending' AND Channel NOT IN (N'whatsapp_link', N'email_outlook') THEN 1 ELSE 0 END) AS pending,
+               SUM(CASE WHEN Status=N'pending' AND Channel=N'whatsapp_link' THEN 1 ELSE 0 END) AS links,
+               SUM(CASE WHEN Status=N'pending' AND Channel=N'email_outlook' THEN 1 ELSE 0 END) AS outlook
         FROM dbo.BroadcastRecipients WHERE CampaignId=?
     """, (campaign_id,)) or {}
-    return {k: int(row.get(k) or 0) for k in ("total", "sent", "failed", "pending", "links")}
+    return {k: int(row.get(k) or 0) for k in ("total", "sent", "failed", "pending", "links", "outlook")}
 
 
 @app.get("/broadcasts")
@@ -492,7 +500,10 @@ def broadcasts_send():
     state = request.form.get("state") if request.form.get("state") in BROADCAST_STATES else "active"
     customer_type = "ODOO" if request.form.get("customer_type") == "ODOO" else "RASD"
     wa_mode = request.form.get("wa_mode") if request.form.get("wa_mode") in ("api", "link") else ""
-    channels = (["email"] if request.form.get("send_email") == "1" else []) + \
+    # البريد: "auto" = إرسال تلقائي (SMTP)، "outlook" = يدوي من Outlook على المتصفح (بدون محاولة SMTP)
+    email_mode = "outlook" if request.form.get("email_mode") == "outlook" else "auto"
+    email_channel = "email_outlook" if email_mode == "outlook" else "email"
+    channels = ([email_channel] if request.form.get("send_email") == "1" else []) + \
                ({"api": ["whatsapp"], "link": ["whatsapp_link"]}.get(wa_mode, []))
     include_contacts = request.form.get("include_contacts") == "1"
     manual_phones = _manual_phones(request.form.get("manual_phones"), request.form.get("country_code"))
@@ -527,11 +538,11 @@ def broadcasts_send():
     wa_channel = "whatsapp" if "whatsapp" in channels else ("whatsapp_link" if "whatsapp_link" in channels else "")
     for c in clients:
         prod = product or " و".join(c["products"])
-        if "email" in channels:
+        if email_channel in channels:
             for e in c["emails"] + (c["contact_emails"] if include_contacts else []):
                 if ("email", e) not in seen:
                     seen.add(("email", e))
-                    rows.append((c["id"], c["company_name"], prod, "email", e))
+                    rows.append((c["id"], c["company_name"], prod, email_channel, e))
         if wa_channel:
             for p in c["phones"] + (c["contact_phones"] if include_contacts else []):
                 if ("wa", p) not in seen:
@@ -543,19 +554,19 @@ def broadcasts_send():
             if ("wa", p) not in seen:
                 seen.add(("wa", p))
                 rows.append((None, manual_name, manual_product, wa_channel, p))
-    if "email" in channels:
+    if email_channel in channels:
         for e in manual_emails:
             if ("email", e) not in seen:
                 seen.add(("email", e))
-                rows.append((None, manual_name, manual_product, "email", e))
+                rows.append((None, manual_name, manual_product, email_channel, e))
     # قائمة مستوردة من ملف — كل صف باسمه
     for r in import_rows:
         if wa_channel and r["phone"] and ("wa", r["phone"]) not in seen:
             seen.add(("wa", r["phone"]))
             rows.append((None, r["name"], r["product"], wa_channel, r["phone"]))
-        if "email" in channels and r["email"] and ("email", r["email"]) not in seen:
+        if email_channel in channels and r["email"] and ("email", r["email"]) not in seen:
             seen.add(("email", r["email"]))
-            rows.append((None, r["name"], r["product"], "email", r["email"]))
+            rows.append((None, r["name"], r["product"], email_channel, r["email"]))
     if not rows:
         flash("لا يوجد بريد أو جوال صالح للقنوات المختارة (تأكد من الأرقام ومفتاح الدولة).", "error")
         return redirect(back)
@@ -577,8 +588,9 @@ def broadcasts_send():
         con.commit()
     audit("إرسال إشعار جماعي للمشتركين", "broadcast", campaign_id,
           f"{subject} — {len(clients)} مشترك + {len(manual_phones) + len(manual_emails)} مباشر + {len(import_rows)} من ملف، {len(rows)} رسالة ({','.join(channels)})")
-    auto_rows = [r for r in rows if r[3] != "whatsapp_link"]
+    auto_rows = [r for r in rows if r[3] not in MANUAL_CHANNELS]
     link_rows = [r for r in rows if r[3] == "whatsapp_link"]
+    outlook_rows = [r for r in rows if r[3] == "email_outlook"]
     # رقم واحد فقط بواتساب العادي: نفتح المحادثة مباشرة بدون المرور بصفحة الحملة
     if len(rows) == 1 and link_rows:
         cid, company, prod, _ch, phone = link_rows[0]
@@ -591,6 +603,8 @@ def broadcasts_send():
     else:
         _broadcast_refresh_status(campaign_id)
     msg = f"تم تجهيز الإشعار: {len(rows)} رسالة."
+    if outlook_rows:
+        msg += f" {len(outlook_rows)} بريد جاهز للإرسال من Outlook — من قسم \"إرسال من Outlook\" بالأسفل."
     if link_rows:
         msg += f" منها {len(link_rows)} واتساب يدوي — اضغط \"فتح التالي\" لإرسالها واحدة واحدة."
     flash(msg, "success")
@@ -834,7 +848,7 @@ def _outlook_recipients(campaign_id, ids=None):
     rows = fetchall("""
         SELECT Id AS id, ClientId AS client_id, CompanyName AS company, Product AS product, Recipient AS recipient
         FROM dbo.BroadcastRecipients
-        WHERE CampaignId=? AND Channel=N'email' AND Status IN (N'failed', N'pending')
+        WHERE CampaignId=? AND Channel IN (N'email', N'email_outlook') AND Status IN (N'failed', N'pending')
         ORDER BY Product, Id
     """, (campaign_id,))
     if ids is not None:
@@ -936,7 +950,7 @@ def broadcast_email_preview(campaign_id):
     """معاينة رسالة البريد المصمَّمة كما تصل للعميل (لأول مستلم، أو للنظام المحدد)."""
     camp = _campaign_or_404(campaign_id)
     row = fetchone("SELECT TOP 1 CompanyName AS company, Product AS product FROM dbo.BroadcastRecipients "
-                   "WHERE CampaignId=? AND Channel=N'email' ORDER BY Id", (campaign_id,)) or {}
+                   "WHERE CampaignId=? AND Channel IN (N'email', N'email_outlook') ORDER BY Id", (campaign_id,)) or {}
     product = (request.args.get("product") or row.get("product") or "").strip()
     _subject, _text, html, _images = _broadcast_message(camp, row.get("company") or "", product, inline="data")
     return html
@@ -953,7 +967,7 @@ def broadcast_outlook_mark_sent(campaign_id):
         return redirect(url_for("broadcast_detail", campaign_id=campaign_id))
     statements = [(
         "UPDATE dbo.BroadcastRecipients SET Status=N'sent', Detail=?, SentAt=SYSDATETIME() "
-        "WHERE Id=? AND CampaignId=? AND Channel=N'email' AND Status IN (N'failed', N'pending')",
+        "WHERE Id=? AND CampaignId=? AND Channel IN (N'email', N'email_outlook') AND Status IN (N'failed', N'pending')",
         (OUTLOOK_SENT_DETAIL, r["id"], campaign_id)) for r in rows]
     # ملاحظة في ملف كل عميل (مثل الإرسال التلقائي)
     noted = set()
@@ -965,7 +979,7 @@ def broadcast_outlook_mark_sent(campaign_id):
                                (r["client_id"], (current_user() or {}).get("id"), f"تم إرسال إشعار: {subject} (بريد — من Outlook)")))
     execute_many(statements)
     if not _broadcast_counts(campaign_id)["pending"]:
-        _broadcast_refresh_status(campaign_id)
+        _broadcast_refresh_status(campaign_id)  # "مكتمل" لما ما يبقى شي، أو "بانتظار Outlook" للدفعات الباقية
     audit("إرسال إشعار جماعي يدويًا من Outlook", "broadcast", campaign_id, f"{len(rows)} مستلم")
     flash(f"تم تعليم {len(rows)} مستلم كمُرسَل من Outlook.", "success")
     return redirect(url_for("broadcast_detail", campaign_id=campaign_id))

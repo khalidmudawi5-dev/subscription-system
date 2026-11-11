@@ -141,9 +141,9 @@ document.addEventListener('click', function (ev) {
     <tr>
       <td>{% if r.client_id %}<a href="{{ url_for('client_details', client_id=r.client_id) }}">{{ r.company }}</a>{% else %}{{ r.company }}{% endif %}</td>
       <td>{{ r.product or '—' }}</td>
-      <td>{{ 'بريد' if r.channel=='email' else ('واتساب يدوي' if r.channel=='whatsapp_link' else 'واتساب API') }}</td>
+      <td>{{ {'email': 'بريد', 'email_outlook': 'بريد (Outlook)', 'whatsapp_link': 'واتساب يدوي'}.get(r.channel, 'واتساب API') }}</td>
       <td dir="ltr" style="text-align:right">{{ r.recipient }}</td>
-      <td>{% if r.status=='sent' %}<span class="badge active">تم</span>{% elif r.status=='failed' %}<span class="badge expired">فشل</span>{% elif r.wa_link %}<a class="btn btn-light wa-open" style="padding:4px 10px" href="{{ r.wa_link }}" target="_blank" rel="noopener" data-id="{{ r.id }}">فتح واتساب</a>{% else %}<span class="badge pending">بالانتظار</span>{% endif %}</td>
+      <td>{% if r.status=='sent' %}<span class="badge active">تم</span>{% elif r.status=='failed' %}<span class="badge expired">فشل</span>{% elif r.wa_link %}<a class="btn btn-light wa-open" style="padding:4px 10px" href="{{ r.wa_link }}" target="_blank" rel="noopener" data-id="{{ r.id }}">فتح واتساب</a>{% elif r.channel == 'email_outlook' %}<span class="badge pending">بانتظار Outlook</span>{% else %}<span class="badge pending">بالانتظار</span>{% endif %}</td>
       <td class="cell-sub" style="max-width:340px;word-break:break-word">{{ r.detail if r.status=='failed' else '' }}</td>
       <td class="nowrap">{{ r.sent_at.strftime('%H:%M:%S') if r.sent_at else '' }}</td>
     </tr>

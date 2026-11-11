@@ -201,6 +201,14 @@
           <span class="bc-switch-ui"></span>
           <span><b>إرسال بالبريد</b><small>{{ channels.email.sender if channels.email.ready else 'إعداد البريد غير مكتمل' }}</small></span>
         </label>
+        {#- الافتراضي "من Outlook" إلى أن يُفعَّل OAuth لبريد Microsoft 365 (الإرسال التلقائي يعمل وقتها) -#}
+        {%- set auto_mail = system_settings.smtp_auth_mode == 'oauth_m365' %}
+        <div class="bc-email-mode">
+          <label class="bc-opt"><input type="radio" name="email_mode" value="outlook" {% if not auto_mail %}checked{% endif %}>
+            <span><b>من Outlook</b><small>رسالة جاهزة بالتصميم تفتحها في Outlook على المتصفح وتضغط إرسال</small></span></label>
+          <label class="bc-opt"><input type="radio" name="email_mode" value="auto" {% if auto_mail %}checked{% endif %}>
+            <span><b>تلقائي من النظام</b><small>كل عميل يستلم بريده لوحده (يحتاج إعداد البريد يعمل)</small></span></label>
+        </div>
 
         <div class="bc-sub-title">واتساب</div>
         <label class="bc-opt"><input type="radio" name="wa_mode" value="" {% if not channels.whatsapp.ready %}checked{% endif %}>
@@ -346,6 +354,8 @@
 .bc-switch b,.bc-opt b{display:block;font-size:13px}
 .bc-switch small,.bc-opt small{display:block;font-size:11px;color:var(--muted);direction:auto}
 .bc-opt{display:flex;align-items:center;gap:10px;padding:9px 11px;border:1px solid var(--line);border-radius:10px;margin-bottom:6px;cursor:pointer;transition:.15s}
+.bc-email-mode{margin:4px 22px 12px 0}
+.bc-email-mode .bc-opt{padding:7px 10px}
 .bc-opt input{width:16px;height:16px;accent-color:var(--green-700)}
 .bc-opt:has(input:checked){border-color:var(--green-600);background:var(--green-100)}
 .bc-note{font-size:11.5px;line-height:1.8;color:var(--muted)}
@@ -651,6 +661,10 @@ document.addEventListener('DOMContentLoaded', function(){
   kind.addEventListener('change', applyKind);
   ['bc-date','bc-from','bc-to','bc-hours','bc-subject','bc-body'].forEach(id => $(id).addEventListener('input', preview));
   document.querySelectorAll('#bc-send-email, input[name=wa_mode], input[name=include_contacts]').forEach(el => el.addEventListener('change', () => { summary(); waNote(); }));
+  // خيارات طريقة البريد تظهر فقط لما يكون البريد مفعّلًا
+  const emailMode = document.querySelector('.bc-email-mode');
+  const syncEmailMode = () => { if (emailMode) emailMode.hidden = !$('bc-send-email').checked; };
+  $('bc-send-email').addEventListener('change', syncEmailMode); syncEmailMode();
   $('bc-only-manual').addEventListener('click', function(){
     if (!(manualCount('bc-manual-phones') + manualCount('bc-manual-emails'))) { dsWarn('أضف رقم جوال أو بريد صحيح في قسم الإرسال المباشر.'); return; }
     rows.forEach(r => r.querySelector('.bc-row').checked = false); $('bc-all').checked = false;
