@@ -30,17 +30,17 @@ style="color:{{ color }};font-size:{{ size }}px;line-height:{{ line }}px;{% if b
         شعار عالم النظم يمينًا، اسم المنظومة بالكحلي في الوسط، شعار رصد يسارًا، وخط كحلي رفيع أعلى البطاقة -#}
     <tr><td bgcolor="#FFFFFF" style="background:#FFFFFF;border-top:4px solid {{ NAVY }};padding:20px 26px 18px;border-radius:13px 13px 0 0;">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" dir="rtl"><tr>
-        <td width="190" align="right" valign="middle">
+        <td width="172" align="right" valign="middle">
           {%- if img.co_logo %}
-          <img src="{{ img.co_logo }}" width="180" height="38" alt="{{ co_name or 'عالم النظم والبرامج' }}" style="display:block;width:180px;height:38px;border:0;">
+          <img src="{{ img.co_logo }}" width="166" height="35" alt="{{ co_name or 'عالم النظم والبرامج' }}" style="display:block;width:166px;height:35px;border:0;">
           {%- endif %}
         </td>
         <td align="center" valign="middle" style="padding:0 8px;text-align:center;">
-          <span {{ text(21, 28, NAVY, true) }}>{{ header }}</span>
+          <span {{ text(19, 28, NAVY, true, nowrap=true) }}>{{ header }}</span>
         </td>
-        <td width="120" align="left" valign="middle">
+        <td width="112" align="left" valign="middle">
           {%- if img.rasd_logo %}
-          <img src="{{ img.rasd_logo }}" width="104" height="53" alt="رصد" style="display:block;width:104px;height:53px;border:0;">
+          <img src="{{ img.rasd_logo }}" width="98" height="50" alt="رصد" style="display:block;width:98px;height:50px;border:0;">
           {%- endif %}
         </td>
       </tr></table>
