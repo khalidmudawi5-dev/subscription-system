@@ -261,3 +261,10 @@ def test_contact_box_from_settings(mod, monkeypatch):
     with mod.app.app_context():
         _s, _t, html, _i = mod._broadcast_message(CAMP, "", "رصد التواجد")
     assert "wa.me" not in html and "920032894" in html
+
+
+def test_update_days_text_shown_as_written(mod):
+    info = dict(mod._broadcast_info({"date": "2026-11-12", "days": "من الخميس إلى الجمعة"}))
+    assert info["يوم التحديث"] == "من الخميس إلى الجمعة"   # بدون وقت أو مدة
+    info = dict(mod._broadcast_info({"date": "2026-11-12", "time_from": "08:00", "hours": "2", "days": "الخميس فقط"}))
+    assert info["يوم التحديث"] == "الخميس فقط"             # المكتوب له الأولوية

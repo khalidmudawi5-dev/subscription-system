@@ -173,7 +173,8 @@ def _broadcast_info(details):
     d = safe_date(details.get("date"))
     if d:
         minutes = _duration_minutes(details.get("time_from"), details.get("time_to"), details.get("hours"))
-        info += [("يوم التحديث", _update_days_text(d, details.get("time_from"), minutes)),
+        # النص المكتوب في خانة "يوم التحديث" له الأولوية، وإلا يُحسب من التاريخ والوقت والمدة
+        info += [("يوم التحديث", details.get("days") or _update_days_text(d, details.get("time_from"), minutes)),
                  ("التاريخ", f"{d.day} {qsvc.AR_MONTHS[d.month - 1]} {d.year}")]
     start = _ar_time(_clean_time(details.get("time_from")))
     if start:
@@ -571,7 +572,9 @@ def _broadcast_form_texts():
     notice_date = safe_date(request.form.get("notice_date"))
     details = {k: v for k, v in {"date": notice_date.isoformat() if notice_date else "",
                                  "time_from": _clean_time(time_from), "time_to": _clean_time(time_to),
-                                 "hours": hours if _hours_minutes(hours) else ""}.items() if v}
+                                 "hours": hours if _hours_minutes(hours) else "",
+                                 # نص "يوم التحديث" كما كتبه المستخدم (مثل "من الخميس إلى الجمعة") — يظهر كما هو
+                                 "days": (request.form.get("update_days") or "").strip()[:60]}.items() if v}
     return kind, subject, body, details
 
 
