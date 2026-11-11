@@ -192,6 +192,8 @@
               <div class="field"><label>بريد المرسل</label><input type="email" name="smtp_sender_email" value="{{ settings.smtp_sender_email }}"></div>
               <div class="field"><label>اسم المرسل</label><input name="smtp_sender_name" value="{{ settings.smtp_sender_name }}"></div>
               <div class="field"><label>بريد الرد Reply-To (اختياري)</label><input type="email" name="smtp_reply_to" value="{{ settings.smtp_reply_to }}" dir="ltr" placeholder="يُستخدم بريد المرسل إذا تُرك فارغًا"></div>
+              <div class="field"><label>رقم الدعم الفني (يظهر في بريد الإشعارات)</label><input name="broadcast_support_phone" value="{{ settings.broadcast_support_phone }}" dir="ltr" placeholder="920032894"></div>
+              <div class="field"><label>رقم الواتساب (يظهر في بريد الإشعارات)</label><input name="broadcast_whatsapp" value="{{ settings.broadcast_whatsapp }}" dir="ltr" placeholder="05xxxxxxxx — اتركه فارغًا لإخفائه"></div>
               <div class="field"><label>نوع الحماية</label><select name="smtp_security"><option value="tls" {% if settings.smtp_security=='tls' %}selected{% endif %}>STARTTLS — المنفذ 587 (Office 365 / Gmail)</option><option value="ssl" {% if settings.smtp_security=='ssl' %}selected{% endif %}>SSL — المنفذ 465</option><option value="none" {% if settings.smtp_security=='none' %}selected{% endif %}>بدون</option></select></div>
             </div>
             <p class="muted" data-smtp-oauth style="margin:6px 0 0">OAuth لا يحتاج كلمة مرور ولا يتأثر بالتحقق بخطوتين. خطوات إنشاء التطبيق في Microsoft Entra لمسؤول Microsoft 365: <code dir="ltr">deploy/M365_SMTP_OAUTH_AR.md</code></p>

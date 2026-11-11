@@ -66,7 +66,7 @@ style="color:{{ color }};font-size:{{ size }}px;line-height:{{ line }}px;{% if b
         </tr>
         <tr>
           {%- for label, value in info %}
-          <td align="center" bgcolor="#FFFFFF" style="background:#FFFFFF;{% if not loop.last %}border-left:1px solid {{ LINE }};{% endif %}border-radius:{{ '0 0 11px 0' if loop.first else ('0 0 0 11px' if loop.last else '0') }};padding:14px 6px;text-align:center;"><span {{ text(17, 26, INK, true, nowrap=true) }}>{{ value }}</span></td>
+          <td align="center" bgcolor="#FFFFFF" style="background:#FFFFFF;{% if not loop.last %}border-left:1px solid {{ LINE }};{% endif %}border-radius:{{ '0 0 11px 0' if loop.first else ('0 0 0 11px' if loop.last else '0') }};padding:14px 6px;text-align:center;"><span {{ text(17, 26, INK, true, nowrap=not loop.first) }}>{{ value }}</span></td>
           {%- endfor %}
         </tr>
       </table>
@@ -86,6 +86,24 @@ style="color:{{ color }};font-size:{{ size }}px;line-height:{{ line }}px;{% if b
     {%- for p in closing %}
     <tr><td align="right" dir="rtl" style="padding:24px 32px 0;text-align:right;"><span {{ text(18, 34, INK) }}>{{ p }}</span></td></tr>
     {%- endfor %}
+
+    {%- if contacts %}
+    {#- للاستفسار والدعم الفني: الأرقام من الإعدادات (الفارغ لا يظهر)، والضغط يتصل/يفتح واتساب -#}
+    <tr><td style="padding:24px 32px 0;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" dir="rtl"
+             style="border:1px solid {{ LINE }};border-radius:12px;border-collapse:separate;border-spacing:0;">
+        <tr><td colspan="{{ contacts|length }}" align="center" bgcolor="{{ HEAD_BG }}" style="background:{{ HEAD_BG }};border-bottom:1px solid {{ LINE }};border-radius:11px 11px 0 0;padding:10px 6px;text-align:center;"><span {{ text(16, 24, LABEL, true) }}>للاستفسار والدعم الفني</span></td></tr>
+        <tr>
+          {%- for c in contacts %}
+          <td width="{{ (100 / contacts|length)|round(0, 'floor')|int }}%" align="center" style="{% if not loop.last %}border-left:1px solid {{ LINE }};{% endif %}padding:14px 6px;text-align:center;">
+            <span {{ text(14, 22, MUTED) }}>{{ c.label }}</span><br>
+            <a href="{{ c.href }}" dir="ltr" style="color:{{ c.color }};text-decoration:none;font-size:19px;line-height:30px;font-weight:bold;{{ FONT }}">{{ c.value }}</a>
+          </td>
+          {%- endfor %}
+        </tr>
+      </table>
+    </td></tr>
+    {%- endif %}
 
     <tr><td style="padding:0 0 32px;font-size:0;line-height:0;">&nbsp;</td></tr>
 

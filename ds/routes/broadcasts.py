@@ -25,15 +25,15 @@ from ds.web import app
 
 BROADCAST_KINDS = {
     "maintenance": {
-        "label": "صيانة وتحديث منظومة رصد",
-        "subject": "صيانة مجدولة لمنظومة رصد السحابية",
+        "label": "تحديث منظومة رصد إلى إصدار جديد",
+        "subject": "إصدار جديد لمنظومة رصد السحابية",
         # ثلاث فقرات: المقدمة (تنتهي بـ "أدناه:" فتأتي بعدها بطاقة الموعد)، ثم الملاحظة (مربع مميّز)،
         # ثم الخاتمة. في الواتساب والنص العادي تُكتب تفاصيل الموعد كسطور بعد المقدمة.
-        "body": "نحيطكم علماً بأنه سيتم تنفيذ أعمال صيانة وتحديث مجدولة على منظومة رصد السحابية وذلك ضمن "
-                "جهودنا المستمرة لتحسين جودة الخدمة ورفع كفاءتها وفق الموعد الموضّح أدناه:\n"
-                "ستكون الخدمة غير متاحة طوال فترة الصيانة وبعد اكتمال التحديث يمكنكم الدخول إلى المنظومة "
+        "body": "نحيطكم علماً بأنه سيتم تحديث منظومة رصد السحابية إلى إصدار جديد يتضمن تحسينات في الأداء "
+                "وتجربة الاستخدام، وذلك ضمن جهودنا المستمرة لتطوير خدماتنا ورفع كفاءتها، وفق الموعد الموضّح أدناه:\n"
+                "ستكون الخدمة غير متاحة طوال فترة التحديث، وبعد اكتماله يمكنكم الدخول إلى المنظومة "
                 "باستخدام بيانات الدخول الحالية دون الحاجة لأي إجراء من طرفكم.\n"
-                "شاكرين لكم حسن تفهمكم وتعاونكم ونعتذر عن أي إزعاج قد ينتج عن ذلك.",
+                "شاكرين لكم حسن تفهمكم وتعاونكم، ونعتذر عن أي إزعاج قد ينتج عن ذلك.",
     },
     "update": {
         "label": "تحديث مجدول للنظام",
@@ -131,11 +131,27 @@ def _hours_minutes(hours):
 def _ar_duration(time_from, time_to, hours=None):
     """مدة التوقف بالعربي. من وقت البداية والنهاية إن وُجدا (إذا كانت النهاية قبل البداية
     فالتوقف يمتد لليوم التالي: 10:30 مساءً ← 10:30 صباحًا = 12 ساعة)، وإلا من خانة المدة بالساعات."""
+    return _ar_minutes(_duration_minutes(time_from, time_to, hours))
+
+
+def _duration_minutes(time_from, time_to, hours=None):
     a, b = _clean_time(time_from), _clean_time(time_to)
     if a and b:
         minutes = (int(b[:2]) * 60 + int(b[3:])) - (int(a[:2]) * 60 + int(a[3:]))
-        return _ar_minutes(minutes if minutes > 0 else minutes + 24 * 60)
-    return _ar_minutes(_hours_minutes(hours))
+        return minutes if minutes > 0 else minutes + 24 * 60
+    return _hours_minutes(hours)
+
+
+def _update_days_text(d, time_from, minutes):
+    """يوم التحديث: "الخميس"، أو "من الخميس إلى الجمعة" إذا امتد التحديث لليوم التالي
+    (البداية + المدة تتجاوز منتصف الليل). بدون وقت بداية لا يمكن معرفة ذلك فيُكتب يوم البداية."""
+    start = _clean_time(time_from)
+    if not start or not minutes:
+        return _AR_WEEKDAYS[d.weekday()]
+    extra_days = (int(start[:2]) * 60 + int(start[3:]) + minutes - 1) // (24 * 60)
+    if extra_days < 1:
+        return _AR_WEEKDAYS[d.weekday()]
+    return f"من {_AR_WEEKDAYS[d.weekday()]} إلى {_AR_WEEKDAYS[(d.weekday() + extra_days) % 7]}"
 
 
 def _broadcast_start_text(time_from):
@@ -152,11 +168,13 @@ def _campaign_details(camp):
 
 
 def _broadcast_info(details):
-    """خانات بطاقة البريد بالترتيب: اليوم، التاريخ، الوقت، المدة — ما توفر منها فقط."""
+    """خانات بطاقة البريد بالترتيب: يوم التحديث، التاريخ، الوقت، المدة — ما توفر منها فقط."""
     info = []
     d = safe_date(details.get("date"))
     if d:
-        info += [("اليوم", _AR_WEEKDAYS[d.weekday()]), ("التاريخ", f"{d.day} {qsvc.AR_MONTHS[d.month - 1]} {d.year}")]
+        minutes = _duration_minutes(details.get("time_from"), details.get("time_to"), details.get("hours"))
+        info += [("يوم التحديث", _update_days_text(d, details.get("time_from"), minutes)),
+                 ("التاريخ", f"{d.day} {qsvc.AR_MONTHS[d.month - 1]} {d.year}")]
     start = _ar_time(_clean_time(details.get("time_from")))
     if start:
         info.append(("من الساعة", start))
@@ -191,6 +209,30 @@ def _setting_value(key):
     return ((row or {}).get("v") or DEFAULT_SETTINGS.get(key) or "").strip()
 
 
+def _wa_digits(phone):
+    """رقم واتساب لرابط wa.me: أرقام فقط بمفتاح الدولة (05xxxxxxxx ← 9665xxxxxxxx)."""
+    digits = "".join(ch for ch in str(phone or "") if ch.isdigit())
+    if digits.startswith("00"):
+        digits = digits[2:]
+    if digits.startswith("05") and len(digits) == 10:
+        digits = "966" + digits[1:]
+    return digits
+
+
+def _broadcast_contacts():
+    """أرقام صندوق "للاستفسار والدعم الفني" من الإعدادات — ما كان فارغًا لا يظهر."""
+    contacts = []
+    support = _setting_value("broadcast_support_phone")
+    if support:
+        contacts.append({"label": "الدعم الفني", "value": support,
+                         "href": "tel:" + "".join(ch for ch in support if ch.isdigit() or ch == "+"), "color": "#14234f"})
+    whatsapp = _setting_value("broadcast_whatsapp")
+    if whatsapp and _wa_digits(whatsapp):
+        contacts.append({"label": "واتساب", "value": whatsapp, "href": "https://wa.me/" + _wa_digits(whatsapp),
+                         "color": "#1f9d55"})
+    return contacts
+
+
 def _broadcast_message(camp, company, product, inline="cid"):
     """رسالة البريد كاملة لمستلم واحد: (subject, text, html, images).
     inline="cid": الصور مضمّنة كمرفقات داخلية (للإرسال). inline="data": داخل الـ HTML نفسه
@@ -199,7 +241,10 @@ def _broadcast_message(camp, company, product, inline="cid"):
     subject = _broadcast_fill(camp["subject"], values)
     body = _broadcast_fill(camp["body"], values)
     details = _campaign_details(camp)
+    contacts = _broadcast_contacts()
     text = _broadcast_email_body(company or "", _with_schedule(body, details), greeting=EMAIL_GREETING, signature=False)
+    if contacts:
+        text += "\n\nللاستفسار والدعم الفني: " + " — ".join(f"{c['label']}: {c['value']}" for c in contacts)
     is_rasd = "رصد" in f"{product or ''} {subject}"
     # شعار عالم النظم فقط في الترويسة (شعار رصد حُذف من التصميم بطلب المستخدم — لا يُرفق حتى لا
     # يظهر كمرفق غير مستخدم)
@@ -217,7 +262,7 @@ def _broadcast_message(camp, company, product, inline="cid"):
         greeting=EMAIL_GREETING,
         paragraphs=[p.strip() for p in body.split("\n") if p.strip()],
         info=_broadcast_info(details), sender_name=sender_name, img=img,
-        co_name=_setting_value("quote_company_name"), co_website=_setting_value("quote_website"),
+        co_name=_setting_value("quote_company_name"), co_website=_setting_value("quote_website"), contacts=contacts,
     )
     return subject, text, html, images
 

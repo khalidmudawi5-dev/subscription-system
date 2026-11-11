@@ -91,6 +91,7 @@ SETTINGS_SECTIONS = {
             "auto_reminder_days", "auto_reminder_hour",
             "smtp_host", "smtp_port", "smtp_username", "smtp_sender_email", "smtp_sender_name", "smtp_security", "smtp_reply_to",
             "smtp_auth_mode", "smtp_oauth_tenant_id", "smtp_oauth_client_id",
+            "broadcast_support_phone", "broadcast_whatsapp",
             "whatsapp_phone_number_id", "whatsapp_template_name", "whatsapp_broadcast_template_name",
             "whatsapp_template_language", "whatsapp_graph_version",
         ],

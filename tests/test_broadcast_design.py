@@ -36,7 +36,7 @@ def test_duration(mod, start, end, expected):
 
 def test_info_box_matches_design(mod):
     assert mod._broadcast_info(json.loads(CAMP["details"])) == [
-        ("اليوم", "الخميس"), ("التاريخ", "12 نوفمبر 2026"), ("من الساعة", "10:30 مساءً"), ("المدة", "12 ساعة")]
+        ("يوم التحديث", "من الخميس إلى الجمعة"), ("التاريخ", "12 نوفمبر 2026"), ("من الساعة", "10:30 مساءً"), ("المدة", "12 ساعة")]
     assert mod._broadcast_info({}) == []
 
 
@@ -76,7 +76,7 @@ def test_duration_from_hours_when_no_end_time(mod):
     assert mod._ar_duration("22:30", "10:30", "3") == "12 ساعة"   # وقت النهاية له الأولوية
     assert mod._ar_duration("", "", "abc") == "" and mod._ar_duration("", "", "100") == ""
     info = mod._broadcast_info({"date": "2026-11-10", "hours": "12"})
-    assert info == [("اليوم", "الثلاثاء"), ("التاريخ", "10 نوفمبر 2026"), ("المدة", "12 ساعة")]
+    assert info == [("يوم التحديث", "الثلاثاء"), ("التاريخ", "10 نوفمبر 2026"), ("المدة", "12 ساعة")]
 
 
 def test_dangling_duration_phrase_is_removed(mod):
@@ -175,13 +175,13 @@ def test_title_is_regular_weight_and_no_subtitle(mod):
     camp = dict(CAMP, subject=mod.BROADCAST_KINDS["maintenance"]["subject"])
     with mod.app.app_context():
         subject, _t, html, _i = mod._broadcast_message(camp, "", "رصد التواجد")
-    assert subject == "صيانة مجدولة لمنظومة رصد السحابية"  # عنوان البريد في صندوق الوارد كامل
+    assert subject == "إصدار جديد لمنظومة رصد السحابية"  # عنوان البريد في صندوق الوارد كامل
     # التصميم المرجعي: "منظومة رصد السحابية" صغير رمادي، وتحته "صيانة مجدولة" فقط كبير غامق
-    headline = re.search(r'<span style="([^"]*)">صيانة مجدولة</span>', html).group(1)
+    headline = re.search(r'<span style="([^"]*)">إصدار جديد</span>', html).group(1)
     assert headline.startswith("color:#14234f;font-size:22px")
     header = re.search(r'<span style="([^"]*)">منظومة رصد السحابية</span>', html).group(1)
     assert header.startswith("color:#14234f;font-size:30px")  # أكبر نص في الرسالة
-    assert html.index("منظومة رصد السحابية") < html.index(">صيانة مجدولة<")
+    assert html.index("منظومة رصد السحابية") < html.index(">إصدار جديد<")
     assert "إشعار رسمي للمشتركين" not in html
 
 
@@ -209,7 +209,7 @@ def test_maintenance_content_layout(mod):
     # النص العادي (بدون بطاقة): تفاصيل الموعد سطورًا بعد "أدناه:"
     lines = text.split("\n")
     i = next(n for n, line in enumerate(lines) if line.endswith("أدناه:"))
-    assert lines[i + 1:i + 5] == ["اليوم: الخميس", "التاريخ: 12 نوفمبر 2026", "من الساعة: 10:00 مساءً", "المدة: 12 ساعة"]
+    assert lines[i + 1:i + 5] == ["يوم التحديث: من الخميس إلى الجمعة", "التاريخ: 12 نوفمبر 2026", "من الساعة: 10:00 مساءً", "المدة: 12 ساعة"]
 
 
 def test_whatsapp_api_text_is_single_line(mod):
@@ -235,3 +235,29 @@ def test_sent_email_matches_preview_and_outlook_copy(mod):
     assert (s1, t1) == (s2, t2) and normalize(sent_html) == normalize(preview_html)
     body_only = re.search(r"<body[^>]*>(.*)</body>", preview_html, re.S).group(1).strip()
     assert batch["html"] == body_only and batch["subject"] == s1
+
+
+@pytest.mark.parametrize("start, hours, expected", [
+    ("22:00", "12", "من الخميس إلى الجمعة"),   # الخميس 10 مساءً + 12 ساعة
+    ("08:00", "12", "الخميس"),                 # ينتهي 8 مساءً نفس اليوم
+    ("12:00", "12", "الخميس"),                 # ينتهي منتصف الليل تمامًا
+    ("23:00", "30", "من الخميس إلى السبت"),
+    ("", "12", "الخميس"),                      # بدون وقت بداية: يوم البداية فقط
+])
+def test_update_day_spans_days(mod, start, hours, expected):
+    info = dict(mod._broadcast_info({"date": "2026-11-12", "time_from": start, "hours": hours}))
+    assert info["يوم التحديث"] == expected
+
+
+def test_contact_box_from_settings(mod, monkeypatch):
+    values = {"broadcast_support_phone": "920032894", "broadcast_whatsapp": "0501234567"}
+    monkeypatch.setattr(mod, "_setting_value", lambda key: values.get(key, ""))
+    with mod.app.app_context():
+        _s, text, html, _i = mod._broadcast_message(CAMP, "", "رصد التواجد")
+    assert "للاستفسار والدعم الفني" in html
+    assert 'href="tel:920032894"' in html and 'href="https://wa.me/966501234567"' in html
+    assert "الدعم الفني: 920032894" in text and "واتساب: 0501234567" in text
+    values["broadcast_whatsapp"] = ""   # الواتساب الفارغ لا يظهر
+    with mod.app.app_context():
+        _s, _t, html, _i = mod._broadcast_message(CAMP, "", "رصد التواجد")
+    assert "wa.me" not in html and "920032894" in html

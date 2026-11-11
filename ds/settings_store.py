@@ -49,6 +49,9 @@ DEFAULT_SETTINGS = {
     "smtp_oauth_tenant_id": "",
     "smtp_oauth_client_id": "",
     "smtp_oauth_client_secret": "",
+    # أرقام التواصل في بريد إشعارات المشتركين (صندوق "للاستفسار والدعم الفني")
+    "broadcast_support_phone": "920032894",
+    "broadcast_whatsapp": "",
     "odoo_leads_enabled": "0",
     "odoo_leads_url": "",
     "odoo_leads_db": "",
