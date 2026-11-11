@@ -200,8 +200,9 @@ def _broadcast_message(camp, company, product, inline="cid"):
     details = _campaign_details(camp)
     text = _broadcast_email_body(company or "", _with_schedule(body, details), greeting=EMAIL_GREETING, signature=False)
     is_rasd = "رصد" in f"{product or ''} {subject}"
-    images = {name: data for name, data in (("rasd_logo", _broadcast_logo("rasd_logo") if is_rasd else None),
-                                              ("co_logo", _broadcast_logo("co_logo"))) if data}
+    # شعار عالم النظم فقط في الترويسة (شعار رصد حُذف من التصميم بطلب المستخدم — لا يُرفق حتى لا
+    # يظهر كمرفق غير مستخدم)
+    images = {name: data for name, data in (("co_logo", _broadcast_logo("co_logo")),) if data}
     if inline == "cid":
         img = {cid: f"cid:{cid}" for cid in images}
     else:

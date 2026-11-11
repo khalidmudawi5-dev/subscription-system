@@ -27,18 +27,11 @@ style="color:{{ color }};font-size:{{ size }}px;line-height:{{ line }}px;{% if b
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" dir="rtl" bgcolor="#eef1f6" style="background:#eef1f6;">
 <tr><td align="center" style="padding:24px 12px;">
   <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" dir="rtl" bgcolor="#FFFFFF"
-         style="width:600px;max-width:600px;background:#FFFFFF;border:1px solid {{ LINE }};border-collapse:collapse;">
+         style="width:600px;max-width:600px;background:#FFFFFF;border:1px solid {{ LINE }};border-radius:16px;border-collapse:separate;border-spacing:0;">
 
-    {#- الترويسة: شعار عالم النظم يمينًا وشعار رصد يسارًا، وخط رفيع تحتها -#}
-    <tr><td bgcolor="#FFFFFF" style="background:#FFFFFF;border-bottom:1px solid {{ LINE }};padding:22px 28px 20px;">
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" dir="rtl"><tr>
-        <td align="right" valign="middle">
-          {%- if img.co_logo %}<img src="{{ img.co_logo }}" width="250" height="53" alt="{{ co_name or 'عالم النظم والبرامج' }}" style="display:block;width:250px;height:53px;border:0;">{% endif %}
-        </td>
-        <td align="left" valign="middle">
-          {%- if img.rasd_logo %}<img src="{{ img.rasd_logo }}" width="132" height="68" alt="رصد" style="display:block;width:132px;height:68px;border:0;margin-right:auto;">{% endif %}
-        </td>
-      </tr></table>
+    {#- الترويسة: شعار عالم النظم وحده يمينًا (قريب من الحافة)، وخط رفيع تحتها -#}
+    <tr><td align="right" bgcolor="#FFFFFF" style="background:#FFFFFF;border-bottom:1px solid {{ LINE }};padding:22px 16px 20px 28px;border-radius:16px 16px 0 0;">
+      {%- if img.co_logo %}<img src="{{ img.co_logo }}" width="250" height="53" alt="{{ co_name or 'عالم النظم والبرامج' }}" style="display:block;width:250px;height:53px;border:0;">{% endif %}
     </td></tr>
 
     {#- "منظومة رصد السحابية" صغير رمادي، ثم العنوان كبير غامق، ثم خط ذهبي قصير -#}
@@ -61,17 +54,19 @@ style="color:{{ color }};font-size:{{ size }}px;line-height:{{ line }}px;{% if b
     {%- if info %}
     {#- جدول الموعد: صف عناوين بخلفية زرقاء فاتحة، وصف قيم أبيض — بحدود رفيعة -#}
     <tr><td style="padding:26px 32px 0;">
+      {#- زوايا دائرية: الجدول بحد خارجي مدوّر (border-collapse:separate)، والخلايا بحدود داخلية فقط،
+          وخلايا الأركان مدوّرة حتى لا تغطي خلفيتها الزاوية. أول خلية في RTL هي اليمنى. -#}
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" dir="rtl"
-             style="border-collapse:collapse;border:1px solid {{ LINE }};">
+             style="border:1px solid {{ LINE }};border-radius:12px;border-collapse:separate;border-spacing:0;">
         <tr>
           {%- for label, value in info %}
           <td width="{{ (100 / info|length)|round(0, 'floor')|int }}%" align="center" bgcolor="{{ HEAD_BG }}"
-              style="background:{{ HEAD_BG }};border:1px solid {{ LINE }};padding:12px 6px;text-align:center;"><span {{ text(16, 24, LABEL, true, nowrap=true) }}>{{ label }}</span></td>
+              style="background:{{ HEAD_BG }};border-bottom:1px solid {{ LINE }};{% if not loop.last %}border-left:1px solid {{ LINE }};{% endif %}border-radius:{{ '0 11px 0 0' if loop.first else ('11px 0 0 0' if loop.last else '0') }};padding:12px 6px;text-align:center;"><span {{ text(16, 24, LABEL, true, nowrap=true) }}>{{ label }}</span></td>
           {%- endfor %}
         </tr>
         <tr>
           {%- for label, value in info %}
-          <td align="center" bgcolor="#FFFFFF" style="background:#FFFFFF;border:1px solid {{ LINE }};padding:14px 6px;text-align:center;"><span {{ text(17, 26, INK, true, nowrap=true) }}>{{ value }}</span></td>
+          <td align="center" bgcolor="#FFFFFF" style="background:#FFFFFF;{% if not loop.last %}border-left:1px solid {{ LINE }};{% endif %}border-radius:{{ '0 0 11px 0' if loop.first else ('0 0 0 11px' if loop.last else '0') }};padding:14px 6px;text-align:center;"><span {{ text(17, 26, INK, true, nowrap=true) }}>{{ value }}</span></td>
           {%- endfor %}
         </tr>
       </table>
@@ -81,8 +76,8 @@ style="color:{{ color }};font-size:{{ size }}px;line-height:{{ line }}px;{% if b
     {%- if notes %}
     <tr><td style="padding:24px 32px 0;">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" dir="rtl" bgcolor="{{ NOTE_BG }}"
-             style="background:{{ NOTE_BG }};border-right:4px solid {{ GOLD }};border-collapse:separate;"><tr>
-        <td align="right" dir="rtl" bgcolor="{{ NOTE_BG }}" style="padding:16px 22px;text-align:right;">
+             style="background:{{ NOTE_BG }};border-right:4px solid {{ GOLD }};border-radius:10px;border-collapse:separate;"><tr>
+        <td align="right" dir="rtl" bgcolor="{{ NOTE_BG }}" style="padding:16px 22px;text-align:right;border-radius:10px;">
           {%- for p in notes %}<span {{ text(17, 32, "#3b4252") }}>{{ p }}</span>{% if not loop.last %}<br>{% endif %}{% endfor %}
         </td>
       </tr></table>
@@ -103,11 +98,11 @@ style="color:{{ color }};font-size:{{ size }}px;line-height:{{ line }}px;{% if b
     </td></tr>
     {%- endif %}
     <tr><td style="padding:0;font-size:0;line-height:0;">
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" dir="ltr"><tr>
-        <td height="6" bgcolor="#2a64c8" style="background:#2a64c8;font-size:0;line-height:0;">&nbsp;</td>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" dir="ltr" style="border-collapse:separate;border-spacing:0;"><tr>
+        <td height="6" bgcolor="#2a64c8" style="background:#2a64c8;font-size:0;line-height:0;border-radius:0 0 0 16px;">&nbsp;</td>
         <td height="6" bgcolor="#8fa8d8" style="background:#8fa8d8;font-size:0;line-height:0;">&nbsp;</td>
         <td height="6" bgcolor="#f2b632" style="background:#f2b632;font-size:0;line-height:0;">&nbsp;</td>
-        <td height="6" bgcolor="#7cc142" style="background:#7cc142;font-size:0;line-height:0;">&nbsp;</td>
+        <td height="6" bgcolor="#7cc142" style="background:#7cc142;font-size:0;line-height:0;border-radius:0 0 16px 0;">&nbsp;</td>
       </tr></table>
     </td></tr>
   </table>

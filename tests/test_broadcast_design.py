@@ -45,7 +45,7 @@ def test_designed_message_has_logo_card_and_no_support_button(mod):
         subject, text, html, images = mod._broadcast_message(CAMP, "شركة المثال", "رصد التواجد")
     assert subject == CAMP["subject"]
     assert text.startswith("عملاءنا الأعزاء،")
-    assert 'src="cid:rasd_logo"' in html and images["rasd_logo"][:8] == b"\x89PNG\r\n\x1a\n"
+    assert 'src="cid:co_logo"' in html and images["co_logo"][:8] == b"\x89PNG\r\n\x1a\n"
     for part in ("منظومة رصد", "الخميس", "12 نوفمبر 2026", "10:30 مساءً", "12 ساعة", "عملاءنا الأعزاء"):
         assert part in html
     assert "تواصل مع الدعم" not in html
@@ -62,10 +62,12 @@ def test_non_rasd_product_has_no_rasd_logo(mod):
 def test_header_has_both_logos_and_cloud_title(mod):
     with mod.app.app_context():
         _s, _t, html, images = mod._broadcast_message(CAMP, "", "رصد التواجد")
-    assert set(images) == {"rasd_logo", "co_logo"}
+    assert set(images) == {"co_logo"}  # شعار رصد حُذف من التصميم ولا يُرفق
     assert "منظومة رصد السحابية" in html
     # الترويسة: شعار عالم النظم يمينًا ثم رصد يسارًا، وتحتها "منظومة رصد السحابية" ثم العنوان
-    assert html.index("cid:co_logo") < html.index("cid:rasd_logo") < html.index("منظومة رصد السحابية")
+    assert "rasd_logo" not in html
+    assert html.index("cid:co_logo") < html.index("منظومة رصد السحابية")
+    assert "border-radius:16px" in html  # زوايا البطاقة دائرية
 
 
 def test_duration_from_hours_when_no_end_time(mod):
@@ -140,7 +142,7 @@ def test_worker_sends_designed_email(app_module, monkeypatch):
     monkeypatch.setattr(mod, "execute_many", lambda s: None)
     mod._broadcast_running.add(7)
     mod._broadcast_worker(7)  # يعمل خارج أي طلب، كما في thread الإرسال
-    assert sent and sent[0][0] == "c1@x.com" and "cid:rasd_logo" in sent[0][2] and "12 ساعة" in sent[0][2]
+    assert sent and sent[0][0] == "c1@x.com" and "cid:co_logo" in sent[0][2] and "12 ساعة" in sent[0][2]
     assert updates[0][0] == "sent"
 
 
