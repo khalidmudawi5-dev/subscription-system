@@ -203,18 +203,19 @@ def test_maintenance_content_layout(mod):
             "details": json.dumps({"date": "2026-11-12", "time_from": "22:00", "days": "الخميس – الجمعة"})}
     with mod.app.app_context():
         _s, text, html, _i = mod._broadcast_message(camp, "", "رصد التواجد")
-    order = ["عملاءنا الأعزاء", "يسعدنا إطلاق الإصدار الجديد", "⚡ أداء أسرع", "🎯 تجربة استخدام أسهل",
-             "📅 موعد الانطلاق:", "الخميس – الجمعة", "12 – 13 نوفمبر 2026", "10:00 مساءً",
-             "تتوقف الخدمة مؤقتًا", "دون أي إجراء", "نراكم في الإصدار الجديد"]
+    order = ["عملاءنا الأعزاء", "يسعدنا إطلاق الإصدار الجديد", "📅 موعد الانطلاق:",
+             "الخميس – الجمعة", "12 – 13 نوفمبر 2026", "10:00 مساءً",
+             "تتوقف الخدمة مؤقتًا", "دون أي إجراء", "شكرًا لتفهمكم وتعاونكم ونعتذر عن أي إزعاج قد ينتج عن ذلك."]
     positions = [html.index(part, html.index("<body")) for part in order]
     assert positions == sorted(positions)
     assert "<strong" in html and "**" not in html          # **دون أي إجراء** صار عريضًا
     assert "#f8f6ee" in html and "border-right:4px solid #c9a24a" in html  # مربع الملاحظة
     assert "المدة" not in html                              # بدون مدة لا يظهر عمودها
+    assert "أداء أسرع" not in html and "تجربة استخدام أسهل" not in html  # المزايا حُذفت
     # النص العادي: المزايا وموعد الانطلاق والتفاصيل سطورًا بعد المقدمة، وبدون نجوم
     lines = text.split("\n")
     i = next(n for n, line in enumerate(lines) if line.endswith("وكفاءة:"))
-    assert lines[i + 1:i + 7] == ["⚡ أداء أسرع", "🎯 تجربة استخدام أسهل", "📅 موعد الانطلاق:",
+    assert lines[i + 1:i + 5] == ["📅 موعد الانطلاق:",
                                   "اليوم: الخميس – الجمعة", "التاريخ: 12 – 13 نوفمبر 2026", "من الساعة: 10:00 مساءً"]
     assert "**" not in text and "دون أي إجراء" in text
     # الواتساب: *عريض*
