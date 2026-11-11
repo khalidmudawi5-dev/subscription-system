@@ -169,7 +169,8 @@ def _broadcast_info(details):
 # شعارا البريد: رصد (يسار الترويسة) وعالم النظم والبرامج (يمينها) — نفس شعار عرض السعر
 BROADCAST_LOGOS = {
     "rasd_logo": BASE_DIR / "static" / "img" / "systems" / "rasd-logo.png",
-    "co_logo": BASE_DIR / "static" / "quote" / "company_logo.png",
+    # شعار عالم النظم المحدَّث (World of Systems & Software) بخلفية شفافة — خاص بالبريد
+    "co_logo": BASE_DIR / "static" / "img" / "woss-logo-email.png",
 }
 
 
