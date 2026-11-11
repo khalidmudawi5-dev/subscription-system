@@ -7,7 +7,7 @@ import re
 import threading
 import time
 import traceback
-from datetime import date
+from datetime import date, timedelta
 from urllib.parse import quote, urlencode
 
 from flask import abort, flash, jsonify, redirect, render_template, request, send_file, url_for
@@ -25,15 +25,19 @@ from ds.web import app
 
 BROADCAST_KINDS = {
     "maintenance": {
-        "label": "تحديث منظومة رصد إلى إصدار جديد",
-        "subject": "إصدار جديد لمنظومة رصد السحابية",
-        # ثلاث فقرات: المقدمة (تنتهي بـ "أدناه:" فتأتي بعدها بطاقة الموعد)، ثم الملاحظة (مربع مميّز)،
-        # ثم الخاتمة. في الواتساب والنص العادي تُكتب تفاصيل الموعد كسطور بعد المقدمة.
-        "body": "نحيطكم علماً بأنه سيتم تحديث منظومة رصد السحابية إلى إصدار جديد يتضمن تحسينات في الأداء "
-                "وتجربة الاستخدام، وذلك ضمن جهودنا المستمرة لتطوير خدماتنا ورفع كفاءتها، وفق الموعد الموضّح أدناه:\n"
-                "ستكون الخدمة غير متاحة طوال فترة التحديث، وبعد اكتماله يمكنكم الدخول إلى المنظومة "
-                "باستخدام بيانات الدخول الحالية دون الحاجة لأي إجراء من طرفكم.\n"
-                "شاكرين لكم حسن تفهمكم وتعاونكم، ونعتذر عن أي إزعاج قد ينتج عن ذلك.",
+        "label": "إطلاق الإصدار الجديد من منظومة رصد",
+        "subject": "منظومة رصد السحابية بحَلة جديدة",
+        # ثلاث فقرات: المقدمة (تنتهي بنقطتين فتأتي بعدها المزايا وبطاقة الموعد)، ثم الملاحظة (مربع
+        # مميّز)، ثم الخاتمة. **نص** يظهر عريضًا. في الواتساب والنص العادي تُكتب المزايا والموعد سطورًا.
+        "body": "يسعدنا إطلاق الإصدار الجديد 🚀 صممناه ليمنحكم تجربة عمل أكثر سلاسة وكفاءة:\n"
+                "⏳ تتوقف الخدمة مؤقتًا خلال التحديث، وبعده ادخلوا ببياناتكم الحالية مباشرة، **دون أي إجراء**.\n"
+                "شكرًا لتفهمكم.. نراكم في الإصدار الجديد! 💙",
+        # عناصر التصميم الخاصة بهذا النوع (لا تُكتب في خانة النص)
+        "badge": "✨ قريبًا",
+        "highlight": "جديدة",
+        "subtitle": "أسرع، أذكى، وأسهل من قبل",
+        "features": ["⚡ أداء أسرع", "🎯 تجربة استخدام أسهل"],
+        "schedule_label": "📅 موعد الانطلاق:",
     },
     "update": {
         "label": "تحديث مجدول للنظام",
@@ -151,7 +155,7 @@ def _update_days_text(d, time_from, minutes):
     extra_days = (int(start[:2]) * 60 + int(start[3:]) + minutes - 1) // (24 * 60)
     if extra_days < 1:
         return _AR_WEEKDAYS[d.weekday()]
-    return f"من {_AR_WEEKDAYS[d.weekday()]} إلى {_AR_WEEKDAYS[(d.weekday() + extra_days) % 7]}"
+    return f"{_AR_WEEKDAYS[d.weekday()]} – {_AR_WEEKDAYS[(d.weekday() + extra_days) % 7]}"
 
 
 def _broadcast_start_text(time_from):
@@ -167,6 +171,30 @@ def _campaign_details(camp):
     return details if isinstance(details, dict) else {}
 
 
+def _end_date(d, details, minutes):
+    """تاريخ نهاية التحديث: من نص "يوم التحديث" إذا ذكر يومين (الخميس – الجمعة ← اليوم التالي)،
+    وإلا من وقت البداية + المدة إذا تجاوزت منتصف الليل. بدونهما: نفس يوم البداية."""
+    days = details.get("days") or ""
+    found = sorted((days.find(name), i) for i, name in enumerate(_AR_WEEKDAYS) if name in days)
+    if len(found) >= 2 and found[0][1] == d.weekday():
+        return d + timedelta(days=(found[-1][1] - found[0][1]) % 7)
+    start = _clean_time(details.get("time_from"))
+    if start and minutes:
+        return d + timedelta(days=(int(start[:2]) * 60 + int(start[3:]) + minutes - 1) // (24 * 60))
+    return d
+
+
+def _date_range_text(d, end):
+    months = qsvc.AR_MONTHS
+    if end <= d:
+        return f"{d.day} {months[d.month - 1]} {d.year}"
+    if (end.month, end.year) == (d.month, d.year):
+        return f"{d.day} – {end.day} {months[d.month - 1]} {d.year}"
+    if end.year == d.year:
+        return f"{d.day} {months[d.month - 1]} – {end.day} {months[end.month - 1]} {d.year}"
+    return f"{d.day} {months[d.month - 1]} {d.year} – {end.day} {months[end.month - 1]} {end.year}"
+
+
 def _broadcast_info(details):
     """خانات بطاقة البريد بالترتيب: يوم التحديث، التاريخ، الوقت، المدة — ما توفر منها فقط."""
     info = []
@@ -174,8 +202,8 @@ def _broadcast_info(details):
     if d:
         minutes = _duration_minutes(details.get("time_from"), details.get("time_to"), details.get("hours"))
         # النص المكتوب في خانة "يوم التحديث" له الأولوية، وإلا يُحسب من التاريخ والوقت والمدة
-        info += [("يوم التحديث", details.get("days") or _update_days_text(d, details.get("time_from"), minutes)),
-                 ("التاريخ", f"{d.day} {qsvc.AR_MONTHS[d.month - 1]} {d.year}")]
+        info += [("اليوم", details.get("days") or _update_days_text(d, details.get("time_from"), minutes)),
+                 ("التاريخ", _date_range_text(d, _end_date(d, details, minutes)))]
     start = _ar_time(_clean_time(details.get("time_from")))
     if start:
         info.append(("من الساعة", start))
@@ -242,8 +270,11 @@ def _broadcast_message(camp, company, product, inline="cid"):
     subject = _broadcast_fill(camp["subject"], values)
     body = _broadcast_fill(camp["body"], values)
     details = _campaign_details(camp)
+    kind = (camp.get("kind") or "").strip()
+    extras = BROADCAST_KINDS.get(kind, {})
     contacts = _broadcast_contacts()
-    text = _broadcast_email_body(company or "", _with_schedule(body, details), greeting=EMAIL_GREETING, signature=False)
+    text = _plain_markup(_broadcast_email_body(company or "", _with_schedule(body, details, kind=kind),
+                                               greeting=EMAIL_GREETING, signature=False))
     if contacts:
         text += "\n\nللاستفسار والدعم الفني: " + " — ".join(f"{c['label']}: {c['value']}" for c in contacts)
     is_rasd = "رصد" in f"{product or ''} {subject}"
@@ -257,12 +288,18 @@ def _broadcast_message(camp, company, product, inline="cid"):
     sender_name = nsvc._settings().get("smtp_sender_name") or "إدارة الحلول الرقمية ونجاح العملاء"
     # get_template().render بدل render_template: بدون context processors (المستخدم الحالي والجلسة)
     # لأن الإرسال التلقائي يعمل في thread بالخلفية بدون طلب HTTP
+    highlight = extras.get("highlight") or ""
+    title_main, title_hl = subject, ""
+    if highlight and subject.endswith(highlight):
+        title_main, title_hl = subject[: -len(highlight)], highlight
+    bold = "font-weight:bold;color:#14234f"
     html = app.jinja_env.get_template("broadcast_email.html").render(
-        title=subject, headline=_broadcast_headline(subject) if is_rasd else subject,
-        header="منظومة رصد السحابية" if is_rasd else (product or sender_name),
-        greeting=EMAIL_GREETING,
-        paragraphs=[p.strip() for p in body.split("\n") if p.strip()],
-        info=_broadcast_info(details), sender_name=sender_name, img=img,
+        title=subject, title_main=title_main, title_highlight=title_hl,
+        badge=extras.get("badge", ""), subtitle=extras.get("subtitle", ""),
+        features=extras.get("features") or [], schedule_label=extras.get("schedule_label", ""),
+        is_rasd=is_rasd, sender_name=sender_name, greeting=EMAIL_GREETING,
+        paragraphs=[_bold_markup(p.strip(), bold) for p in body.split("\n") if p.strip()],
+        info=_broadcast_info(details), img=img,
         co_name=_setting_value("quote_company_name"), co_website=_setting_value("quote_website"), contacts=contacts,
     )
     return subject, text, html, images
@@ -406,26 +443,44 @@ def _broadcast_headline(subject):
     return short or subject
 
 
-def _with_schedule(body, details, inline=False):
-    """إذا انتهت أول فقرة بنقطتين ("...الموضّح أدناه:") تُكتب تفاصيل الموعد بعدها — للنسخ النصية
-    (الواتساب ونص البريد العادي) التي ليس فيها بطاقة الموعد. inline: سطر واحد (قوالب واتساب API
-    لا تقبل أسطرًا جديدة)."""
+def _with_schedule(body, details, inline=False, kind=None):
+    """إذا انتهت أول فقرة بنقطتين تُكتب بعدها المزايا وتفاصيل الموعد — للنسخ النصية (الواتساب ونص
+    البريد العادي) التي ليس فيها بطاقة. inline: سطر واحد (قوالب واتساب API لا تقبل أسطرًا جديدة)."""
     info = _broadcast_info(details)
+    extras = BROADCAST_KINDS.get(kind or "", {})
     paragraphs = body.split("\n")
     if not info or not paragraphs[0].rstrip().endswith(":"):
         return body
+    lines = list(extras.get("features") or [])
+    if extras.get("schedule_label"):
+        lines.append(extras["schedule_label"])
+    lines += [f"{k}: {v}" for k, v in info]
     if inline:
-        return " ".join([paragraphs[0].rstrip(), "، ".join(f"{k}: {v}" for k, v in info) + "."] + paragraphs[1:])
-    return "\n".join([paragraphs[0]] + [f"{k}: {v}" for k, v in info] + paragraphs[1:])
+        return " ".join([paragraphs[0].rstrip(), "، ".join(lines) + "."] + paragraphs[1:])
+    return "\n".join([paragraphs[0]] + lines + paragraphs[1:])
+
+
+def _bold_markup(text, style):
+    """**نص** ← نص عريض في البريد (بعد تهريب HTML)."""
+    from markupsafe import Markup, escape
+    parts = re.split(r"\*\*(.+?)\*\*", str(text))
+    html = "".join(str(escape(p)) if i % 2 == 0 else f'<strong style="{style}">{escape(p)}</strong>'
+                   for i, p in enumerate(parts))
+    return Markup(html)
+
+
+def _plain_markup(text, whatsapp=False):
+    """**نص** في النسخ النصية: بدون نجوم في البريد، و *نص* (عريض) في الواتساب."""
+    return re.sub(r"\*\*(.+?)\*\*", r"*\1*" if whatsapp else r"\1", str(text))
 
 
 def _broadcast_wa_link(phone, company, body):
-    return f"https://wa.me/{phone}?text={quote(_broadcast_email_body(company, body))}"
+    return f"https://wa.me/{phone}?text={quote(_plain_markup(_broadcast_email_body(company, body), whatsapp=True))}"
 
 
 def _broadcast_worker(campaign_id):
     try:
-        camp = fetchone("SELECT Id AS id, Subject AS subject, Body AS body, Details AS details "
+        camp = fetchone("SELECT Id AS id, Kind AS kind, Subject AS subject, Body AS body, Details AS details "
                         "FROM dbo.BroadcastCampaigns WHERE Id=?", (campaign_id,))
         if not camp:
             return
@@ -447,7 +502,8 @@ def _broadcast_worker(campaign_id):
                         ok, detail = smtp.send(r["recipient"], m_subject, m_text, html=m_html, images=m_images)
                         time.sleep(0.3)
                     else:
-                        wa_text = _with_schedule(body, _campaign_details(camp), inline=True)
+                        wa_text = _plain_markup(_with_schedule(body, _campaign_details(camp), inline=True,
+                                                               kind=camp.get("kind")), whatsapp=True)
                         ok, detail = nsvc.send_whatsapp_notice(cfg, r["recipient"], r["company"] or "الكريم", wa_text)
                         time.sleep(0.15)
                 except Exception as exc:
@@ -684,7 +740,7 @@ def broadcasts_send():
         execute("UPDATE dbo.BroadcastRecipients SET Status=N'sent', Detail=N'فُتحت محادثة واتساب', SentAt=SYSDATETIME() "
                 "WHERE CampaignId=?", (campaign_id,))
         _broadcast_refresh_status(campaign_id)
-        wa_text = _with_schedule(_broadcast_fill(body, {"اسم العميل": company or "", "النظام": prod or ""}), details)
+        wa_text = _with_schedule(_broadcast_fill(body, {"اسم العميل": company or "", "النظام": prod or ""}), details, kind=kind)
         return redirect(_broadcast_wa_link(phone, company or "", wa_text))
     if auto_rows:
         _start_broadcast(campaign_id)
@@ -707,7 +763,7 @@ def broadcasts_test():
     _kind, subject, body, details = _broadcast_form_texts()
     product = (request.form.get("product") or "").strip() or "رصد التواجد"
     values = {"اسم العميل": "عميل تجريبي", "النظام": product}
-    test_camp = {"subject": subject or "رسالة تجريبية", "body": body or "رسالة تجريبية من DS.",
+    test_camp = {"kind": _kind, "subject": subject or "رسالة تجريبية", "body": body or "رسالة تجريبية من DS.",
                  "details": json.dumps(details, ensure_ascii=False)}
     subject, body = _broadcast_fill(test_camp["subject"], values), _broadcast_fill(test_camp["body"], values)
     cfg = nsvc._settings()
@@ -728,9 +784,9 @@ def broadcasts_test():
         phones = _manual_phones(test_phone, request.form.get("country_code"))
         if request.form.get("wa_mode") == "link":
             return jsonify(ok=True, results=results,
-                           wa_link=_broadcast_wa_link(phones[0], "عميل تجريبي", _with_schedule(body, details)) if phones else "")
+                           wa_link=_broadcast_wa_link(phones[0], "عميل تجريبي", _with_schedule(body, details, kind=_kind)) if phones else "")
         ok, detail = nsvc.send_whatsapp_notice(cfg, phones[0] if phones else "", "عميل تجريبي",
-                                               _with_schedule(body, details, inline=True))
+                                               _plain_markup(_with_schedule(body, details, inline=True, kind=_kind), whatsapp=True))
         results.append({"channel": "واتساب", "ok": ok, "detail": detail})
     return jsonify(ok=all(r["ok"] for r in results), results=results)
 
@@ -1001,7 +1057,7 @@ def _compose_links(sender, emails, subject, body):
 
 
 def _campaign_or_404(campaign_id):
-    camp = fetchone("SELECT Id AS id, Subject AS subject, Body AS body, Details AS details "
+    camp = fetchone("SELECT Id AS id, Kind AS kind, Subject AS subject, Body AS body, Details AS details "
                     "FROM dbo.BroadcastCampaigns WHERE Id=?", (campaign_id,))
     if not camp:
         abort(404)
@@ -1095,7 +1151,8 @@ def broadcast_detail(campaign_id):
     for r in recipients:
         if r["channel"] == "whatsapp_link":
             text = _broadcast_fill(camp["body"], {"اسم العميل": r["company"] or "", "النظام": r["product"] or ""})
-            r["wa_link"] = _broadcast_wa_link(r["recipient"], r["company"] or "", _with_schedule(text, _campaign_details(camp)))
+            r["wa_link"] = _broadcast_wa_link(r["recipient"], r["company"] or "",
+                                              _with_schedule(text, _campaign_details(camp), kind=camp.get("kind")))
     with _broadcast_lock:
         running = campaign_id in _broadcast_running
     # أثناء الإرسال التلقائي لا نعرض خيار Outlook حتى لا تصل الرسالة للعميل مرتين

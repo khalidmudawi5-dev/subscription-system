@@ -1,10 +1,9 @@
-{#- بريد إشعارات المشتركين — مطابق للتصميم المرجعي المعتمد:
-    ترويسة بيضاء بالشعارين على الأطراف ← "منظومة رصد السحابية" صغير رمادي ← العنوان كبير غامق ← خط ذهبي
-    ← "عملاءنا الأعزاء" ← المقدمة ← جدول الموعد (صف عناوين + صف قيم) ← مربع الملاحظة بحد ذهبي ← الخاتمة
-    ← الذيل (اسم الشركة ثم الموقع) ← شريط الهوية (أزرق، أزرق فاتح، أصفر، أخضر).
+{#- بريد إشعارات المشتركين — مطابق للتصميم المرجعي المعتمد (الإصدار الجديد):
+    ترويسة بيضاء بشعار عالم النظم يمينًا ← شارة "قريبًا" ← العنوان (آخر كلمة بالأزرق) ← سطر فرعي ← خط ذهبي
+    ← "عملاءنا الأعزاء" ← المقدمة ← بطاقتا المزايا ← "موعد الانطلاق" ← جدول الموعد ← مربع الملاحظة
+    ← الخاتمة ← صندوق الدعم الفني ← الموقع ← شريط الهوية.
     مبني بجداول وأنماط مضمّنة وأطوال بالبكسل حتى يظهر صحيحًا في Outlook (محرك Word) و Gmail.
     الصور في img: "cid:..." عند الإرسال، أو "data:..." للمعاينة والنسخ إلى Outlook على المتصفح.
-    المتغيرات: title, headline, header, greeting, paragraphs, info [(label, value)], img, co_name, co_website
 
     قواعد حتى يبقى التصميم عند اللصق في Outlook على المتصفح (منظّف اللصق كان يحذف كل ما بعد
     تعريف الخط حين احتوى علامات اقتباس أو خصائص mso، فطلعت النصوص سوداء وصغيرة):
@@ -12,8 +11,9 @@
     - لا خصائص mso-* داخل style؛ هي في كتلة [if mso] فقط.
     - خلفيات الخلايا بـ bgcolor بالإضافة إلى background. -#}
 {%- set FONT = "font-family:Tajawal,Tahoma,Arial,sans-serif" -%}
-{%- set NAVY = "#14234f" -%}{%- set INK = "#1f2937" -%}{%- set MUTED = "#8a91a3" -%}{%- set LABEL = "#4b5b86" -%}
-{%- set LINE = "#dde3ef" -%}{%- set HEAD_BG = "#eef2fa" -%}{%- set GOLD = "#c9a24a" -%}{%- set NOTE_BG = "#f8f6ee" -%}
+{%- set NAVY = "#14234f" -%}{%- set INK = "#1f2937" -%}{%- set MUTED = "#6b7280" -%}{%- set LABEL = "#4b5b86" -%}
+{%- set BLUE = "#2a5bd7" -%}{%- set LINE = "#dde3ef" -%}{%- set HEAD_BG = "#eef2fa" -%}{%- set SOFT = "#f3f6fc" -%}
+{%- set GOLD = "#c9a24a" -%}{%- set NOTE_BG = "#f8f6ee" -%}
 {%- macro text(size, line, color, bold=false, nowrap=false) -%}
 style="color:{{ color }};font-size:{{ size }}px;line-height:{{ line }}px;{% if bold %}font-weight:bold;{% endif %}{% if nowrap %}white-space:nowrap;{% endif %}{{ FONT }}"
 {%- endmacro -%}
@@ -29,33 +29,57 @@ style="color:{{ color }};font-size:{{ size }}px;line-height:{{ line }}px;{% if b
   <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" dir="rtl" bgcolor="#FFFFFF"
          style="width:600px;max-width:600px;background:#FFFFFF;border:1px solid {{ LINE }};border-radius:16px;border-collapse:separate;border-spacing:0;">
 
-    {#- الترويسة: شعار عالم النظم وحده يمينًا (قريب من الحافة)، وخط رفيع تحتها -#}
-    <tr><td align="right" bgcolor="#FFFFFF" style="background:#FFFFFF;border-bottom:1px solid {{ LINE }};padding:22px 16px 20px 28px;border-radius:16px 16px 0 0;">
-      {%- if img.co_logo %}<img src="{{ img.co_logo }}" width="260" height="44" alt="{{ co_name or 'عالم النظم والبرامج' }}" style="display:block;width:260px;height:44px;border:0;">{% endif %}
+    {#- الترويسة: شعار عالم النظم وحده يمينًا، وخط رفيع تحتها -#}
+    <tr><td align="right" bgcolor="#FFFFFF" style="background:#FFFFFF;border-bottom:1px solid {{ LINE }};padding:20px 22px 18px 28px;border-radius:16px 16px 0 0;">
+      {%- if img.co_logo %}<img src="{{ img.co_logo }}" width="240" height="41" alt="{{ co_name or 'عالم النظم والبرامج' }}" style="display:block;width:240px;height:41px;border:0;">{% endif %}
     </td></tr>
 
-    {#- "منظومة رصد السحابية" صغير رمادي، ثم العنوان كبير غامق، ثم خط ذهبي قصير -#}
-    <tr><td align="center" style="padding:30px 28px 0;text-align:center;"><span {{ text(30, 40, NAVY, true, nowrap=true) }}>{{ header }}</span></td></tr>
-    <tr><td align="center" style="padding:8px 28px 0;text-align:center;"><span {{ text(22, 34, NAVY) }}>{{ headline }}</span></td></tr>
+    {#- شارة "قريبًا" ← العنوان (آخر كلمة بالأزرق) ← سطر فرعي ← خط ذهبي -#}
+    {%- if badge %}
+    <tr><td align="center" style="padding:30px 28px 0;">
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center"><tr>
+        <td align="center" bgcolor="#fdf3df" style="background:#fdf3df;border:1px solid #f0d9a6;border-radius:20px;padding:5px 16px;text-align:center;"><span {{ text(14, 22, "#9a6a0a", true, nowrap=true) }}>{{ badge }}</span></td>
+      </tr></table>
+    </td></tr>
+    {%- endif %}
+    <tr><td align="center" style="padding:{{ '14px' if badge else '30px' }} 28px 0;text-align:center;">
+      <span {{ text(28, 40, NAVY, true) }}>{{ title_main }}</span>{% if title_highlight %}<span {{ text(28, 40, BLUE, true) }}>{{ title_highlight }}</span>{% endif %}
+    </td></tr>
+    {%- if subtitle %}
+    <tr><td align="center" style="padding:8px 28px 0;text-align:center;"><span {{ text(18, 28, MUTED) }}>{{ subtitle }}</span></td></tr>
+    {%- endif %}
     <tr><td align="center" style="padding:18px 0 4px;font-size:0;line-height:0;">
       <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center"><tr>
         <td width="80" height="3" bgcolor="{{ GOLD }}" style="width:80px;background:{{ GOLD }};font-size:0;line-height:0;">&nbsp;</td>
       </tr></table>
     </td></tr>
 
-    {#- ترتيب المحتوى: التحية ← الفقرة الأولى (المقدمة) ← جدول الموعد ← الفقرات الوسطى في مربع ملاحظة
-        بحد ذهبي ← الفقرة الأخيرة (الخاتمة). رسالة من فقرة واحدة: تحية + فقرة + جدول الموعد. -#}
+    {#- ترتيب المحتوى: التحية ← الفقرة الأولى ← المزايا ← "موعد الانطلاق" ← جدول الموعد ← الفقرات الوسطى في
+        مربع ملاحظة بحد ذهبي ← الفقرة الأخيرة. -#}
     {%- set intro = paragraphs[:1] %}{% set notes = paragraphs[1:-1] %}{% set closing = paragraphs[1:][-1:] %}
-    <tr><td align="right" dir="rtl" style="padding:28px 32px 0;text-align:right;"><span {{ text(20, 30, NAVY, true) }}>{{ greeting }}</span></td></tr>
+    <tr><td align="right" dir="rtl" style="padding:26px 32px 0;text-align:right;"><span {{ text(19, 30, NAVY, true) }}>{{ greeting }}</span></td></tr>
     {%- for p in intro %}
-    <tr><td align="right" dir="rtl" style="padding:14px 32px 0;text-align:justify;"><span {{ text(18, 34, INK) }}>{{ p }}</span></td></tr>
+    <tr><td align="right" dir="rtl" style="padding:12px 32px 0;text-align:right;"><span {{ text(17, 32, INK) }}>{{ p }}</span></td></tr>
     {%- endfor %}
 
+    {%- if features %}
+    <tr><td style="padding:18px 32px 0;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" dir="rtl"><tr>
+        {%- for f in features %}
+        <td width="{{ ((100 - 3 * (features|length - 1)) / features|length)|round(0, 'floor')|int }}%" align="center" bgcolor="{{ SOFT }}"
+            style="background:{{ SOFT }};border-radius:12px;padding:15px 8px;text-align:center;"><span {{ text(16, 24, NAVY, true) }}>{{ f }}</span></td>
+        {%- if not loop.last %}<td width="3%" style="font-size:0;line-height:0;">&nbsp;</td>{% endif %}
+        {%- endfor %}
+      </tr></table>
+    </td></tr>
+    {%- endif %}
+    {%- if schedule_label and info %}
+    <tr><td align="right" dir="rtl" style="padding:20px 32px 0;text-align:right;"><span {{ text(17, 28, INK) }}>{{ schedule_label }}</span></td></tr>
+    {%- endif %}
+
     {%- if info %}
-    {#- جدول الموعد: صف عناوين بخلفية زرقاء فاتحة، وصف قيم أبيض — بحدود رفيعة -#}
-    <tr><td style="padding:26px 32px 0;">
-      {#- زوايا دائرية: الجدول بحد خارجي مدوّر (border-collapse:separate)، والخلايا بحدود داخلية فقط،
-          وخلايا الأركان مدوّرة حتى لا تغطي خلفيتها الزاوية. أول خلية في RTL هي اليمنى. -#}
+    {#- جدول الموعد: صف عناوين بخلفية زرقاء فاتحة، وصف قيم أبيض — زوايا دائرية -#}
+    <tr><td style="padding:{{ '12px' if schedule_label else '24px' }} 32px 0;">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" dir="rtl"
              style="border:1px solid {{ LINE }};border-radius:12px;border-collapse:separate;border-spacing:0;">
         <tr>
@@ -66,7 +90,7 @@ style="color:{{ color }};font-size:{{ size }}px;line-height:{{ line }}px;{% if b
         </tr>
         <tr>
           {%- for label, value in info %}
-          <td align="center" bgcolor="#FFFFFF" style="background:#FFFFFF;{% if not loop.last %}border-left:1px solid {{ LINE }};{% endif %}border-radius:{{ '0 0 11px 0' if loop.first else ('0 0 0 11px' if loop.last else '0') }};padding:14px 6px;text-align:center;"><span {{ text(17, 26, INK, true, nowrap=not loop.first) }}>{{ value }}</span></td>
+          <td align="center" bgcolor="#FFFFFF" style="background:#FFFFFF;{% if not loop.last %}border-left:1px solid {{ LINE }};{% endif %}border-radius:{{ '0 0 11px 0' if loop.first else ('0 0 0 11px' if loop.last else '0') }};padding:14px 6px;text-align:center;"><span {{ text(17, 26, BLUE if label == 'من الساعة' else INK, true, nowrap=true) }}>{{ value }}</span></td>
           {%- endfor %}
         </tr>
       </table>
@@ -74,25 +98,25 @@ style="color:{{ color }};font-size:{{ size }}px;line-height:{{ line }}px;{% if b
     {%- endif %}
 
     {%- if notes %}
-    <tr><td style="padding:24px 32px 0;">
+    <tr><td style="padding:22px 32px 0;">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" dir="rtl" bgcolor="{{ NOTE_BG }}"
              style="background:{{ NOTE_BG }};border-right:4px solid {{ GOLD }};border-radius:10px;border-collapse:separate;"><tr>
-        <td align="right" dir="rtl" bgcolor="{{ NOTE_BG }}" style="padding:16px 22px;text-align:right;border-radius:10px;">
-          {%- for p in notes %}<span {{ text(17, 32, "#3b4252") }}>{{ p }}</span>{% if not loop.last %}<br>{% endif %}{% endfor %}
+        <td align="right" dir="rtl" bgcolor="{{ NOTE_BG }}" style="padding:16px 20px;text-align:right;border-radius:10px;">
+          {%- for p in notes %}<span {{ text(16, 30, "#3b4252") }}>{{ p }}</span>{% if not loop.last %}<br>{% endif %}{% endfor %}
         </td>
       </tr></table>
     </td></tr>
     {%- endif %}
     {%- for p in closing %}
-    <tr><td align="right" dir="rtl" style="padding:24px 32px 0;text-align:right;"><span {{ text(18, 34, INK) }}>{{ p }}</span></td></tr>
+    <tr><td align="right" dir="rtl" style="padding:20px 32px 0;text-align:right;"><span {{ text(17, 30, INK) }}>{{ p }}</span></td></tr>
     {%- endfor %}
 
     {%- if contacts %}
     {#- للاستفسار والدعم الفني: الأرقام من الإعدادات (الفارغ لا يظهر)، والضغط يتصل/يفتح واتساب -#}
-    <tr><td style="padding:24px 32px 0;">
+    <tr><td style="padding:26px 32px 0;">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" dir="rtl"
              style="border:1px solid {{ LINE }};border-radius:12px;border-collapse:separate;border-spacing:0;">
-        <tr><td colspan="{{ contacts|length }}" align="center" bgcolor="{{ HEAD_BG }}" style="background:{{ HEAD_BG }};border-bottom:1px solid {{ LINE }};border-radius:11px 11px 0 0;padding:10px 6px;text-align:center;"><span {{ text(16, 24, LABEL, true) }}>للاستفسار والدعم الفني</span></td></tr>
+        <tr><td colspan="{{ contacts|length }}" align="center" bgcolor="{{ HEAD_BG }}" style="background:{{ HEAD_BG }};border-bottom:1px solid {{ LINE }};border-radius:11px 11px 0 0;padding:10px 6px;text-align:center;"><span {{ text(16, 24, NAVY, true) }}>للاستفسار والدعم الفني</span></td></tr>
         <tr>
           {%- for c in contacts %}
           <td width="{{ (100 / contacts|length)|round(0, 'floor')|int }}%" align="center" style="{% if not loop.last %}border-left:1px solid {{ LINE }};{% endif %}padding:14px 6px;text-align:center;">
@@ -105,22 +129,20 @@ style="color:{{ color }};font-size:{{ size }}px;line-height:{{ line }}px;{% if b
     </td></tr>
     {%- endif %}
 
-    <tr><td style="padding:0 0 32px;font-size:0;line-height:0;">&nbsp;</td></tr>
+    <tr><td style="padding:0 0 30px;font-size:0;line-height:0;">&nbsp;</td></tr>
 
-    {#- الذيل: اسم الشركة ثم الموقع، وتحته شريط الهوية -#}
-    {%- if co_name or co_website %}
-    <tr><td align="center" bgcolor="#FFFFFF" style="background:#FFFFFF;border-top:1px solid {{ LINE }};padding:18px 20px 16px;text-align:center;">
-      {%- if co_name %}<span {{ text(15, 24, MUTED) }}>{{ co_name }}</span>{% endif %}
-      {%- if co_name and co_website %}<br>{% endif %}
-      {%- if co_website %}<a href="https://{{ co_website|replace('https://', '')|replace('http://', '') }}" dir="ltr" style="color:{{ NAVY }};text-decoration:none;font-size:15px;line-height:26px;letter-spacing:1px;{{ FONT }}">{{ co_website }}</a>{% endif %}
+    {#- الذيل: الموقع، وتحته شريط الهوية (أخضر، أصفر، أزرق فاتح، أزرق — من اليسار) -#}
+    {%- if co_website %}
+    <tr><td align="center" bgcolor="#FFFFFF" style="background:#FFFFFF;border-top:1px solid {{ LINE }};padding:16px 20px;text-align:center;">
+      <a href="https://{{ co_website|replace('https://', '')|replace('http://', '') }}" dir="ltr" style="color:{{ NAVY }};text-decoration:none;font-size:15px;line-height:24px;letter-spacing:1px;{{ FONT }}">{{ co_website }}</a>
     </td></tr>
     {%- endif %}
     <tr><td style="padding:0;font-size:0;line-height:0;">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" dir="ltr" style="border-collapse:separate;border-spacing:0;"><tr>
-        <td height="6" bgcolor="#2a64c8" style="background:#2a64c8;font-size:0;line-height:0;border-radius:0 0 0 16px;">&nbsp;</td>
-        <td height="6" bgcolor="#8fa8d8" style="background:#8fa8d8;font-size:0;line-height:0;">&nbsp;</td>
+        <td height="6" bgcolor="#7cc142" style="background:#7cc142;font-size:0;line-height:0;border-radius:0 0 0 16px;">&nbsp;</td>
         <td height="6" bgcolor="#f2b632" style="background:#f2b632;font-size:0;line-height:0;">&nbsp;</td>
-        <td height="6" bgcolor="#7cc142" style="background:#7cc142;font-size:0;line-height:0;border-radius:0 0 16px 0;">&nbsp;</td>
+        <td height="6" bgcolor="#8fa8d8" style="background:#8fa8d8;font-size:0;line-height:0;">&nbsp;</td>
+        <td height="6" bgcolor="#2a64c8" style="background:#2a64c8;font-size:0;line-height:0;border-radius:0 0 16px 0;">&nbsp;</td>
       </tr></table>
     </td></tr>
   </table>
