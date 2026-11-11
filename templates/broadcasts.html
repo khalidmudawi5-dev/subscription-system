@@ -41,7 +41,7 @@
           <div class="field"><label>تاريخ التحديث</label><input type="date" name="notice_date" id="bc-date" value="{{ today }}"></div>
           <div class="field"><label>من الساعة</label><input type="time" name="time_from" id="bc-from"></div>
           <div class="field"><label>إلى الساعة</label><input type="time" name="time_to" id="bc-to"></div>
-          <div class="field"><label>المدة (ساعات)</label><input type="number" name="duration_hours" id="bc-hours" value="12" min="0.5" max="72" step="0.5" title="تُستخدم إذا لم تحدد &quot;إلى الساعة&quot;"></div>
+          <div class="field"><label>المدة (ساعات)</label><input type="number" name="duration_hours" id="bc-hours" value="" min="0" max="72" step="0.5" placeholder="اختياري" title="اختياري — إذا كتبتها تظهر في البريد والرسالة، وإذا تركتها فارغة لا تظهر"></div>
         </div>
         <div class="field bc-mt"><label>عنوان الإشعار (عنوان الإيميل)</label><input type="text" name="subject" id="bc-subject" maxlength="300"></div>
         <div class="field bc-mt"><label>نص الإشعار</label><textarea name="body" id="bc-body" rows="5"></textarea></div>
@@ -665,13 +665,6 @@ document.addEventListener('DOMContentLoaded', function(){
   const emailMode = document.querySelector('.bc-email-mode');
   const syncEmailMode = () => { if (emailMode) emailMode.hidden = !$('bc-send-email').checked; };
   $('bc-send-email').addEventListener('change', syncEmailMode); syncEmailMode();
-  // المدة مطلوبة إذا لم يُحدد "إلى الساعة" — بدونها تختفي خانة المدة من بطاقة البريد
-  const hoursInput = $('bc-hours');
-  const syncHoursRequired = () => {
-    hoursInput.required = !$('bc-to').value;
-    hoursInput.setCustomValidity(hoursInput.required && !hoursInput.value ? 'اكتب مدة التحديث بالساعات (مثل 12) أو حدد "إلى الساعة".' : '');
-  };
-  ['bc-to', 'bc-hours'].forEach(id => $(id).addEventListener('input', syncHoursRequired)); syncHoursRequired();
   $('bc-only-manual').addEventListener('click', function(){
     if (!(manualCount('bc-manual-phones') + manualCount('bc-manual-emails'))) { dsWarn('أضف رقم جوال أو بريد صحيح في قسم الإرسال المباشر.'); return; }
     rows.forEach(r => r.querySelector('.bc-row').checked = false); $('bc-all').checked = false;
