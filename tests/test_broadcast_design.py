@@ -161,8 +161,19 @@ def test_styles_survive_outlook_web_paste(mod):
         _s, _t, html, _i = mod._broadcast_message(CAMP, "شركة المثال", "رصد التواجد")
     styles = re.findall(r'style="([^"]*)"', html)
     assert styles and not [s for s in styles if "'" in s or "&#39;" in s or "mso-" in s]
-    for text, color in (("منظومة رصد السحابية", "#FFFFFF"), ("إشعار بأعمال صيانة وتحديث منظومة رصد", "#0b2a63"),
+    for text, color in (("منظومة رصد السحابية", "#0b2a63"), ("إشعار بأعمال صيانة وتحديث منظومة رصد", "#0b2a63"),
                         ("12 نوفمبر 2026", "#1b5fd0"), ("عميلنا العزيز شركة المثال،", "#14213d")):
         span = re.search(r'<span style="([^"]*)">' + re.escape(text) + "</span>", html)
         assert span, text
         assert span.group(1).startswith(f"color:{color};font-size:") and span.group(1).endswith("sans-serif"), span.group(1)
+
+
+def test_title_is_regular_weight_and_no_subtitle(mod):
+    import re
+    camp = dict(CAMP, subject=mod.BROADCAST_KINDS["maintenance"]["subject"])
+    with mod.app.app_context():
+        subject, _t, html, _i = mod._broadcast_message(camp, "", "رصد التواجد")
+    assert subject == "صيانة مجدولة لمنظومة رصد السحابية"
+    title = re.search(r'<span style="([^"]*)">' + re.escape(subject) + "</span>", html).group(1)
+    assert "font-weight:bold" not in title
+    assert "إشعار رسمي للمشتركين" not in html
