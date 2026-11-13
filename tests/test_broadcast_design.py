@@ -282,3 +282,14 @@ def test_update_days_text_shown_as_written(mod):
     assert info["اليوم"] == "الخميس فقط" and info["التاريخ"] == "12 نوفمبر 2026"
     info = dict(mod._broadcast_info({"date": "2026-11-30", "days": "الاثنين – الثلاثاء"}))
     assert info["التاريخ"] == "30 نوفمبر – 1 ديسمبر 2026"     # نطاق عبر شهرين
+
+
+def test_restored_message_keeps_identity_without_schedule_card(mod):
+    k = mod.BROADCAST_KINDS["restored"]
+    camp = dict(CAMP, kind="restored", subject=k["subject"], body=k["body"])
+    with mod.app.app_context():
+        _s, _t, html, images = mod._broadcast_message(camp, "", "رصد التواجد")
+    for part in ("منظومة رصد السحابية", "✅ عادت الخدمة", "اكتمل التحديث بنجاح", "عملاءنا الأعزاء"):
+        assert part in html
+    assert 'src="cid:co_logo"' in html
+    assert "من الساعة" not in html and "12 ساعة" not in html  # بدون بطاقة موعد

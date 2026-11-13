@@ -53,10 +53,16 @@ BROADCAST_KINDS = {
                 "وسنوافيكم فور الانتهاء. نعتذر عن أي إزعاج.",
     },
     "restored": {
-        "label": "عودة الخدمة بعد التحديث/الصيانة",
-        "subject": "عودة نظام {النظام} للعمل",
-        "body": "نود إفادتكم بأنه تم الانتهاء من أعمال التحديث/الصيانة وعودة نظام {النظام} للعمل بشكل طبيعي. "
-                "شكرًا لتفهمكم وصبركم.",
+        "label": "عودة منظومة رصد للعمل بعد التحديث",
+        "subject": "منظومة رصد السحابية",
+        # نفس هوية بطاقة التحديث بمحتوى مبسّط: مقدمة ← مربع ملاحظة ← خاتمة، وبدون بطاقة موعد
+        "body": "يسعدنا إعلامكم بأنه تم الانتهاء من تحديث منظومة رصد السحابية بنجاح، "
+                "وعادت الخدمة للعمل بشكل طبيعي.\n"
+                "✅ يمكنكم الدخول الآن باستخدام بيانات الدخول الحالية **دون الحاجة لأي إجراء من طرفكم**.\n"
+                "شاكرين لكم حسن تفهمكم وتعاونكم.",
+        "badge": "✅ عادت الخدمة",
+        "subtitle": "اكتمل التحديث بنجاح",
+        "no_schedule": True,
     },
     "custom": {
         "label": "رسالة مخصصة — تحديث منظومة رصد السحابية",
@@ -301,7 +307,7 @@ def _broadcast_message(camp, company, product, inline="cid"):
         features=extras.get("features") or [], schedule_label=extras.get("schedule_label", ""),
         is_rasd=is_rasd, sender_name=sender_name, greeting=EMAIL_GREETING,
         paragraphs=[_bold_markup(p.strip(), bold) for p in body.split("\n") if p.strip()],
-        info=_broadcast_info(details), img=img,
+        info=[] if extras.get("no_schedule") else _broadcast_info(details), img=img,
         co_name=_setting_value("quote_company_name"), co_website=_setting_value("quote_website"), contacts=contacts,
     )
     return subject, text, html, images
