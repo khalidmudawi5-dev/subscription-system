@@ -107,6 +107,16 @@ style="color:{{ color }};font-size:{{ size }}px;line-height:{{ line }}px;{% if b
       </tr></table>
     </td></tr>
     {%- endif %}
+    {%- if link_url %}
+    {#- رابط المنظومة: سطر تعريف ثم زر أزرق، وتحته الرابط مكتوبًا (لو لم يظهر الزر) -#}
+    <tr><td align="center" dir="rtl" style="padding:22px 32px 0;text-align:center;"><span {{ text(17, 28, INK, true) }}>{{ link_label }}</span></td></tr>
+    <tr><td align="center" style="padding:12px 32px 0;">
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center"><tr>
+        <td align="center" bgcolor="{{ BLUE }}" style="background:{{ BLUE }};border-radius:10px;padding:12px 30px;text-align:center;"><a href="{{ link_url }}" style="color:#FFFFFF;text-decoration:none;font-size:17px;line-height:26px;font-weight:bold;{{ FONT }}">{{ link_text or link_url }}</a></td>
+      </tr></table>
+    </td></tr>
+    <tr><td align="center" style="padding:8px 32px 0;text-align:center;"><a href="{{ link_url }}" dir="ltr" style="color:{{ BLUE }};text-decoration:none;font-size:14px;line-height:22px;{{ FONT }}">{{ link_url|replace('https://', '') }}</a></td></tr>
+    {%- endif %}
     {%- for p in closing %}
     <tr><td align="right" dir="rtl" style="padding:20px 32px 0;text-align:right;"><span {{ text(17, 30, INK) }}>{{ p }}</span></td></tr>
     {%- endfor %}

@@ -63,6 +63,10 @@ BROADCAST_KINDS = {
         "badge": "✅ عادت الخدمة",
         "subtitle": "اكتمل التحديث بنجاح",
         "no_schedule": True,
+        # زر رابط تحت مربع الملاحظة (وسطر بالرابط في النص العادي)
+        "link_label": "مرفق لكم رابط أنظمة رصد السحابية",
+        "link_text": "الدخول إلى منظومة رصد",
+        "link_url": "https://rassd.sa/home",
     },
     "custom": {
         "label": "رسالة مخصصة — تحديث منظومة رصد السحابية",
@@ -281,6 +285,8 @@ def _broadcast_message(camp, company, product, inline="cid"):
     contacts = _broadcast_contacts()
     text = _plain_markup(_broadcast_email_body(company or "", _with_schedule(body, details, kind=kind),
                                                greeting=EMAIL_GREETING, signature=False))
+    if extras.get("link_url"):
+        text += f"\n\n{extras.get('link_label') or 'الرابط'}: {extras['link_url']}"
     if contacts:
         text += "\n\nللاستفسار والدعم الفني: " + " — ".join(f"{c['label']}: {c['value']}" for c in contacts)
     is_rasd = "رصد" in f"{product or ''} {subject}"
@@ -308,6 +314,8 @@ def _broadcast_message(camp, company, product, inline="cid"):
         is_rasd=is_rasd, sender_name=sender_name, greeting=EMAIL_GREETING,
         paragraphs=[_bold_markup(p.strip(), bold) for p in body.split("\n") if p.strip()],
         info=[] if extras.get("no_schedule") else _broadcast_info(details), img=img,
+        link_label=extras.get("link_label", ""), link_text=extras.get("link_text", ""),
+        link_url=extras.get("link_url", ""),
         co_name=_setting_value("quote_company_name"), co_website=_setting_value("quote_website"), contacts=contacts,
     )
     return subject, text, html, images

@@ -293,3 +293,12 @@ def test_restored_message_keeps_identity_without_schedule_card(mod):
         assert part in html
     assert 'src="cid:co_logo"' in html
     assert "من الساعة" not in html and "12 ساعة" not in html  # بدون بطاقة موعد
+
+
+def test_restored_message_has_rasd_link(mod):
+    k = mod.BROADCAST_KINDS["restored"]
+    camp = dict(CAMP, kind="restored", subject=k["subject"], body=k["body"])
+    with mod.app.app_context():
+        _s, text, html, _i = mod._broadcast_message(camp, "", "رصد التواجد")
+    assert 'href="https://rassd.sa/home"' in html and "مرفق لكم رابط أنظمة رصد السحابية" in html
+    assert "https://rassd.sa/home" in text
