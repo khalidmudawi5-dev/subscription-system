@@ -6,6 +6,7 @@
 <style>
   @font-face { font-family: Tajawal; font-weight: 500; src: url(fonts/tajawal-arabic-500-normal.woff2) format('woff2'); }
   @font-face { font-family: Tajawal; font-weight: 700; src: url(fonts/tajawal-arabic-700-normal.woff2) format('woff2'); }
+  @font-face { font-family: Tajawal; font-weight: 500; src: url(fonts/tajawal-latin-500-normal.woff2) format('woff2'); unicode-range: U+0000-00FF; }
   @font-face { font-family: Tajawal; font-weight: 800; src: url(fonts/tajawal-arabic-800-normal.woff2) format('woff2'); }
   html,body{margin:0;background:#000;overflow:hidden}
   canvas{display:block}
@@ -577,24 +578,39 @@ function captions(a) {
   }
 }
 
-// ---------- watermark (top-right) ----------
+// ---------- watermark: KHALID OSMAN logo (bottom-right) ----------
+// Vector redraw of the logo. Native bbox (logo units): x 360..975, y 180..575.
+function logoGold(g) { g.addColorStop(0, '#B8862B'); g.addColorStop(0.45, '#E8C27A'); g.addColorStop(0.75, '#D4A24C'); g.addColorStop(1, '#A8761F'); return g; }
+function drawLogo(right, bottom, width, alpha) {
+  const s = width / 615;
+  ctx.save(); ctx.globalAlpha = alpha;
+  ctx.translate(right - 975 * s, bottom - 575 * s); ctx.scale(s, s);
+  ctx.lineJoin = 'miter'; ctx.lineWidth = 6;
+  const gm = logoGold(ctx.createLinearGradient(560, 190, 780, 480));
+  ctx.strokeStyle = gm;
+  const poly = pts => { ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); ctx.stroke(); };
+  // K stem (slanted top & bottom)
+  poly([[571, 218], [603, 186], [603, 487], [571, 453]]);
+  // upper arm (passes through the O, sticks out top-right)
+  poly([[597, 355], [746, 190], [769, 213], [621, 378]]);
+  // lower arm (leaves the O at bottom-right)
+  poly([[640, 337], [663, 314], [770, 445], [747, 468]]);
+  // O ring (double outline)
+  ctx.beginPath(); ctx.ellipse(688, 341, 72, 94, 0, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(688, 341, 56, 78, 0, 0, Math.PI * 2); ctx.stroke();
+  // wordmark
+  ctx.font = '500 78px Tajawal'; ctx.direction = 'ltr'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+  ctx.letterSpacing = '6px';
+  ctx.fillStyle = logoGold(ctx.createLinearGradient(370, 0, 975, 0));
+  ctx.fillText('KHALID OSMAN', 668, 568);
+  ctx.restore();
+}
 function watermark(T) {
   const a = ss(0.4, 1.4, T);
   if (a <= 0) return;
-  const name = 'خالد محمد';
-  ctx.save(); ctx.globalAlpha = a;
-  ctx.font = '700 36px Tajawal'; ctx.direction = 'rtl'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
-  const tw = ctx.measureText(name).width;
-  const right = W - 56, top = 46, h = 64, padR = 34, padL = 30;
-  const w = tw + padR + padL;
-  // glass pill
-  ctx.fillStyle = 'rgba(10,12,22,0.38)'; rr(right - w, top, w, h, 32); ctx.fill();
-  ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.lineWidth = 1.5; rr(right - w, top, w, h, 32); ctx.stroke();
-  // gold accent dot on the right (reading start)
-  ctx.fillStyle = 'rgba(255,200,87,0.95)'; circle(right - 17, top + h / 2, 5); ctx.fill();
-  // name
-  ctx.fillStyle = 'rgba(255,255,255,0.88)'; ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = 8;
-  ctx.fillText(name, right - padR, top + h / 2 + 2);
+  // 11% of frame width, 48px safe margin, ~50% opacity; soft shadow keeps it legible on light scenes
+  ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.35)'; ctx.shadowBlur = 6;
+  drawLogo(W - 48, H - 44, W * 0.11, 0.5 * a);
   ctx.restore();
 }
 
@@ -620,7 +636,7 @@ window.renderFrame = function (T) {
   if (f < 1) { ctx.fillStyle = `rgba(0,0,0,${1 - f})`; ctx.fillRect(0, 0, W, H); }
 };
 window.TOTAL = TOTAL;
-window.ready = document.fonts.load('700 58px Tajawal').then(() => document.fonts.load('800 40px Tajawal')).then(() => document.fonts.ready).then(() => true);
+window.ready = document.fonts.load('500 78px Tajawal', 'KHALID').then(() => document.fonts.load('700 58px Tajawal')).then(() => document.fonts.load('800 40px Tajawal')).then(() => document.fonts.ready).then(() => true);
 
 // live preview when opened in a browser
 if (!navigator.webdriver) { const t0 = performance.now(); (function loop() { window.renderFrame(((performance.now() - t0) / 1000) % TOTAL); requestAnimationFrame(loop); })(); }
