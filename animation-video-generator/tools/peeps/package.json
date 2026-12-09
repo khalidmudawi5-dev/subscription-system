@@ -1,0 +1,10 @@
+{
+  "name": "avg-peeps-renderer",
+  "private": true,
+  "description": "Renders Open Peeps (CC0 artwork, react-peeps MIT) characters to SVG for the animation video generator",
+  "dependencies": {
+    "react": "16.14.0",
+    "react-dom": "16.14.0",
+    "react-peeps": "0.1.10"
+  }
+}

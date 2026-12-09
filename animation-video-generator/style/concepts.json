@@ -1,0 +1,490 @@
+{
+ "_doc": "Curated meaning -> OpenMoji icon map (searched before the full catalogue). Edit freely: meaning may mix Arabic and English.",
+ "concepts": [
+  {
+   "id": "time",
+   "meaning": "الوقت والساعة والمواعيد كل يوم time clock schedule every day",
+   "icon": "23F0"
+  },
+  {
+   "id": "deadline",
+   "meaning": "الموعد النهائي والتأخير والعجلة deadline late hurry rush",
+   "icon": "23F3"
+  },
+  {
+   "id": "hourglass",
+   "meaning": "الوقت يمر وينفد time passing running out hourglass",
+   "icon": "231B"
+  },
+  {
+   "id": "stopwatch",
+   "meaning": "السرعة وقياس الوقت والتركيز لمدة ساعة speed timer focus session",
+   "icon": "23F1"
+  },
+  {
+   "id": "calendar",
+   "meaning": "التقويم والخطة والجدول اليومي calendar plan schedule date",
+   "icon": "1F4C5"
+  },
+  {
+   "id": "morning",
+   "meaning": "الصباح والاستيقاظ وبداية اليوم morning sunrise wake up start of the day",
+   "icon": "1F305"
+  },
+  {
+   "id": "sun",
+   "meaning": "النهار والطاقة والإيجابية day sun energy positive",
+   "icon": "2600"
+  },
+  {
+   "id": "night",
+   "meaning": "الليل ونهاية اليوم والنوم night end of the day moon sleep",
+   "icon": "1F319"
+  },
+  {
+   "id": "sleep",
+   "meaning": "النوم والتعب والإرهاق sleep tired exhausted zzz",
+   "icon": "1F4A4"
+  },
+  {
+   "id": "phone",
+   "meaning": "الهاتف والجوال والتطبيقات mobile phone smartphone apps",
+   "icon": "1F4F1"
+  },
+  {
+   "id": "notifications",
+   "meaning": "الإشعارات والتنبيهات والرسائل notifications alerts bell messages",
+   "icon": "1F514"
+  },
+  {
+   "id": "messages",
+   "meaning": "الرسائل والبريد والإيميل messages mail email inbox",
+   "icon": "1F4E8"
+  },
+  {
+   "id": "chat",
+   "meaning": "المحادثة والكلام والتواصل chat talk conversation communication",
+   "icon": "1F4AC"
+  },
+  {
+   "id": "laptop",
+   "meaning": "العمل على الكمبيوتر والمكتب laptop computer office work",
+   "icon": "1F4BB"
+  },
+  {
+   "id": "tasks",
+   "meaning": "قائمة المهام والإنجاز to do list tasks checklist",
+   "icon": "1F4DD"
+  },
+  {
+   "id": "done",
+   "meaning": "تم الإنجاز والنجاح في المهمة done completed check task finished",
+   "icon": "2705"
+  },
+  {
+   "id": "priority",
+   "meaning": "الأولوية والأهم أولا priority most important first number one",
+   "icon": "1F947"
+  },
+  {
+   "id": "three",
+   "meaning": "ثلاثة three number 3",
+   "icon": "0033-FE0F-20E3"
+  },
+  {
+   "id": "target",
+   "meaning": "الهدف والتركيز والغاية goal target aim focus",
+   "icon": "1F3AF"
+  },
+  {
+   "id": "goal_flag",
+   "meaning": "الوصول للهدف والنهاية goal finish line reach destination",
+   "icon": "1F3C1"
+  },
+  {
+   "id": "focus",
+   "meaning": "التركيز والانتباه والتفكير العميق focus concentration deep work",
+   "icon": "1F9D0"
+  },
+  {
+   "id": "mute",
+   "meaning": "إغلاق الإشعارات والهدوء والصمت mute silence turn off notifications do not disturb",
+   "icon": "1F515"
+  },
+  {
+   "id": "idea",
+   "meaning": "الفكرة والحل والإلهام idea solution inspiration light bulb",
+   "icon": "1F4A1"
+  },
+  {
+   "id": "question",
+   "meaning": "السؤال والحيرة هل لماذا question doubt why",
+   "icon": "2753"
+  },
+  {
+   "id": "problem",
+   "meaning": "المشكلة والخطر والتحذير problem warning danger mistake",
+   "icon": "26A0"
+  },
+  {
+   "id": "stress",
+   "meaning": "الضغط والتوتر والغضب stress pressure anger frustration",
+   "icon": "1F4A2"
+  },
+  {
+   "id": "explosion",
+   "meaning": "الانهيار والفوضى والانفجار chaos explosion overwhelm burnout",
+   "icon": "1F4A5"
+  },
+  {
+   "id": "brain",
+   "meaning": "العقل والتفكير والذكاء brain mind thinking smart",
+   "icon": "1F9E0"
+  },
+  {
+   "id": "heart",
+   "meaning": "الحب والرحمة واللطف love kindness compassion heart",
+   "icon": "2764"
+  },
+  {
+   "id": "broken_heart",
+   "meaning": "الحزن والألم وجلد الذات sadness pain heartbreak self blame",
+   "icon": "1F494"
+  },
+  {
+   "id": "growth",
+   "meaning": "النمو والتحسن والتقدم growth progress improvement chart up",
+   "icon": "1F4C8"
+  },
+  {
+   "id": "decline",
+   "meaning": "التراجع والخسارة والانخفاض decline loss going down",
+   "icon": "1F4C9"
+  },
+  {
+   "id": "money",
+   "meaning": "المال والراتب والربح money salary profit",
+   "icon": "1F4B0"
+  },
+  {
+   "id": "trophy",
+   "meaning": "النجاح والفوز والجائزة success win trophy achievement",
+   "icon": "1F3C6"
+  },
+  {
+   "id": "medal",
+   "meaning": "الإنجاز والتميز والمكافأة achievement medal reward excellence",
+   "icon": "1F3C5"
+  },
+  {
+   "id": "celebrate",
+   "meaning": "الاحتفال والفرحة بالإنجاز celebrate party joy",
+   "icon": "1F389"
+  },
+  {
+   "id": "rocket",
+   "meaning": "الانطلاق والسرعة والطموح launch rocket ambition fast start",
+   "icon": "1F680"
+  },
+  {
+   "id": "steps",
+   "meaning": "الخطوات الصغيرة والتقدم البطيء small steps footprints walking forward",
+   "icon": "1F463"
+  },
+  {
+   "id": "stairs",
+   "meaning": "الصعود والتدرج خطوة بخطوة step by step ladder climbing",
+   "icon": "1FA9C"
+  },
+  {
+   "id": "mountain",
+   "meaning": "التحدي الكبير والقمة challenge mountain summit",
+   "icon": "26F0"
+  },
+  {
+   "id": "water",
+   "meaning": "شرب الماء والصحة drink water hydration",
+   "icon": "1F4A7"
+  },
+  {
+   "id": "coffee",
+   "meaning": "القهوة والاستراحة coffee break tea",
+   "icon": "2615"
+  },
+  {
+   "id": "rest",
+   "meaning": "الراحة والاسترخاء والاستراحة rest relax break vacation",
+   "icon": "1F3D6"
+  },
+  {
+   "id": "health",
+   "meaning": "الصحة والرياضة والحركة health exercise sport movement",
+   "icon": "1F3C3"
+  },
+  {
+   "id": "apple",
+   "meaning": "الأكل الصحي والتغذية healthy food nutrition apple",
+   "icon": "1F34E"
+  },
+  {
+   "id": "book",
+   "meaning": "القراءة والتعلم والمعرفة reading learning book knowledge",
+   "icon": "1F4DA"
+  },
+  {
+   "id": "school",
+   "meaning": "الدراسة والتعليم والجامعة study education school",
+   "icon": "1F393"
+  },
+  {
+   "id": "pen",
+   "meaning": "الكتابة والتوقيع writing pen sign note",
+   "icon": "1F58A"
+  },
+  {
+   "id": "search",
+   "meaning": "البحث والتدقيق والنظرة الضيقة search magnifier look closely narrow view",
+   "icon": "1F50D"
+  },
+  {
+   "id": "key",
+   "meaning": "المفتاح والسر والحل key secret unlock",
+   "icon": "1F511"
+  },
+  {
+   "id": "lock",
+   "meaning": "الأمان والحماية والقفل security protection lock",
+   "icon": "1F512"
+  },
+  {
+   "id": "shield",
+   "meaning": "الحماية والدفاع protection defense shield",
+   "icon": "1F6E1"
+  },
+  {
+   "id": "gear",
+   "meaning": "العملية والنظام والإعدادات process system settings gear",
+   "icon": "2699"
+  },
+  {
+   "id": "tools",
+   "meaning": "الأدوات والإصلاح tools fix repair build",
+   "icon": "1F6E0"
+  },
+  {
+   "id": "building",
+   "meaning": "الشركة والمؤسسة والمكتب company organization office building",
+   "icon": "1F3E2"
+  },
+  {
+   "id": "home",
+   "meaning": "البيت والأسرة home house family",
+   "icon": "1F3E0"
+  },
+  {
+   "id": "mosque",
+   "meaning": "المسجد والصلاة mosque prayer",
+   "icon": "1F54C"
+  },
+  {
+   "id": "prayer",
+   "meaning": "الدعاء والإيمان prayer faith hands",
+   "icon": "1F932"
+  },
+  {
+   "id": "handshake",
+   "meaning": "الاتفاق والتعاون والشراكة agreement cooperation partnership handshake",
+   "icon": "1F91D"
+  },
+  {
+   "id": "thumbs_up",
+   "meaning": "الموافقة والتشجيع approval good job thumbs up",
+   "icon": "1F44D"
+  },
+  {
+   "id": "muscle",
+   "meaning": "القوة والإرادة والعزيمة strength willpower determination",
+   "icon": "1F4AA"
+  },
+  {
+   "id": "battery_low",
+   "meaning": "نفاد الطاقة والإرهاق low energy battery drained",
+   "icon": "1FAAB"
+  },
+  {
+   "id": "battery_full",
+   "meaning": "الطاقة الكاملة والنشاط full energy charged",
+   "icon": "1F50B"
+  },
+  {
+   "id": "plant",
+   "meaning": "النمو الشخصي والبداية الجديدة growth seedling new beginning",
+   "icon": "1F331"
+  },
+  {
+   "id": "tree",
+   "meaning": "الاستمرارية والثبات tree stability",
+   "icon": "1F333"
+  },
+  {
+   "id": "gift",
+   "meaning": "الهدية والعطاء gift giving",
+   "icon": "1F381"
+  },
+  {
+   "id": "star",
+   "meaning": "التميز والأفضل excellence star best",
+   "icon": "2B50"
+  },
+  {
+   "id": "light",
+   "meaning": "الأمل والنور hope light",
+   "icon": "1F56F"
+  },
+  {
+   "id": "compass",
+   "meaning": "الاتجاه والقرار direction decision compass",
+   "icon": "1F9ED"
+  },
+  {
+   "id": "map",
+   "meaning": "التخطيط والطريق plan route map",
+   "icon": "1F5FA"
+  },
+  {
+   "id": "chart",
+   "meaning": "البيانات والتقارير والتحليل data report analytics chart",
+   "icon": "1F4CA"
+  },
+  {
+   "id": "clipboard",
+   "meaning": "التقرير والمراجعة review report clipboard",
+   "icon": "1F4CB"
+  },
+  {
+   "id": "folder",
+   "meaning": "الملفات والتنظيم files organize folder",
+   "icon": "1F4C2"
+  },
+  {
+   "id": "email",
+   "meaning": "البريد الإلكتروني email",
+   "icon": "1F4E7"
+  },
+  {
+   "id": "camera",
+   "meaning": "الصورة والتصوير photo camera",
+   "icon": "1F4F7"
+  },
+  {
+   "id": "music",
+   "meaning": "الموسيقى والصوت music sound",
+   "icon": "1F3B5"
+  },
+  {
+   "id": "megaphone",
+   "meaning": "الإعلان والتسويق announcement marketing megaphone",
+   "icon": "1F4E3"
+  },
+  {
+   "id": "cart",
+   "meaning": "الشراء والتسوق shopping cart buy",
+   "icon": "1F6D2"
+  },
+  {
+   "id": "truck",
+   "meaning": "التوصيل والشحن delivery shipping truck",
+   "icon": "1F69A"
+  },
+  {
+   "id": "plane",
+   "meaning": "السفر والرحلة travel trip plane",
+   "icon": "2708"
+  },
+  {
+   "id": "car",
+   "meaning": "القيادة والمواصلات car driving commute",
+   "icon": "1F697"
+  },
+  {
+   "id": "dog",
+   "meaning": "الكلب والحيوان والرحمة بالحيوان dog animal kindness to animals",
+   "icon": "1F415"
+  },
+  {
+   "id": "cat",
+   "meaning": "القطة cat pet",
+   "icon": "1F408"
+  },
+  {
+   "id": "eye",
+   "meaning": "الرؤية والملاحظة vision observe eye",
+   "icon": "1F441"
+  },
+  {
+   "id": "ear",
+   "meaning": "الاستماع listening ear",
+   "icon": "1F442"
+  },
+  {
+   "id": "speech",
+   "meaning": "الكلام والقول speak say speech",
+   "icon": "1F5E3"
+  },
+  {
+   "id": "puzzle",
+   "meaning": "اللغز والحل المتكامل puzzle piece fit solution",
+   "icon": "1F9E9"
+  },
+  {
+   "id": "scale",
+   "meaning": "التوازن والعدل balance justice fairness",
+   "icon": "2696"
+  },
+  {
+   "id": "infinity",
+   "meaning": "الاستمرار بلا نهاية forever infinity",
+   "icon": "267E"
+  },
+  {
+   "id": "recycle",
+   "meaning": "التكرار والدورة repeat cycle loop recycle",
+   "icon": "267B"
+  },
+  {
+   "id": "hundred",
+   "meaning": "الكمال والتمام 100 percent perfect",
+   "icon": "1F4AF"
+  },
+  {
+   "id": "fire",
+   "meaning": "الحماس والشغف passion fire motivation",
+   "icon": "1F525"
+  },
+  {
+   "id": "snail",
+   "meaning": "البطء والتأجيل slow procrastination snail",
+   "icon": "1F40C"
+  },
+  {
+   "id": "bed",
+   "meaning": "السرير والنوم bed sleep rest",
+   "icon": "1F6CF"
+  },
+  {
+   "id": "medicine",
+   "meaning": "العلاج والدواء medicine treatment",
+   "icon": "1F48A"
+  },
+  {
+   "id": "doctor",
+   "meaning": "الطبيب والمستشفى doctor hospital health care",
+   "icon": "1FA7A"
+  },
+  {
+   "id": "id_card",
+   "meaning": "الموظف والهوية employee id card badge",
+   "icon": "1FAAA"
+  }
+ ]
+}

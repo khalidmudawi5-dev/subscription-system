@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="card">
+  <h2>مشروع جديد</h2>
+  <form id="newform">
+    <div class="row">
+      <div>
+        <label>1. الملف الصوتي (MP3 أو WAV)</label>
+        <input type="file" name="audio" accept=".mp3,.wav,audio/mpeg,audio/wav" required>
+      </div>
+      <div>
+        <label>اسم المشروع (اختياري)</label>
+        <input type="text" name="name" placeholder="مثلاً: productivity_ep1">
+      </div>
+    </div>
+    <div class="row">
+      <div>
+        <label>2. الهوية البصرية المحفوظة</label>
+        <select name="style">{% for s in styles %}<option value="{{ s }}">{{ s }}</option>{% endfor %}</select>
+      </div>
+      <div>
+        <label>3. أبعاد الفيديو</label>
+        <select name="size">{% for k, v in sizes.items() %}<option value="{{ k }}">{{ k }} — {{ v }}</option>{% endfor %}</select>
+      </div>
+    </div>
+    <p class="muted">الصوت الأصلي يبقى كما هو (تُضبط درجة الصوت فقط إلى -16 LUFS). 24 إطاراً في الثانية. بدون موسيقى.</p>
+    <button type="submit" class="orange" id="startbtn">4. ابدأ الإنتاج</button>
+    <span id="upmsg" class="muted"></span>
+  </form>
+</div>
+
+<div class="card">
+  <h2>المشاريع</h2>
+  {% if projects %}
+  <table>
+    <tr><th>المشروع</th><th>الحالة</th><th>الأبعاد</th><th>المدة</th><th>المشاهد</th><th></th></tr>
+    {% for p in projects %}
+    <tr>
+      <td><a href="/p/{{ p.name }}">{{ p.name }}</a></td>
+      <td><span class="status {{ p.status }}">{{ p.status }}</span></td>
+      <td>{{ p.width }}×{{ p.height }}</td>
+      <td>{{ (p.duration or 0)|round(1) }} ث</td>
+      <td>{{ p.scenes or "-" }}</td>
+      <td><a class="btn secondary" href="/p/{{ p.name }}">فتح</a></td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}<p class="muted">لا توجد مشاريع بعد.</p>{% endif %}
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+document.getElementById("newform").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const btn = document.getElementById("startbtn"), msg = document.getElementById("upmsg");
+  btn.disabled = true; msg.textContent = "جارٍ رفع الملف…";
+  const r = await fetch("/api/projects", {method: "POST", body: new FormData(ev.target)});
+  if (!r.ok) { msg.textContent = "خطأ: " + (await r.text()).slice(0, 200); btn.disabled = false; return; }
+  const j = await r.json();
+  location.href = "/p/" + encodeURIComponent(j.project);
+});
+</script>
+{% endblock %}

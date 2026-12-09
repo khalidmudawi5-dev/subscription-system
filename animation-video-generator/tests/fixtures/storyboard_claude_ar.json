@@ -1,0 +1,180 @@
+{
+ "version": 2,
+ "director": "claude",
+ "duration": 66.952,
+ "language": "ar",
+ "scenes": [
+  {
+   "id": 1,
+   "start": 0.0,
+   "end": 23.33,
+   "title": {
+    "text": "يومك يمر بسرعة"
+   },
+   "emotion": "tired",
+   "hero": {
+    "show": true,
+    "pose": "MediumWB",
+    "face": "Tired"
+   },
+   "items": [
+    {
+     "quote": "يومك يمر بسرعة",
+     "label": "الوقت يمضي",
+     "concept": "time",
+     "visual": "alarm clock"
+    },
+    {
+     "quote": "وتفتح هاتفك",
+     "label": "الهاتف أولاً",
+     "concept": "phone",
+     "visual": "smartphone"
+    },
+    {
+     "quote": "في الرسائل والإشعارات",
+     "label": "سيل الإشعارات",
+     "concept": "notifications",
+     "visual": "notification bell"
+    },
+    {
+     "quote": "نصف اليوم قد انتهى",
+     "label": "ضاع نصف اليوم",
+     "concept": "hourglass",
+     "visual": "hourglass running out"
+    },
+    {
+     "quote": "في طريقة إدارته",
+     "label": "إدارة الوقت",
+     "concept": "calendar",
+     "visual": "calendar planner"
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "start": 23.33,
+   "end": 39.03,
+   "title": {
+    "text": "خطة الصباح"
+   },
+   "emotion": "explaining",
+   "hero": {
+    "show": true,
+    "pose": "PointingFingerWB",
+    "face": "Explaining"
+   },
+   "items": [
+    {
+     "quote": "اكتب كل صباح",
+     "label": "اكتب خطتك",
+     "concept": "tasks",
+     "visual": "notepad and pencil"
+    },
+    {
+     "quote": "ثلاث مهام فقط",
+     "label": "ثلاث مهام",
+     "concept": "three",
+     "visual": "number three"
+    },
+    {
+     "quote": "وابدأ بأهمها",
+     "label": "الأهم أولاً",
+     "concept": "priority",
+     "visual": "priority first"
+    },
+    {
+     "quote": "ساعة كاملة للتركيز",
+     "label": "ساعة تركيز",
+     "concept": "target",
+     "visual": "target bullseye"
+    },
+    {
+     "quote": "وأغلق فيها الإشعارات",
+     "label": "أغلق الإشعارات",
+     "concept": "mute",
+     "visual": "muted bell"
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "start": 39.03,
+   "end": 50.05,
+   "title": {
+    "text": "الراحة جزء من الإنتاجية"
+   },
+   "emotion": "calm",
+   "hero": {
+    "show": true,
+    "pose": "EasingWB",
+    "face": "Calm"
+   },
+   "items": [
+    {
+     "quote": "أن الراحة جزء",
+     "label": "الراحة",
+     "concept": "rest",
+     "visual": "person resting"
+    },
+    {
+     "quote": "استراحة قصيرة كل ساعتين",
+     "label": "استراحة قصيرة",
+     "concept": "coffee",
+     "visual": "cup of coffee"
+    },
+    {
+     "quote": "واشرب الماء",
+     "label": "اشرب الماء",
+     "concept": "water",
+     "visual": "glass of water"
+    },
+    {
+     "quote": "وتحرك قليلاً",
+     "label": "تحرك قليلاً",
+     "concept": "steps",
+     "visual": "walking footprints"
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "start": 50.05,
+   "end": 66.952,
+   "title": {
+    "text": "اعمل بذكاء"
+   },
+   "emotion": "happy",
+   "hero": {
+    "show": true,
+    "pose": "WalkingWB",
+    "face": "SmileBig"
+   },
+   "items": [
+    {
+     "quote": "نهاية اليوم راجع",
+     "label": "راجع يومك",
+     "concept": "clipboard",
+     "visual": "clipboard checklist"
+    },
+    {
+     "quote": "واحتفل بالخطوات الصغيرة",
+     "label": "احتفل بإنجازك",
+     "concept": "celebrate",
+     "visual": "party popper"
+    },
+    {
+     "quote": "تقربك من هدفك",
+     "label": "هدفك أقرب",
+     "concept": "goal_flag",
+     "visual": "finish flag"
+    },
+    {
+     "quote": "أن تعمل بذكاء",
+     "label": "العمل بذكاء",
+     "concept": "brain",
+     "visual": "brain"
+    }
+   ]
+  }
+ ]
+}

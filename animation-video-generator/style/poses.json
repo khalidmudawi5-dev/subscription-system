@@ -1,0 +1,291 @@
+{
+ "BlazerPantsWB": {
+  "view_box": "-106 38 1104 2880",
+  "kind": "standing",
+  "seeds": {
+   "skin": [
+    [
+     478,
+     566
+    ],
+    [
+     328,
+     1376
+    ],
+    [
+     862,
+     1516
+    ]
+   ],
+   "shirt": [
+    [
+     556,
+     876
+    ]
+   ]
+  }
+ },
+ "PointingFingerWB": {
+  "view_box": "-46 38 1356 2660",
+  "kind": "standing",
+  "seeds": {
+   "skin": [
+    [
+     470,
+     592
+    ],
+    [
+     128,
+     1428
+    ],
+    [
+     1184,
+     727
+    ]
+   ]
+  }
+ },
+ "CrossedArmsWB": {
+  "view_box": "-230 38 1128 2924",
+  "kind": "standing",
+  "seeds": {
+   "skin": [
+    [
+     436,
+     564
+    ]
+   ]
+  }
+ },
+ "RestingWB": {
+  "view_box": "-26 38 1336 2932",
+  "kind": "standing",
+  "seeds": {
+   "skin": [
+    [
+     468,
+     590
+    ],
+    [
+     408,
+     1442
+    ],
+    [
+     798,
+     1492
+    ]
+   ]
+  }
+ },
+ "WalkingWB": {
+  "view_box": "-114 38 1092 2900",
+  "kind": "standing",
+  "seeds": {
+   "skin": [
+    [
+     464,
+     558
+    ],
+    [
+     186,
+     1228
+    ],
+    [
+     738,
+     1044
+    ]
+   ]
+  }
+ },
+ "EasingWB": {
+  "view_box": "-222 38 1136 2936",
+  "kind": "standing",
+  "seeds": {
+   "skin": [
+    [
+     476,
+     586
+    ],
+    [
+     206,
+     1398
+    ],
+    [
+     844,
+     1248
+    ]
+   ],
+   "shirt": [
+    [
+     492,
+     1002
+    ]
+   ]
+  }
+ },
+ "ShirtPantsWB": {
+  "view_box": "14 38 952 2988",
+  "kind": "standing",
+  "seeds": {
+   "skin": [
+    [
+     480,
+     534
+    ],
+    [
+     232,
+     1600
+    ],
+    [
+     864,
+     1562
+    ]
+   ]
+  }
+ },
+ "MediumWB": {
+  "view_box": "-318 38 1384 1884",
+  "kind": "sitting",
+  "seeds": {
+   "skin": [
+    [
+     435,
+     558
+    ],
+    [
+     27,
+     860
+    ],
+    [
+     719,
+     1015
+    ]
+   ],
+   "shoes": [
+    [
+     57,
+     1754
+    ],
+    [
+     349,
+     1600
+    ],
+    [
+     60,
+     1855
+    ]
+   ]
+  }
+ },
+ "ClosedLegWB": {
+  "view_box": "-34 38 1408 2016",
+  "kind": "sitting",
+  "seeds": {
+   "skin": [
+    [
+     471,
+     607
+    ],
+    [
+     928,
+     1181
+    ]
+   ],
+   "shoes": [
+    [
+     1028,
+     1914
+    ],
+    [
+     1192,
+     1870
+    ]
+   ],
+   "shirt": [
+    [
+     515,
+     771
+    ],
+    [
+     557,
+     882
+    ],
+    [
+     565,
+     989
+    ]
+   ]
+  }
+ },
+ "HandsBackWB": {
+  "view_box": "-118 38 1316 1860",
+  "kind": "sitting",
+  "seeds": {
+   "skin": [
+    [
+     458,
+     574
+    ],
+    [
+     128,
+     1206
+    ],
+    [
+     766,
+     1062
+    ]
+   ],
+   "shoes": [
+    [
+     168,
+     1598
+    ]
+   ]
+  }
+ },
+ "ShirtWB": {
+  "view_box": "14 38 952 2984",
+  "kind": "standing",
+  "seeds": {}
+ },
+ "BlazerPantsBW": {
+  "view_box": "-106 38 1104 2880",
+  "kind": "standing",
+  "seeds": {}
+ },
+ "WalkingFilled": {
+  "view_box": "-114 38 1092 2900",
+  "kind": "standing",
+  "seeds": {}
+ },
+ "CrossedArmsBW": {
+  "view_box": "-242 38 1148 2924",
+  "kind": "standing",
+  "seeds": {}
+ },
+ "PointingFingerBW": {
+  "view_box": "-46 38 1360 2660",
+  "kind": "standing",
+  "seeds": {}
+ },
+ "MediumBW": {
+  "view_box": "-318 38 1384 1884",
+  "kind": "sitting",
+  "seeds": {}
+ },
+ "ClosedLegBW": {
+  "view_box": "-34 38 1408 2016",
+  "kind": "sitting",
+  "seeds": {}
+ },
+ "RestingBW": {
+  "view_box": "-26 38 1336 2932",
+  "kind": "standing",
+  "seeds": {}
+ },
+ "EasingBW": {
+  "view_box": "-222 38 1136 2936",
+  "kind": "standing",
+  "seeds": {}
+ }
+}

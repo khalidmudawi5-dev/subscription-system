@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "animation-video-generator storyboard",
+  "type": "object",
+  "required": ["scenes", "duration"],
+  "properties": {
+    "version": {"type": "integer"},
+    "director": {"enum": ["claude", "heuristic", "llm", "user"]},
+    "duration": {"type": "number", "minimum": 0},
+    "language": {"type": ["string", "null"]},
+    "scenes": {
+      "type": "array", "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "start", "end", "title", "items"],
+        "properties": {
+          "id": {"type": "integer", "minimum": 1},
+          "start": {"type": "number", "minimum": 0},
+          "end": {"type": "number"},
+          "text": {"type": "string"},
+          "title": {"type": "object", "required": ["text"], "properties": {"text": {"type": "string"}}},
+          "emotion": {"enum": ["worried", "tired", "thinking", "explaining", "happy", "calm"]},
+          "hero": {"type": "object", "properties": {
+            "show": {"type": "boolean"}, "pose": {"type": "string"}, "face": {"type": "string"}}},
+          "items": {
+            "type": "array", "maxItems": 6,
+            "items": {
+              "type": "object",
+              "required": ["label"],
+              "properties": {
+                "at": {"type": "number"},
+                "quote": {"type": "string", "description": "exact spoken words; resolves to `at`"},
+                "quote_match": {"type": "number"},
+                "label": {"type": "string"},
+                "concept": {"type": "string"},
+                "visual": {"type": "string", "description": "English description of the object to draw"},
+                "icon": {"type": "string", "pattern": "^[0-9A-F-]+$", "description": "OpenMoji hexcode"},
+                "sentence_ids": {"type": "array", "items": {"type": "integer"}},
+                "alternatives": {"type": "array", "items": {"type": "object",
+                  "properties": {"icon": {"type": "string"}, "concept": {"type": "string"}}}}
+              },
+              "anyOf": [{"required": ["at"]}, {"required": ["quote"]}]
+            }
+          }
+        }
+      }
+    }
+  }
+}

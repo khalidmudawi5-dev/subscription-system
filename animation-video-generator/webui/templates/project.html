@@ -1,0 +1,200 @@
+{% extends "base.html" %}
+{% block title %}{{ meta.name }} — مولّد فيديو السبورة{% endblock %}
+{% block body %}
+<div class="card">
+  <h2>{{ meta.name }} <span class="status {{ meta.status }}" id="status">{{ meta.status }}</span></h2>
+  <div class="muted">
+    {{ meta.width }}×{{ meta.height }} · {{ meta.fps }} fps · الهوية: {{ meta.style }}
+    {% if meta.duration %} · {{ meta.duration|round(1) }} ثانية{% endif %}
+    {% if meta.language %} · اللغة: {{ meta.language }}{% endif %}
+    {% if sb %} · المخرج: {{ "نموذج لغوي محلي" if sb.director == "llm" else "قواعد تلقائية" }}{% endif %}
+  </div>
+  <div id="jobbox">
+    <div><b id="joblabel"></b> <span id="jobpct"></span></div>
+    <div class="progress"><div id="jobbar"></div></div>
+    <div class="err" id="joberr"></div>
+  </div>
+</div>
+
+{% if sb %}
+<div class="card">
+  <h2>مراجعة المحتوى قبل الإنتاج {% if approved %}<span class="status exported">معتمد</span>{% else %}<span class="status error">غير معتمد</span>{% endif %}</h2>
+  {% if qa %}
+    <p class="muted">{{ qa.stats.scenes }} مشاهد · {{ qa.stats["items"] }} رسمة · آخر فحص {{ qa.checked }}
+      {% if qa.reviewer %} · اعتمدها: {{ qa.reviewer }}{% endif %}</p>
+    {% for e in qa.errors %}<div class="err" style="direction:rtl;text-align:right">⛔ {{ e }}</div>{% endfor %}
+    {% for w in qa.warnings %}<div class="muted">⚠️ {{ w }}</div>{% endfor %}
+    {% if not qa.errors and not qa.warnings %}<div class="muted">✅ لا ملاحظات.</div>{% endif %}
+  {% endif %}
+  <p class="muted">راجع العناوين والتسميات والرسومات وتوقيتها في المشاهد أدناه وعدّلها، ثم اعتمد المحتوى ليبدأ الإنتاج.</p>
+  <button class="orange" onclick="approveContent()" {% if qa and qa.errors %}disabled{% endif %}>
+    {% if meta.final %}اعتماد وإعادة إنتاج الفيديو{% else %}اعتماد المحتوى وبدء إنتاج الفيديو{% endif %}</button>
+</div>
+{% endif %}
+
+{% if meta.final %}
+<div class="card final">
+  <h2>7. الفيديو النهائي</h2>
+  <video controls preload="metadata" src="/files/{{ meta.name }}/final.mp4?v={{ meta.exported }}"></video>
+  <a class="btn orange" href="/files/{{ meta.name }}/final.mp4" download="{{ meta.name }}.mp4">تنزيل MP4</a>
+  <a class="btn secondary" href="/files/{{ meta.name }}/storyboard.json" target="_blank">storyboard.json</a>
+  <a class="btn secondary" href="/files/{{ meta.name }}/CREDITS.md" target="_blank">حقوق الأصول</a>
+  <p class="muted">عند النشر: أضف سطر نسب أيقونات OpenMoji (CC BY-SA 4.0) في وصف الفيديو.</p>
+</div>
+{% endif %}
+
+<div class="card">
+  <h2>إعدادات المشروع</h2>
+  <div class="row">
+    <div><label>الهوية البصرية</label>
+      <select id="set_style">{% for s in styles %}<option {% if s == meta.style %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></div>
+    <div><label>الأبعاد</label>
+      <select id="set_size">{% for k, v in sizes.items() %}<option value="{{ k }}" {% if k == meta.width|string ~ 'x' ~ meta.height|string %}selected{% endif %}>{{ k }} — {{ v }}</option>{% endfor %}</select></div>
+  </div>
+  <p>
+    <button class="secondary" onclick="applySettings()">تطبيق وإعادة إنتاج كل المشاهد</button>
+    <button class="secondary" onclick="replan()">إعادة إعداد المسودة التلقائية</button>
+  </p>
+</div>
+
+{% if sb %}
+<h2>5–6. المشاهد ({{ sb.scenes|length }})</h2>
+<div class="scenes">
+{% for sc in sb.scenes %}
+  <div class="card scene" id="scene{{ sc.id }}" data-id="{{ sc.id }}">
+    <div>
+      <h3>المشهد {{ sc.id }} <span class="muted">{{ "%.1f"|format(sc.start) }} → {{ "%.1f"|format(sc.end) }} ث</span></h3>
+      <video controls preload="none" poster="/files/{{ meta.name }}/scenes/scene_{{ '%02d'|format(sc.id) }}/thumb.png?v={{ meta.exported }}"
+             src="/files/{{ meta.name }}/scenes/scene_{{ '%02d'|format(sc.id) }}/scene.mp4?v={{ meta.exported }}"></video>
+      <div class="text">{{ sc.text }}</div>
+    </div>
+    <div>
+      <label>العنوان</label>
+      <input type="text" class="f-title" value="{{ sc.title.text }}">
+      <div class="row">
+        <div><label>وضعية الشخصية</label>
+          <select class="f-pose">{% for p in poses %}<option {% if p == sc.hero.pose %}selected{% endif %}>{{ p }}</option>{% endfor %}</select></div>
+        <div><label>تعبير الوجه</label>
+          <select class="f-face">{% for f in faces %}<option {% if f == sc.hero.face %}selected{% endif %}>{{ f }}</option>{% endfor %}</select></div>
+        <div><label>إظهار الشخصية</label>
+          <select class="f-show"><option value="1" {% if sc.hero.show %}selected{% endif %}>نعم</option><option value="0" {% if not sc.hero.show %}selected{% endif %}>لا</option></select></div>
+      </div>
+      <label>الرسومات (بترتيب ظهورها مع الكلام)</label>
+      <div class="items">
+      {% for it in sc["items"] %}
+        <div class="item" data-icon="{{ it.icon }}">
+          <img class="ic" src="/icon/{{ it.icon }}.svg" title="{{ it.concept }}">
+          <input type="text" class="f-label" value="{{ it.label }}" title="التسمية">
+          <div>
+            <div class="icons">
+              <img class="sel" src="/icon/{{ it.icon }}.svg" data-hex="{{ it.icon }}" title="{{ it.concept }}">
+              {% for a in it.alternatives %}<img src="/icon/{{ a.icon }}.svg" data-hex="{{ a.icon }}" title="{{ a.concept }}">{% endfor %}
+            </div>
+            <input type="text" class="f-search" placeholder="ابحث عن رسمة أخرى… (عربي أو English)">
+          </div>
+          <input type="number" class="f-at" step="0.1" value="{{ '%.1f'|format(it.at) }}" title="وقت الظهور (ثانية)">
+        </div>
+      {% endfor %}
+      </div>
+      <p><button class="orange" onclick="saveScene({{ sc.id }})">{% if meta.final %}حفظ وإعادة إنتاج هذا المشهد فقط{% else %}حفظ تعديلات المشهد{% endif %}</button></p>
+    </div>
+  </div>
+{% endfor %}
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+const NAME = {{ meta.name|tojson }};
+let wasRunning = false;
+async function poll() {
+  const r = await fetch("/api/job/" + encodeURIComponent(NAME));
+  const j = await r.json();
+  const box = document.getElementById("jobbox"), job = j.job;
+  document.getElementById("status").textContent = j.meta.status || "";
+  if (job.state === "running") {
+    wasRunning = true;
+    box.classList.add("on");
+    document.getElementById("joblabel").textContent = job.label + "…";
+    document.getElementById("jobpct").textContent = Math.round(job.progress * 100) + "%";
+    document.getElementById("jobbar").style.width = (job.progress * 100) + "%";
+    document.querySelectorAll("button").forEach(b => b.disabled = true);
+  } else if (job.state === "error") {
+    box.classList.add("on");
+    document.getElementById("joblabel").textContent = "فشل: " + job.label;
+    document.getElementById("joberr").textContent = job.error + "\n" + (job.trace || "");
+    document.querySelectorAll("button").forEach(b => b.disabled = false);
+  } else {
+    if (wasRunning) { location.reload(); return; }
+    document.querySelectorAll("button").forEach(b => b.disabled = false);
+  }
+  setTimeout(poll, job.state === "running" ? 1500 : 5000);
+}
+poll();
+
+document.querySelectorAll(".icons").forEach(bindIcons);
+function bindIcons(box) {
+  box.addEventListener("click", (ev) => {
+    if (ev.target.tagName !== "IMG") return;
+    box.querySelectorAll("img").forEach(i => i.classList.remove("sel"));
+    ev.target.classList.add("sel");
+    const item = box.closest(".item");
+    item.dataset.icon = ev.target.dataset.hex;
+    item.querySelector("img.ic").src = ev.target.src;
+  });
+}
+document.querySelectorAll(".f-search").forEach(inp => {
+  inp.addEventListener("keydown", async (ev) => {
+    if (ev.key !== "Enter") return;
+    ev.preventDefault();
+    const r = await fetch("/api/icons?q=" + encodeURIComponent(inp.value));
+    const res = await r.json();
+    const box = inp.parentElement.querySelector(".icons");
+    const cur = box.querySelector("img.sel");
+    box.innerHTML = "";
+    if (cur) box.appendChild(cur);
+    res.forEach(x => {
+      if (cur && x.hex === cur.dataset.hex) return;
+      const im = document.createElement("img");
+      im.src = "/icon/" + x.hex + ".svg"; im.dataset.hex = x.hex; im.title = x.name;
+      box.appendChild(im);
+    });
+  });
+});
+
+async function saveScene(id) {
+  const el = document.getElementById("scene" + id);
+  const data = {
+    title: el.querySelector(".f-title").value,
+    hero: {pose: el.querySelector(".f-pose").value, face: el.querySelector(".f-face").value,
+           show: el.querySelector(".f-show").value === "1"},
+    items: [...el.querySelectorAll(".item")].map(it => ({
+      label: it.querySelector(".f-label").value, icon: it.dataset.icon,
+      at: parseFloat(it.querySelector(".f-at").value)}))
+  };
+  const r = await fetch("/api/p/" + encodeURIComponent(NAME) + "/scene/" + id,
+    {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(data)});
+  const j = await r.json();
+  if (!j.ok) { alert("لم يُحفظ — أخطاء في المحتوى:\n" + (j.errors || []).join("\n")); return; }
+  if (j.rendered) poll(); else location.reload();
+}
+async function approveContent() {
+  const r = await fetch("/api/p/" + encodeURIComponent(NAME) + "/approve", {method: "POST",
+    headers: {"Content-Type": "application/json"}, body: "{}"});
+  const j = await r.json();
+  if (!j.ok) { alert("لا يمكن الاعتماد:\n" + (j.errors || []).join("\n")); return; }
+  poll();
+}
+async function applySettings() {
+  await postJSON("/api/p/" + encodeURIComponent(NAME) + "/settings",
+                 {style: document.getElementById("set_style").value, size: document.getElementById("set_size").value});
+  poll();
+}
+async function replan() {
+  if (!confirm("سيُعاد تقسيم المشاهد واختيار العناوين والرسومات، وستُفقد تعديلاتك اليدوية. متابعة؟")) return;
+  await postJSON("/api/p/" + encodeURIComponent(NAME) + "/replan", {});
+  poll();
+}
+</script>
+{% endblock %}

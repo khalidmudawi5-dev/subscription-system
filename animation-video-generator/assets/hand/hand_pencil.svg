@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1300 1700" width="1300" height="1700">
+  <!-- Original artwork for the animation-video-generator: right hand holding a natural wood pencil.
+       Pencil graphite tip is at (40,40). The hand is designed in a 700x800 box; the forearm continues to the bottom-right far enough to
+       always leave the video frame (no visible cut end). -->
+  <defs>
+    <linearGradient id="skin" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#F4D2B3"/>
+      <stop offset="0.55" stop-color="#EBBF9B"/>
+      <stop offset="1" stop-color="#D9A27F"/>
+    </linearGradient>
+    <linearGradient id="skinDark" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#E7B693"/>
+      <stop offset="1" stop-color="#C98E6C"/>
+    </linearGradient>
+    <linearGradient id="arm" gradientUnits="userSpaceOnUse" x1="330" y1="380" x2="760" y2="700">
+      <stop offset="0" stop-color="#EDC4A2"/>
+      <stop offset="0.6" stop-color="#E2B08C"/>
+      <stop offset="1" stop-color="#CF9874"/>
+    </linearGradient>
+    <linearGradient id="wood" x1="0" y1="0" x2="1" y2="-1">
+      <stop offset="0" stop-color="#C99A66"/>
+      <stop offset="0.45" stop-color="#EBCB9C"/>
+      <stop offset="0.6" stop-color="#F3DAB3"/>
+      <stop offset="1" stop-color="#D4AA78"/>
+    </linearGradient>
+    <linearGradient id="cone" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#E6C9A6"/>
+      <stop offset="1" stop-color="#C9A07A"/>
+    </linearGradient>
+    <radialGradient id="nail" cx="0.4" cy="0.35" r="0.7">
+      <stop offset="0" stop-color="#FBE6DA"/>
+      <stop offset="1" stop-color="#E9BFA9"/>
+    </radialGradient>
+  </defs>
+
+  <!-- forearm -->
+  <path d="M300 400 C 360 500, 450 640, 520 800 C 600 1000, 740 1380, 860 1700 L 1270 1700 C 1080 1360, 880 880, 700 610 C 610 500, 540 410, 470 320 C 420 330, 340 360, 300 400 Z" fill="url(#arm)"/>
+  <path d="M470 320 C 540 410, 610 500, 700 610 C 880 880, 1080 1360, 1270 1700" stroke="#C88F6C" stroke-width="3" fill="none" opacity="0.45"/>
+  <path d="M300 400 C 360 500, 450 640, 520 800 C 600 1000, 740 1380, 860 1700" stroke="#C88F6C" stroke-width="2.5" fill="none" opacity="0.35"/>
+
+
+  <!-- back of the hand / palm mass -->
+  <path d="M205 228 C 235 190, 300 175, 352 198 C 405 222, 440 270, 470 330
+           C 490 372, 470 420, 430 440 C 385 462, 335 450, 300 420
+           C 260 385, 220 330, 200 290 C 192 270, 193 245, 205 228 Z" fill="url(#skin)"/>
+  <!-- ring & little finger curled under (darker) -->
+  <path d="M250 330 C 235 360, 240 395, 275 410 C 305 422, 330 405, 330 380 C 320 360, 290 340, 250 330 Z" fill="url(#skinDark)"/>
+  <path d="M300 395 C 300 420, 320 445, 350 447" stroke="#B67B5B" stroke-width="2.5" fill="none" opacity="0.6"/>
+
+  <!-- pencil body (behind the fingers) -->
+  <g>
+    <path d="M86 92 L 108 70 L 392 354 L 370 376 Z" fill="url(#wood)"/>
+    <path d="M97 81 L 381 365" stroke="#B9895A" stroke-width="2" opacity="0.6"/>
+    <path d="M104 74 L 388 358" stroke="#FFF3DC" stroke-width="2" opacity="0.7"/>
+    <!-- sharpened cone -->
+    <path d="M40 40 L 108 70 L 86 92 Z" fill="url(#cone)"/>
+    <path d="M86 92 Q 97 78 108 70" stroke="#B98B5F" stroke-width="2" fill="none"/>
+    <!-- graphite -->
+    <path d="M40 40 L 62 50 L 50 62 Z" fill="#3B3B3D"/>
+    <path d="M40 40 L 55 47" stroke="#7A7A7E" stroke-width="1.5"/>
+  </g>
+  <path d="M370 376 L 392 354 L 398 362 L 378 382 Z" fill="#E3C49B"/>
+  <!-- middle finger supporting the pencil from below -->
+  <path d="M168 208 C 160 196, 168 182, 184 182 C 214 184, 250 200, 268 226
+           C 280 244, 268 262, 248 258 C 224 252, 190 232, 168 208 Z" fill="url(#skinDark)" stroke="#B98163" stroke-width="1.8" stroke-opacity="0.55"/>
+  <path d="M176 186 C 170 192, 170 202, 178 210" stroke="#C48A69" stroke-width="2" fill="none"/>
+
+  <!-- thumb: from the palm, pressing the pencil from the lower-left side -->
+  <path d="M300 300 C 262 300, 220 286, 190 262 C 168 246, 150 230, 142 214
+           C 136 202, 142 190, 156 190 C 172 190, 186 200, 200 210
+           C 226 228, 262 240, 296 246 C 318 252, 326 296, 300 300 Z" fill="url(#skin)" stroke="#B98163" stroke-width="1.8" stroke-opacity="0.55"/>
+  <path d="M146 196 C 140 204, 142 214, 150 220 C 158 214, 160 202, 156 194 Z" fill="url(#nail)"/>
+  <path d="M220 262 C 240 272, 262 278, 286 280" stroke="#C68C6A" stroke-width="2.5" fill="none" opacity="0.7"/>
+
+  <!-- index finger lying on top of the pencil -->
+  <path d="M120 150 C 114 138, 122 124, 136 124 C 160 126, 190 140, 222 160
+           C 262 184, 300 196, 340 210 C 362 218, 360 252, 336 254
+           C 300 258, 258 240, 222 218 C 186 196, 150 176, 128 164 C 122 160, 120 156, 120 150 Z" fill="url(#skin)" stroke="#B98163" stroke-width="1.8" stroke-opacity="0.55"/>
+  <!-- index nail -->
+  <path d="M123 146 C 121 136, 128 129, 138 131 C 148 134, 152 142, 148 150 C 140 154, 128 154, 123 146 Z" fill="url(#nail)"/>
+  <path d="M126 140 C 130 135, 138 134, 144 138" stroke="#FFFFFF" stroke-width="2" fill="none" opacity="0.7"/>
+  <!-- knuckle creases -->
+  <path d="M196 158 C 200 168, 198 178, 192 184" stroke="#C68C6A" stroke-width="2.5" fill="none" opacity="0.8"/>
+  <path d="M262 186 C 268 196, 266 208, 258 214" stroke="#C68C6A" stroke-width="2.5" fill="none" opacity="0.8"/>
+  <path d="M310 208 C 318 214, 322 226, 318 236" stroke="#C68C6A" stroke-width="2" fill="none" opacity="0.6"/>
+
+  <!-- tendons / highlights on back of hand -->
+  <path d="M345 225 C 380 250, 410 290, 430 330" stroke="#F8DCC4" stroke-width="5" fill="none" opacity="0.55"/>
+  <path d="M330 250 C 360 285, 385 320, 400 360" stroke="#F8DCC4" stroke-width="4" fill="none" opacity="0.4"/>
+  <!-- knuckle bumps -->
+  <path d="M340 206 C 350 200, 366 202, 372 212" stroke="#D49B78" stroke-width="2.5" fill="none" opacity="0.7"/>
+  <path d="M372 226 C 384 222, 398 226, 402 236" stroke="#D49B78" stroke-width="2.5" fill="none" opacity="0.6"/>
+
+  <!-- soft outline to separate hand from drawings -->
+  <path d="M205 228 C 235 190, 300 175, 352 198 C 405 222, 440 270, 470 330 C 490 372, 470 420, 430 440"
+        stroke="#B98163" stroke-width="2" fill="none" opacity="0.5"/>
+</svg>

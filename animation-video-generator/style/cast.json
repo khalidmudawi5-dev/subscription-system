@@ -1,0 +1,15 @@
+{
+  "_doc": "Recurring characters. Colours are palette.json keys. The hero keeps hair/beard/outfit in every scene; only pose + face change.",
+  "hero": {
+    "hair": "ShortCurly", "facialHair": "Full",
+    "colors": {"skin": "skin", "hair": "hair_orange", "beard": "hair_orange", "top": "suit_gray",
+               "shirt": "card_white", "bottom": "suit_gray_shade", "shoes": "shoes", "ink": "outline"},
+    "outfit": {"standing_default": "BlazerPantsWB", "sitting_default": "MediumWB"}
+  },
+  "extras": [
+    {"hair": "Long", "facialHair": "None", "colors": {"skin": "skin", "hair": "brown_clothes", "top": "greige_clothes", "shirt": "card_white", "bottom": "brown_clothes_alt", "shoes": "shoes", "ink": "outline"}},
+    {"hair": "Bun", "facialHair": "None", "colors": {"skin": "skin_shade", "hair": "outline", "top": "blue", "shirt": "card_white", "bottom": "greige_clothes", "shoes": "shoes", "ink": "outline"}},
+    {"hair": "ShortVolumed", "facialHair": "Goatee", "colors": {"skin": "skin_shade", "hair": "outline", "beard": "outline", "top": "brown_clothes", "shirt": "card_white", "bottom": "suit_gray", "shoes": "shoes", "ink": "outline"}},
+    {"hair": "Hijab", "facialHair": "None", "colors": {"skin": "skin", "hair": "greige_clothes", "top": "greige_clothes_light", "shirt": "card_white", "bottom": "brown_clothes", "shoes": "shoes", "ink": "outline"}}
+  ]
+}

@@ -1,0 +1,9 @@
+tools/peeps/node_modules/
+vendor/openmoji/color/
+vendor/openmoji/openmoji.json
+projects/*/
+!projects/.gitkeep
+cache/
+__pycache__/
+*.pyc
+dist/
