@@ -7,6 +7,7 @@
   @font-face { font-family: Tajawal; font-weight: 500; src: url(fonts/tajawal-arabic-500-normal.woff2) format('woff2'); }
   @font-face { font-family: Tajawal; font-weight: 700; src: url(fonts/tajawal-arabic-700-normal.woff2) format('woff2'); }
   @font-face { font-family: Tajawal; font-weight: 500; src: url(fonts/tajawal-latin-500-normal.woff2) format('woff2'); unicode-range: U+0000-00FF; }
+  @font-face { font-family: Tajawal; font-weight: 700; src: url(fonts/tajawal-latin-700-normal.woff2) format('woff2'); unicode-range: U+0000-00FF; }
   @font-face { font-family: Tajawal; font-weight: 800; src: url(fonts/tajawal-arabic-800-normal.woff2) format('woff2'); }
   html,body{margin:0;background:#000;overflow:hidden}
   canvas{display:block}
@@ -39,7 +40,7 @@ function col(h, sat = 1, a = 1) {
   const R = lerp(l, r, sat), G = lerp(l, g, sat), B = lerp(l, b, sat);
   return `rgba(${R | 0},${G | 0},${B | 0},${a})`;
 }
-function mix(h1, h2, t) { const a = hex(h1), b = hex(h2); return `rgb(${lerp(a[0], b[0], t) | 0},${lerp(a[1], b[1], t) | 0},${lerp(a[2], b[2], t) | 0})`; }
+function mix(h1, h2, t) { const a = hex(h1), b = hex(h2); return '#' + [0, 1, 2].map(i => (lerp(a[i], b[i], t) | 0).toString(16).padStart(2, '0')).join(''); } // returns hex so results can be mixed again
 
 const P = { red: '#FF6B6B', yel: '#FFD166', grn: '#06D6A0', cyan: '#4CC9F0', pur: '#9B5DE5', pink: '#F15BB5', org: '#FF9F43', sky: '#8ED1FC', navy: '#14182B', gold: '#FFC857' };
 
@@ -147,21 +148,26 @@ function card(kind, cx, cy, w, sat, t, opts = {}) {
   ctx.restore();
 }
 
-// minimalist character
+// minimalist character (opts.kid = child proportions: short legs/body, big head)
 function person(x, y, s, t, opts = {}) {
-  const c = opts.color || '#F4F1EA', walk = opts.walk ?? 0, a = opts.alpha ?? 1;
+  const c = opts.color || '#F4F1EA', walk = opts.walk ?? 0, a = opts.alpha ?? 1, kid = !!opts.kid;
   if (a <= 0) return;
+  const L = kid ? 30 : 48, hip = kid ? 34 : 55, sh = kid ? 72 : 110, arm = kid ? 30 : 40, hr = kid ? 27 : 22, hy = kid ? 104 : 140;
   ctx.save(); ctx.globalAlpha *= a; ctx.translate(x, y); ctx.scale(s, s); if (opts.flip) ctx.scale(-1, 1);
-  const ph = t * 7 * walk, sw = Math.sin(ph) * 0.45 * Math.min(1, walk * 3), bob = Math.abs(Math.sin(ph)) * 4 * Math.min(1, walk * 3);
-  ctx.strokeStyle = c; ctx.fillStyle = c; ctx.lineCap = 'round'; ctx.lineWidth = 11;
+  const ph = t * (kid ? 9 : 7) * walk, sw = Math.sin(ph) * 0.45 * Math.min(1, walk * 3), bob = Math.abs(Math.sin(ph)) * (kid ? 6 : 4) * Math.min(1, walk * 3);
+  ctx.strokeStyle = c; ctx.fillStyle = c; ctx.lineCap = 'round'; ctx.lineWidth = kid ? 10 : 11;
   // legs
-  [sw, -sw].forEach(v => { ctx.beginPath(); ctx.moveTo(0, -48 - bob); ctx.lineTo(Math.sin(v) * 48, -Math.cos(v) * 48 + 0 - bob * 0.2); ctx.stroke(); });
+  [sw, -sw].forEach(v => { ctx.beginPath(); ctx.moveTo(0, -L - bob); ctx.lineTo(Math.sin(v) * L, -Math.cos(v) * L - bob * 0.2); ctx.stroke(); });
   // body
-  ctx.lineWidth = 26; ctx.beginPath(); ctx.moveTo(0, -55 - bob); ctx.lineTo(0, -110 - bob); ctx.stroke();
+  ctx.lineWidth = kid ? 24 : 26; ctx.beginPath(); ctx.moveTo(0, -hip - bob); ctx.lineTo(0, -sh - bob); ctx.stroke();
   // arms
-  ctx.lineWidth = 9; [-sw, sw].forEach(v => { ctx.beginPath(); ctx.moveTo(0, -105 - bob); ctx.lineTo(Math.sin(v) * 40, -105 + Math.cos(v) * 40 - bob); ctx.stroke(); });
+  ctx.lineWidth = kid ? 8 : 9; [-sw, sw].forEach(v => { ctx.beginPath(); ctx.moveTo(0, -sh + 5 - bob); ctx.lineTo(Math.sin(v) * arm, -sh + 5 + Math.cos(v) * arm - bob); ctx.stroke(); });
   // head
-  circle(0, -140 - bob, 22); ctx.fill();
+  circle(0, -hy - bob, hr); ctx.fill();
+  if (kid) { // little cowlick + backpack so the child reads instantly
+    ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(-4, -hy - hr - bob + 2); ctx.quadraticCurveTo(6, -hy - hr - 16 - bob, 14, -hy - hr - 6 - bob); ctx.stroke();
+    ctx.fillStyle = opts.pack || '#FF6B6B'; rr(-30, -sh + 2 - bob, 18, 34, 6); ctx.fill();
+  }
   ctx.restore();
 }
 
@@ -357,7 +363,7 @@ function sceneChildhood(a) { // 20.4 – 35.5 (desaturates into copier)
     ctx.save(); ctx.globalAlpha *= kidVis;
     ctx.strokeStyle = col(P.yel, 1, 0.5); ctx.lineWidth = 10; ctx.setLineDash([30, 22]); ctx.lineDashOffset = a * 80;
     ctx.beginPath(); ctx.moveTo(1800, 790); ctx.bezierCurveTo(1300, 720, 700, 860, 120, 780); ctx.stroke(); ctx.setLineDash([]);
-    person(1450 - (a - 20.5) * 30, 790, 0.95, a, { color: '#FFE8C2', walk: 1, flip: true });
+    person(1450 - (a - 20.5) * 30, 790, 1.0, a, { color: '#FFE8C2', walk: 1, flip: true, kid: true });
     ctx.restore();
   }
   // three big "new" cards: road / question / wonder
@@ -554,9 +560,13 @@ function captions(a) {
     const alpha = ss(st, st + 0.2, a) * (1 - ss(en - 0.2, en, a));
     ctx.save(); ctx.globalAlpha = alpha;
     ctx.font = '700 58px Tajawal'; ctx.textBaseline = 'middle';
-    const space = 18;
-    const widths = seg.map(w => ctx.measureText(w[0]).width);
-    const total = widths.reduce((p, c) => p + c, 0) + space * (seg.length - 1);
+    let space = 18;
+    let widths = seg.map(w => ctx.measureText(w[0]).width);
+    let total = widths.reduce((p, c) => p + c, 0) + space * (seg.length - 1);
+    if (total > 1150) {   // keep long lines clear of the watermark safe area
+      const k = 1150 / total; ctx.font = `700 ${(58 * k).toFixed(1)}px Tajawal`; space *= k;
+      widths = seg.map(w => ctx.measureText(w[0]).width); total = widths.reduce((p, c) => p + c, 0) + space * (seg.length - 1);
+    }
     const y = 965;
     // band
     const bw = total + 120;
@@ -578,40 +588,35 @@ function captions(a) {
   }
 }
 
-// ---------- watermark: KHALID OSMAN logo (bottom-right) ----------
+// ---------- watermark: KHALID OSMAN logo (bottom-right, high visibility) ----------
 // Vector redraw of the logo. Native bbox (logo units): x 360..975, y 180..575.
-function logoGold(g) { g.addColorStop(0, '#B8862B'); g.addColorStop(0.45, '#E8C27A'); g.addColorStop(0.75, '#D4A24C'); g.addColorStop(1, '#A8761F'); return g; }
+function logoGold(g) { g.addColorStop(0, '#D9A441'); g.addColorStop(0.45, '#F6D98E'); g.addColorStop(0.75, '#E6B65A'); g.addColorStop(1, '#C68E2E'); return g; }
+function logoPaint(stroke, fill, lw) {
+  const poly = pts => { ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); ctx.stroke(); };
+  ctx.lineWidth = lw; ctx.strokeStyle = stroke;
+  poly([[571, 218], [603, 186], [603, 487], [571, 453]]);      // K stem
+  poly([[597, 355], [746, 190], [769, 213], [621, 378]]);      // upper arm
+  poly([[640, 337], [663, 314], [770, 445], [747, 468]]);      // lower arm
+  ctx.beginPath(); ctx.ellipse(688, 341, 72, 94, 0, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(688, 341, 56, 78, 0, 0, Math.PI * 2); ctx.stroke();
+  ctx.font = '700 80px Tajawal'; ctx.direction = 'ltr'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.letterSpacing = '6px';
+  if (fill === null) ctx.strokeText('KHALID OSMAN', 668, 568); else { ctx.fillStyle = fill; ctx.fillText('KHALID OSMAN', 668, 568); }
+}
 function drawLogo(right, bottom, width, alpha) {
   const s = width / 615;
   ctx.save(); ctx.globalAlpha = alpha;
   ctx.translate(right - 975 * s, bottom - 575 * s); ctx.scale(s, s);
-  ctx.lineJoin = 'miter'; ctx.lineWidth = 6;
-  const gm = logoGold(ctx.createLinearGradient(560, 190, 780, 480));
-  ctx.strokeStyle = gm;
-  const poly = pts => { ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); ctx.stroke(); };
-  // K stem (slanted top & bottom)
-  poly([[571, 218], [603, 186], [603, 487], [571, 453]]);
-  // upper arm (passes through the O, sticks out top-right)
-  poly([[597, 355], [746, 190], [769, 213], [621, 378]]);
-  // lower arm (leaves the O at bottom-right)
-  poly([[640, 337], [663, 314], [770, 445], [747, 468]]);
-  // O ring (double outline)
-  ctx.beginPath(); ctx.ellipse(688, 341, 72, 94, 0, 0, Math.PI * 2); ctx.stroke();
-  ctx.beginPath(); ctx.ellipse(688, 341, 56, 78, 0, 0, Math.PI * 2); ctx.stroke();
-  // wordmark
-  ctx.font = '500 78px Tajawal'; ctx.direction = 'ltr'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-  ctx.letterSpacing = '6px';
-  ctx.fillStyle = logoGold(ctx.createLinearGradient(370, 0, 975, 0));
-  ctx.fillText('KHALID OSMAN', 668, 568);
+  // dark halo keeps the gold crisp over bright flashes and light scenes
+  ctx.save(); ctx.lineJoin = 'round'; ctx.shadowColor = 'rgba(0,0,0,0.85)'; ctx.shadowBlur = 14; logoPaint('rgba(10,10,18,0.75)', null, 22); ctx.restore();
+  ctx.lineJoin = 'miter';
+  logoPaint(logoGold(ctx.createLinearGradient(560, 190, 780, 480)), logoGold(ctx.createLinearGradient(370, 0, 975, 0)), 10);
   ctx.restore();
 }
 function watermark(T) {
   const a = ss(0.4, 1.4, T);
   if (a <= 0) return;
-  // 11% of frame width, 48px safe margin, ~50% opacity; soft shadow keeps it legible on light scenes
-  ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.35)'; ctx.shadowBlur = 6;
-  drawLogo(W - 48, H - 44, W * 0.11, 0.5 * a);
-  ctx.restore();
+  // 12% of frame width, safe margin 48/44 px, 90% opacity (more visible, clear gold)
+  drawLogo(W - 48, H - 44, W * 0.12, 0.9 * a);
 }
 
 // ---------- master render ----------
@@ -636,7 +641,7 @@ window.renderFrame = function (T) {
   if (f < 1) { ctx.fillStyle = `rgba(0,0,0,${1 - f})`; ctx.fillRect(0, 0, W, H); }
 };
 window.TOTAL = TOTAL;
-window.ready = document.fonts.load('500 78px Tajawal', 'KHALID').then(() => document.fonts.load('700 58px Tajawal')).then(() => document.fonts.load('800 40px Tajawal')).then(() => document.fonts.ready).then(() => true);
+window.ready = document.fonts.load('700 80px Tajawal', 'KHALID').then(() => document.fonts.load('700 58px Tajawal')).then(() => document.fonts.load('800 40px Tajawal')).then(() => document.fonts.ready).then(() => true);
 
 // live preview when opened in a browser
 if (!navigator.webdriver) { const t0 = performance.now(); (function loop() { window.renderFrame(((performance.now() - t0) / 1000) % TOTAL); requestAnimationFrame(loop); })(); }
