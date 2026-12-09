@@ -577,6 +577,27 @@ function captions(a) {
   }
 }
 
+// ---------- watermark (top-right) ----------
+function watermark(T) {
+  const a = ss(0.4, 1.4, T);
+  if (a <= 0) return;
+  const name = 'خالد محمد';
+  ctx.save(); ctx.globalAlpha = a;
+  ctx.font = '700 36px Tajawal'; ctx.direction = 'rtl'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  const tw = ctx.measureText(name).width;
+  const right = W - 56, top = 46, h = 64, padR = 34, padL = 30;
+  const w = tw + padR + padL;
+  // glass pill
+  ctx.fillStyle = 'rgba(10,12,22,0.38)'; rr(right - w, top, w, h, 32); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.lineWidth = 1.5; rr(right - w, top, w, h, 32); ctx.stroke();
+  // gold accent dot on the right (reading start)
+  ctx.fillStyle = 'rgba(255,200,87,0.95)'; circle(right - 17, top + h / 2, 5); ctx.fill();
+  // name
+  ctx.fillStyle = 'rgba(255,255,255,0.88)'; ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = 8;
+  ctx.fillText(name, right - padR, top + h / 2 + 2);
+  ctx.restore();
+}
+
 // ---------- master render ----------
 window.renderFrame = function (T) {
   const a = T - OFFSET;
@@ -593,8 +614,9 @@ window.renderFrame = function (T) {
   captions(a);
   // vignette
   const v = ctx.createRadialGradient(W / 2, H / 2, H * 0.45, W / 2, H / 2, H * 1.05); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,0.45)'); ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
+  watermark(T);
   // global fade in/out
-  const f = Math.min(ss(0, 0.6, T), 1 - ss(TOTAL - 1.0, TOTAL, T));
+  const f =Math.min(ss(0, 0.6, T), 1 - ss(TOTAL - 1.0, TOTAL, T));
   if (f < 1) { ctx.fillStyle = `rgba(0,0,0,${1 - f})`; ctx.fillRect(0, 0, W, H); }
 };
 window.TOTAL = TOTAL;
