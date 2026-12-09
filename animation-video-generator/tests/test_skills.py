@@ -88,7 +88,33 @@ for s, t in texts.items():
                 os.path.join(SK, "animation-video-generator", ref)):
             errors.append(f"{s}: reference `{ref}` missing")
 
-print(f"{len(skills)} skills checked")
+# ---------------------------------------------------------------- all-in-one markdown
+sys.path.insert(0, os.path.join(AVG, "tools"))
+import package_skills as P  # noqa: E402
+
+combined = open(P.build_combined(), encoding="utf-8").read()
+cfm = front(combined)
+if not cfm or cfm.get("name") != "animation-video-generator" or not (50 <= len(cfm.get("description", "")) <= 1024):
+    errors.append("combined md: invalid front matter")
+if set(P.ORDER) != set(skills) - {"animation-video-generator"}:
+    errors.append("combined md: ORDER does not list exactly the sub-skills")
+for s, t in texts.items():
+    _, body = t.split("\n---\n", 1)
+    for line in body.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or line.startswith("> ") or "references/" in line:
+            continue
+        if line not in combined:
+            errors.append(f"combined md: line of {s} missing: {line[:60]}")
+            break
+for bad in ("`references/", "../animation-video-generator/references"):
+    if bad in combined:
+        errors.append(f"combined md: unresolved link {bad}")
+for fn, title in P.REFS:
+    if f"## {title}" not in combined:
+        errors.append(f"combined md: reference section {title} missing")
+
+print(f"{len(skills)} skills checked + all-in-one markdown ({len(combined.splitlines())} lines)")
 for e in errors:
     print("FAIL", e)
 print("OK" if not errors else f"{len(errors)} problem(s)")

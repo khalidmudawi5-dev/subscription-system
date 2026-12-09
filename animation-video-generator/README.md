@@ -38,7 +38,7 @@ python3 tests/test_workflow.py     # اختبار سلسلة العمل وبوا
 python3 tests/test_sentence_split.py  # قواعد تقسيم الجمل
 python3 tests/test_layout_hand.py [--render]  # تكيّف أحجام الرسومات + حدود اليد
 python3 webui/app.py               # الواجهة: http://127.0.0.1:8090
-python3 tools/package_skills.py    # حزم المهارات والمحرك في dist/ لإعادة الاستخدام
+python3 tools/package_skills.py    # حزم المهارات والمحرك + الملف المجمّع animation-video-generator-skills.md
 ```
 
 ## هيكل المجلد

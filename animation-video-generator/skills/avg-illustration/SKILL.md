@@ -31,8 +31,9 @@ Show the stills to the user (gate G3). Changes to the storyboard need a new cont
 - **Icons** (`avg/library.py`): OpenMoji SVG, every colour snapped to the nearest palette colour in Lab;
   ink mask from a fill-less render (needed for the sketch phase).
 - **Layout** (`avg/scene.py`): square / landscape / portrait boxes; hero left over a beige blob; header
-  title with double tan underline; icon grid filled right-to-left that adapts to the number of items
-  (≤2 → big, 3–4 → 2×2, 5–6 → 2×3).
+  title with double tan underline; icon grid filled right-to-left that adapts to the number of items:
+  every grid that fits them is tried and the one with the biggest drawings wins (size never grows when
+  items are added; an incomplete last row is centred). Checked by `tests/test_layout_hand.py`.
 - **Text** (`avg/text.py`): Cairo Bold with raqm shaping, wrapped to the cell width.
 
 ## Extending
