@@ -1,0 +1,30 @@
+<!DOCTYPE html><html><head><meta charset="utf-8">
+<style>@font-face{font-family:TjL;font-weight:700;src:url(fonts/tajawal-latin-700-normal.woff2) format('woff2')}body{margin:0;background:transparent}</style>
+</head><body><canvas id="c"></canvas><script>
+// KHALID OSMAN logo, high-visibility watermark version (deeper gold, thicker strokes, soft dark halo)
+function gold(ctx, x0, y0, x1, y1) { const g = ctx.createLinearGradient(x0, y0, x1, y1);
+  g.addColorStop(0, '#8C5A0B'); g.addColorStop(0.45, '#C9921F'); g.addColorStop(0.75, '#B07812'); g.addColorStop(1, '#7E5009'); return g; }
+window.drawLogoPNG = function (targetW) {
+  const s = targetW / 615, pad = 14;
+  const c = document.getElementById('c'); c.width = Math.ceil(615 * s + pad * 2); c.height = Math.ceil(395 * s + pad * 2);
+  const ctx = c.getContext('2d'); ctx.clearRect(0, 0, c.width, c.height);
+  ctx.translate(pad - 360 * s, pad - 180 * s); ctx.scale(s, s);
+  const paint = (stroke, fill, lw, blur) => {
+    ctx.save(); if (blur) { ctx.shadowColor = 'rgba(255,255,255,0.9)'; ctx.shadowBlur = blur; }
+    ctx.lineJoin = blur ? 'round' : 'miter'; ctx.lineWidth = lw; ctx.strokeStyle = stroke;
+    const poly = p => { ctx.beginPath(); p.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); ctx.stroke(); };
+    poly([[571, 218], [603, 186], [603, 487], [571, 453]]);
+    poly([[597, 355], [746, 190], [769, 213], [621, 378]]);
+    poly([[640, 337], [663, 314], [770, 445], [747, 468]]);
+    ctx.beginPath(); ctx.ellipse(688, 341, 72, 94, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(688, 341, 56, 78, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.font = '700 80px TjL'; ctx.textAlign = 'center'; ctx.letterSpacing = '6px';
+    if (fill === 'halo') { ctx.lineWidth = lw; ctx.strokeText('KHALID OSMAN', 668, 568); } else { ctx.fillStyle = fill; ctx.fillText('KHALID OSMAN', 668, 568); }
+    ctx.restore();
+  };
+  paint('rgba(255,252,240,0.85)', 'halo', 22, 10);                       // soft light halo -> readable on any background
+  const g = gold(ctx, 560, 190, 780, 480); paint(g, gold(ctx, 370, 0, 975, 0), 10, 0);
+  return c.toDataURL('image/png').split(',')[1];
+};
+window.ready = document.fonts.load('700 80px TjL');
+</script></body></html>
