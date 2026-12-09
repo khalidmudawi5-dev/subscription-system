@@ -37,28 +37,38 @@ def layout_boxes(W, H):
             "items": (0.40 * W, 0.17 * H, 0.975 * W, 0.975 * H), "grid": (2, 3)}
 
 
+def cell_metrics(cw, ch, u):
+    """label font px and icon size for one cell (shared by the grid choice and the builder)"""
+    lpx = int(max(30 * u, min(44 * u, ch * 0.13)))
+    isz = int(min(cw * 0.66, ch - lpx * 2.9, 300 * u))
+    return lpx, isz
+
+
 def slots(W, H, n=6):
-    """icon cells in RTL reading order. The grid adapts to the number of items so a scene with
-    few ideas gets bigger drawings instead of empty space (reference: the composition fills the frame)."""
+    """icon cells in RTL reading order. Every grid that fits n items is tried and the one giving the
+    biggest drawings wins, so fewer ideas -> bigger drawings, never empty quadrants, and the icon size
+    can only shrink when items are added. An incomplete last row is centred."""
     L = layout_boxes(W, H)
     x0, y0, x1, y1 = L["items"]
-    cols, rows = L["grid"]
-    if n <= 4 and cols * rows >= 6:
-        cols, rows = (2, 2)
-    if n <= 2:
-        cols, rows = (1, 2) if (y1 - y0) >= (x1 - x0) else (2, 1)
-    cw, ch = (x1 - x0) / cols, (y1 - y0) / rows
+    u = min(W, H) / 1080.0
+    n = max(1, n)
+    best = None
+    for cols in range(1, n + 1):
+        rows = -(-n // cols)
+        if (rows - 1) * cols >= n:
+            continue
+        cw, ch = (x1 - x0) / cols, (y1 - y0) / rows
+        isz = cell_metrics(cw, ch, u)[1]
+        key = (isz, -(cols * rows - n))
+        if best is None or key > best[0]:
+            best = (key, cols, rows, cw, ch)
+    _, cols, rows, cw, ch = best
     out = []
     for r in range(rows):
-        for c in range(cols):                     # RTL: right column first
-            cx = x1 - cw * (c + 0.5)
-            cy = y0 + ch * (r + 0.5)
-            out.append((cx, cy, cw, ch))
-    if n == 3 and len(out) == 4:                  # 3 items: two on top, one centred below
-        out = out[:2] + [((x0 + x1) / 2, out[2][1], cw, ch)]
-    if "extra" in L:
-        ex0, ey0, ex1, ey1 = L["extra"]
-        out.append(((ex0 + ex1) / 2, (ey0 + ey1) / 2, ex1 - ex0, (ey1 - ey0)))
+        in_row = min(cols, n - r * cols)
+        shift = (cols - in_row) * cw / 2                  # centre an incomplete row
+        for c in range(in_row):                           # RTL: right column first
+            out.append((x1 - shift - cw * (c + 0.5), y0 + ch * (r + 0.5), cw, ch))
     return out
 
 
@@ -173,8 +183,7 @@ def build_scene(scene: dict, style: dict, W: int, H: int, scene_index: int = 0):
         plan.append(want)
     for i, it in enumerate(items):
         cx, cy, cw, chh = sl[i]
-        lpx = int(max(30 * u, min(44 * u, chh * 0.13)))
-        isz = int(min(cw * 0.66, chh - lpx * 2.9, 300 * u))
+        lpx, isz = cell_metrics(cw, chh, u)
         ic = library.render(it["icon"], isz, C)
         h, w = ic["rgba"].shape[:2]
         block = h + 12 * u + lpx * 1.45            # icon + gap + one label line
@@ -182,7 +191,7 @@ def build_scene(scene: dict, style: dict, W: int, H: int, scene_index: int = 0):
         lab = render_text(it.get("label", ""), lpx, C["text"], max_w=cw * 0.92) if it.get("label") else None
         start = max(plan[i], cursor + 0.1)
         e_i = Element(f"icon{i}", ic["rgba"], ic["ink"], ix, iy, "draw", "ttb", start, 0.72, 0.28,
-                      meta={"z": 10 + i, "item": i})
+                      meta={"z": 10 + i, "item": i, "size": isz})
         els.append(e_i)
         cursor = e_i.end + 0.08
         if lab is not None:

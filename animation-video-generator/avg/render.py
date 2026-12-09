@@ -156,8 +156,10 @@ def render_scene(scene, style, W, H, fps, out_dir, scene_index=0, is_last=False,
             a = 0.75 if pen_now is not None else 0.45
             sx, sy = sx + (tx - sx) * a, sy + (ty - sy) * a
             lift_s += (lift - lift_s) * 0.35
-            if pen_now is not None:                      # keep tip glued to the line
+            if pen_now is not None:                      # keep tip glued to the line, inside the paper
                 sx, sy = tx * 0.7 + sx * 0.3, ty * 0.7 + sy * 0.3
+                sx = min(max(sx, bw + 2), W - bw - 3)
+                sy = min(max(sy, bw + 2), H - bw - 3)
             if sx < W + 50 and sy < H + 50:
                 hand.draw(frame, (sx, sy), wrist_angle(sx, sy, W, H, t), lift_s)
             timeline.append({"t": round(t, 3), "hand": [round(sx), round(sy)], "drawing": pen_now is not None})

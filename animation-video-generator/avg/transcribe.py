@@ -48,6 +48,8 @@ def transcribe(path: str, language: str | None = None, progress=None) -> dict:
 
 TRAILING = set("""ثم و ف أن ان إن في من على إلى الى عن مع لكن بل أو او لأن لان حتى كي لكي الذي التي ما لا لم لن قد
 اللي إن عشان علشان and or but then the a an to of in on for that which with because so""".split())
+CONTINUATION = set("""ما أن ان بأن الذي التي الذين اللذين اللتين حتى كي لكي
+that which who whom whose""".split())          # cannot open a new sentence after a short pause
 LEADING_CONJ = ("و", "ف")
 LEADING_WORDS = set("ثم لكن ولكن بل لأن لذلك إذن أيضا أيضاً تذكر وتذكر but then so because however remember".split())
 
@@ -108,16 +110,26 @@ def split_sentences(words, max_len_s=9.0, pause_s=0.65, min_words=3):
         while len(sents[a]) > 1 and _clean(words[sents[a][-1]]["w"]) in TRAILING \
                 and not END_PUNCT.search(words[sents[a][-1]]["w"]):
             sents[a + 1].insert(0, sents[a].pop())
-    # merge very short fragments into the previous sentence
-    merged = []
+    # merge very short fragments, and sentences wrongly closed by the recogniser before a continuation
+    # word («راجع. ما أنجزته» -> «راجع ما أنجزته»): the full stop is dropped from the text
+    merged, strip = [], set()
     for s in sents:
-        if merged and len(s) < 2 and words[s[0]]["s"] - words[merged[-1][-1]]["e"] < 0.4:
-            merged[-1] += s
-        else:
-            merged.append(s)
+        if merged:
+            prev = merged[-1]
+            gap = words[s[0]]["s"] - words[prev[-1]]["e"]
+            span = words[s[-1]]["e"] - words[prev[0]]["s"]
+            if len(s) < 2 and gap < 0.4:
+                merged[-1] = prev + s
+                continue
+            if _clean(words[s[0]]["w"]) in CONTINUATION and gap < 0.4 and span <= 12.0:
+                if END_PUNCT.search(words[prev[-1]]["w"]):
+                    strip.add(prev[-1])
+                merged[-1] = prev + s
+                continue
+        merged.append(s)
     out = []
     for k, s in enumerate(merged):
-        text = " ".join(words[i]["w"] for i in s)
+        text = " ".join(END_PUNCT.sub("", words[i]["w"]) if i in strip else words[i]["w"] for i in s)
         out.append({"id": k, "text": text, "start": words[s[0]]["s"], "end": words[s[-1]]["e"],
                     "w0": s[0], "w1": s[-1]})
     return out
