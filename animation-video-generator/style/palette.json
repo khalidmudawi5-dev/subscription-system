@@ -1,0 +1,38 @@
+{
+  "source": "reference/reference.mp4 (360x360, 24fps, 79.08s) - measured with PIL median-cut + region sampling on frames 27.0s, 53.0s, 78.5s",
+  "note": "Values are measured from an H.264 360p source; expect +/-4 per channel from compression. Shares = share of pixels in the finished composition frames.",
+  "base": {
+    "paper_bg":        {"hex": "#F9F7F1", "share": "19-43%", "use": "canvas / paper background, always visible"},
+    "blob_beige":      {"hex": "#F4DFC5", "share": "23-25% (scenes 1 & 3)", "use": "large organic background blob behind the main subject"},
+    "card_white":      {"hex": "#FDFDFC", "share": "6-10%", "use": "fill of pointing hand, thought clouds, phone screen"},
+    "frame_border":    {"hex": "#C8B399", "use": "4px (at 360px = 1.1% of width) solid frame around the whole video"},
+    "muted_tan":       {"hex": "#C6B49C", "use": "double underline under header text, quote-banner bars, secondary shading"},
+    "marker_triangle": {"hex": "#C0A888", "use": "small downward triangle pointer above icons"}
+  },
+  "ink": {
+    "outline":   {"hex": "#1E2828", "use": "all illustration outlines (near-black, slightly cool)"},
+    "text":      {"hex": "#242A30", "use": "all Arabic text, labels and titles"},
+    "clock_rim": {"hex": "#584040", "use": "dark brown rim of the clock icon"}
+  },
+  "character": {
+    "suit_gray":       {"hex": "#666C72", "shade": "#565A5B", "use": "main character suit; broken-heart icon also uses this gray"},
+    "hair_orange":     {"hex": "#EA9636", "alt": "#E49030", "use": "hair + beard of main character; kid's shirt"},
+    "skin":            {"hex": "#F0C090", "shade": "#E4B484", "use": "skin tones"},
+    "greige_clothes":  {"hex": "#BAAEA8", "light": "#DED2C6", "use": "secondary characters' clothes"},
+    "brown_clothes":   {"hex": "#B49054", "alt": "#BA9C72", "use": "trousers / warm secondary clothing"},
+    "shoes":           {"hex": "#C0A890", "use": "shoes, small warm details"}
+  },
+  "accent": {
+    "blue":        {"hex": "#48849C", "use": "magnifier ring (main cool accent)"},
+    "blue_heart":  {"hex": "#3084AE", "use": "hearts / love symbols"},
+    "yellow":      {"hex": "#FCEA7E", "use": "small highlight object (gloved hand)"},
+    "clock_face":  {"hex": "#E4D8BA", "use": "clock face"}
+  },
+  "rules": {
+    "background_ratio": "70-80% of every frame is paper_bg + blob_beige + card_white (very low saturation)",
+    "accent_budget": "saturated colors (orange, blue, yellow) together stay under ~5% of the frame",
+    "no_gradients": true,
+    "no_drop_shadows": true,
+    "excluded": "Watermark badge 'Sha5bata' (#C1AF9F) is the reference channel's brand - do NOT reproduce"
+  }
+}

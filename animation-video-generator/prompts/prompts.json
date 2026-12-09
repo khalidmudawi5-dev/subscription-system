@@ -1,0 +1,34 @@
+{
+  "style_core": "flat 2D vector editorial illustration, hand-drawn whiteboard-animation look, clean near-black outlines (#1E2828) of even medium weight with slightly rounded ends, completely flat color fills, no gradients, no drop shadows, no glow, no texture, no 3D, muted warm palette: paper off-white #F9F7F1 background, beige #F4DFC5, white #FDFDFC, slate gray #666C72, warm orange #EA9636, skin #F0C090, greige #BAAEA8, tan brown #B49054, single cool accent teal-blue #48849C used sparingly, small yellow #FCEA7E only if needed, simple friendly faces with large round outlined eyes and small expressive brows, slightly elongated body proportions (head ≈ 1/7 of height), minimal interior detail lines, isolated single subject centered on plain #F9F7F1 background, generous empty margin, no text, no letters, no watermark, no border",
+  "negative": "gradient, shading, drop shadow, 3d render, photorealistic, glossy, neon, saturated rainbow colors, anime, chibi, thick black comic outlines, watercolor texture, paper texture, noise, grain, text, letters, arabic text, logo, watermark, signature, frame, border, busy background, multiple scenes",
+  "templates": {
+    "hero_character": "{STYLE_CORE} full-body standing {gender} character, {age} years old, {hair_description} in warm orange #EA9636, wearing {outfit} in slate gray #666C72 with white shirt, {pose}, facial expression: {emotion}, three-quarter view, feet visible, character occupies ~70% of image height",
+    "big_symbol": "{STYLE_CORE} oversized {symbol} drawn as a bold simple shape filled with white #FDFDFC and near-black outline, large empty flat area inside the shape reserved for a title, {angle}",
+    "icon": "{STYLE_CORE} single small icon of {object}, simple geometric construction, max 3 colors from the palette plus outline, readable at 15% of frame width",
+    "vignette": "{STYLE_CORE} small vignette: {action}, {n} characters, secondary characters in muted greige #BAAEA8 and tan brown #B49054 clothing, thin lines, low detail, no ground except a minimal line or simple prop",
+    "background_blob": "single smooth organic blob shape, irregular rounded edges like a spilled paint shape, flat fill #F4DFC5 on #F9F7F1 background, no outline, no texture",
+    "sketch_version": "same subject as reference image, pencil line-art only, thin light gray (#B9B6AE) lines, no fills, no colors, white background"
+  },
+  "variables": {
+    "pose": [
+      "one arm open palm-up shrugging",
+      "hands on head stressed",
+      "pointing up with index finger",
+      "arms crossed"
+    ],
+    "emotion": [
+      "worried",
+      "confused",
+      "relieved smiling",
+      "sad looking down",
+      "proud"
+    ]
+  },
+  "rules": [
+    "never render text inside generated images - text is typeset with Cairo Bold",
+    "generate one element per image on #F9F7F1, then remove background",
+    "palette-snap every generated image to style/palette.json",
+    "keep the hero description identical across all images (+ fixed seed)",
+    "do not reproduce the reference channel's characters or watermark"
+  ]
+}

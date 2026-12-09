@@ -1,0 +1,65 @@
+{
+  "source": "Measured on reference/reference.mp4 with ffmpeg scene detection, per-frame extent tracking and 1s / 0.2s contact sheets",
+  "fps": 24,
+  "aspect": "1:1 (reference 360x360). Render 1080x1080 for production.",
+  "camera": {
+    "movement": "none - locked-off static camera for the full 79s",
+    "zoom": "none",
+    "pan": "none",
+    "note": "All motion comes from drawing-on, text writing, and the slide-up scene change."
+  },
+  "style_metrics": {
+    "outline_px_at_360": 1.6,
+    "frame_border_px_at_360": 4,
+    "safe_margin_px_at_360": 8
+  },
+  "draw_on": {
+    "method": "pencil sketch (light gray lines) appears along the hand path, then the flat colour fills in over the sketch",
+    "sketch_line_color": "#B9B6AE",
+    "sketch_fraction": 0.65,
+    "colour_fill_fraction": 0.35,
+    "durations_s": {
+      "hero_character": [0.9, 1.2],
+      "large_prop (pointing hand, laptop scene)": [1.0, 1.5],
+      "small_icon (clock, heart, fist, magnifier)": [0.6, 1.0],
+      "secondary_illustration (couple, kids, stairs)": [1.0, 2.0]
+    },
+    "drawing_order": "hero subject first -> big symbol / title -> supporting icons, each followed by its label",
+    "pencil_angle_deg": 55,
+    "hand": "real photographed right hand holding a natural-wood pencil enters from the bottom/right edge, moves to each element, exits between elements",
+    "hand_visible_ratio": "about 30-40% of the runtime"
+  },
+  "text": {
+    "reveal": "written right-to-left in its final ink colour (no fade, no typewriter box)",
+    "speed_chars_per_s": [8, 11],
+    "labels_duration_s": [0.5, 1.0],
+    "title_in_symbol_duration_s": [1.2, 1.6],
+    "header_line_duration_s": [3.0, 3.5],
+    "quote_banner_duration_s": [4.0, 5.0],
+    "text_replacement": "old text inside a shape is erased (fades/wiped) and new text is written in the same spot (53s: thought-cloud text; 55-57s: pointing-hand title)"
+  },
+  "transition": {
+    "type": "slide-up push: the whole finished composition translates upward out of frame; the frame border stays fixed",
+    "slide_up_duration_s": 0.55,
+    "ease_in_power": 1.15,
+    "blank_after_slide_s": 0.45,
+    "measured": [
+      {"from_s": 27.59, "to_s": 28.10, "next_scene_starts_s": 28.5},
+      {"from_s": 53.62, "to_s": 54.15, "next_scene_starts_s": 54.6}
+    ],
+    "other_cuts": "none - no crossfades, no zooms, no hard cuts between finished scenes"
+  },
+  "pacing": {
+    "scenes": 3,
+    "scene_lengths_s": [27.6, 26.0, 25.0],
+    "new_element_every_s": [1.5, 3.0],
+    "end_hold_s": 3.0,
+    "rule": "a scene keeps accumulating elements (never clears) until the slide-up; the finished scene is an infographic poster"
+  },
+  "audio": {
+    "integrated_loudness_lufs": -15.1,
+    "speech_pauses_s": [0.3, 0.46],
+    "final_silence_s": 2.97,
+    "sync_rule": "each new element starts drawing at the start of the phrase that names it; short pauses (0.3-0.45s) separate phrases"
+  }
+}

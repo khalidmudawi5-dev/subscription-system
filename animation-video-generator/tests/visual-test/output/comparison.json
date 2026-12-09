@@ -1,0 +1,105 @@
+{
+  "reference": {
+    "27.0s": {
+      "palette_conformity_pct": 98.0,
+      "low_saturation_pct": 95.7,
+      "accent_pct": 1.0
+    },
+    "53.0s": {
+      "palette_conformity_pct": 98.1,
+      "low_saturation_pct": 94.0,
+      "accent_pct": 0.9
+    },
+    "78.5s": {
+      "palette_conformity_pct": 98.4,
+      "low_saturation_pct": 95.6,
+      "accent_pct": 1.4
+    }
+  },
+  "test": {
+    "6.1s": {
+      "palette_conformity_pct": 99.3,
+      "low_saturation_pct": 95.0,
+      "accent_pct": 1.9
+    },
+    "12.0s": {
+      "palette_conformity_pct": 99.9,
+      "low_saturation_pct": 99.4,
+      "accent_pct": 0.0
+    }
+  },
+  "summary": {
+    "palette_conformity_pct": {
+      "reference_avg": 98.2,
+      "test_avg": 99.6
+    },
+    "low_saturation_pct": {
+      "reference_avg": 95.1,
+      "test_avg": 97.2
+    },
+    "accent_pct": {
+      "reference_avg": 1.1,
+      "test_avg": 0.9
+    }
+  },
+  "slide_up": {
+    "reference_27.3s": {
+      "bottom_extent_per_frame": [
+        343,
+        343,
+        343,
+        343,
+        343,
+        343,
+        343,
+        343,
+        295,
+        268,
+        242,
+        217,
+        170,
+        148,
+        128,
+        107,
+        70,
+        53,
+        37,
+        22,
+        20,
+        20,
+        20,
+        20
+      ],
+      "moving_frames": 10
+    },
+    "test_6.0s": {
+      "bottom_extent_per_frame": [
+        335,
+        335,
+        335,
+        335,
+        335,
+        333,
+        313,
+        290,
+        265,
+        239,
+        212,
+        185,
+        156,
+        127,
+        98,
+        68,
+        37,
+        7,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1
+      ],
+      "moving_frames": 10
+    }
+  }
+}
