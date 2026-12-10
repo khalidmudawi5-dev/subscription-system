@@ -435,7 +435,21 @@
     calc(mode.value === 'manual');
   }));
   form.querySelectorAll('input[name="prices_include_vat"]').forEach(r => r.addEventListener('change', () => { mode.value = 'auto'; labels(); calc(false); }));
-  form.querySelectorAll('input[name="billing_cycle"]').forEach(r => r.addEventListener('change', () => { labels(); calc(false); }));
+  // الشهري والسنوي حسبتان منفصلتان: لكل نوع سعره ومدته الخاصة، والتبديل لا يُبقي الإجمالي ثابتًا
+  const cycleDefaults = {{ cycle_default_prices|tojson }};
+  const cycleMemory = {};
+  let curCycle = cycle();
+  form.querySelectorAll('input[name="billing_cycle"]').forEach(r => r.addEventListener('change', () => {
+    const next = cycle();
+    if (next === curCycle) return;
+    cycleMemory[curCycle] = {price: price.value, periods: periods.value};
+    const saved = cycleMemory[next];
+    price.value = saved ? saved.price : String(cycleDefaults[next] ?? price.value);
+    periods.value = saved ? saved.periods : '1';
+    curCycle = next;
+    mode.value = 'auto';
+    labels(); calc(false);
+  }));
   // اختيار الباقة الشهرية/السنوية يضبط نوع الاشتراك تلقائيًا
   const pkg = $('package_name');
   if (pkg) pkg.addEventListener('change', () => {

@@ -333,7 +333,8 @@
           <div class="setting-body">
             <div class="setting-row">
               <div class="field"><label>اسم الباقة الافتراضي</label><input name="quote_default_package" value="{{ settings.quote_default_package }}"></div>
-              <div class="field"><label>سعر الموظف الافتراضي (ر.س)</label><input name="quote_default_price" dir="ltr" value="{{ settings.quote_default_price }}"></div>
+              <div class="field"><label>سعر الموظف السنوي الافتراضي (ر.س)</label><input name="quote_default_price" dir="ltr" value="{{ settings.quote_default_price }}"></div>
+              <div class="field"><label>سعر الموظف الشهري الافتراضي (ر.س)</label><input name="quote_default_price_monthly" dir="ltr" value="{{ settings.quote_default_price_monthly }}" placeholder="فارغ = السنوي ÷ 12"></div>
               <div class="field"><label>نسبة الضريبة %</label><input type="number" min="0" max="100" name="quote_vat_rate" value="{{ settings.quote_vat_rate }}"></div>
               <div class="field"><label>مدة صلاحية العرض (يوم)</label><input type="number" min="1" max="365" name="quote_validity_days" value="{{ settings.quote_validity_days }}"></div>
               <div class="field"><label>الرابط العام للنظام (لروابط العملاء)</label><input name="quote_public_base_url" dir="ltr" value="{{ settings.quote_public_base_url }}" placeholder="اتركه فارغًا — يُستخدم رابط Cloudflare تلقائيًا"></div>

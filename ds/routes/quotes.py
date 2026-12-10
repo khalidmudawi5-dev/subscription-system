@@ -291,9 +291,18 @@ def _quote_prefill_from_source(values):
     return values
 
 
+def _quote_cycle_default_prices():
+    """السعر الافتراضي لكل نوع اشتراك: السنوي من الإعدادات، والشهري من إعداده (أو السنوي ÷ 12)."""
+    s = system_settings()
+    annual = qsvc.to_decimal(s.get("quote_default_price"), "100")
+    monthly_raw = (s.get("quote_default_price_monthly") or "").strip()
+    monthly = qsvc.to_decimal(monthly_raw) if monthly_raw else (annual / 12).quantize(qsvc.TWO_PLACES)
+    return {"annual": float(annual), "monthly": float(monthly)}
+
+
 def _quote_form_context(quote, values):
     return {
-        "quote": quote, "v": values,
+        "quote": quote, "v": values, "cycle_default_prices": _quote_cycle_default_prices(),
         "quote_statuses": qsvc.QUOTE_STATUSES, "status_info": qsvc.QUOTE_STATUS_INFO, "billing_cycles": qsvc.BILLING_CYCLES,
         "today_iso": date.today().isoformat(),
         "sub_end_preview": _quote_subscription_end(quote, date.today()).isoformat() if quote else "",

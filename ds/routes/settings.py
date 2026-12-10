@@ -117,7 +117,7 @@ SETTINGS_SECTIONS = {
         "fields": [
             "quote_company_name", "quote_cr", "quote_vat_number", "quote_address", "quote_phone",
             "quote_email", "quote_website", "quote_bank_name", "quote_bank_account_name",
-            "quote_bank_account_no", "quote_bank_iban", "quote_default_package", "quote_default_price",
+            "quote_bank_account_no", "quote_bank_iban", "quote_default_package", "quote_default_price", "quote_default_price_monthly",
             "quote_vat_rate", "quote_validity_days", "quote_public_base_url", "quote_terms",
             "quote_email_cc", "quote_email_signature",
             "quote_social_linkedin", "quote_social_facebook", "quote_social_twitter",

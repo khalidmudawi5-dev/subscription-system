@@ -82,6 +82,8 @@ DEFAULT_SETTINGS = {
     "quote_bank_iban": "SA6780000599608014544776",
     "quote_default_package": "الباقة المخصصة",
     "quote_default_price": "100",
+    # سعر الموظف الشهري الافتراضي (فارغ = السنوي ÷ 12)
+    "quote_default_price_monthly": "",
     "quote_vat_rate": "15",
     "quote_validity_days": "30",
     "quote_public_base_url": "",
