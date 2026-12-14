@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="ALHABIB AI — Healthcare Business Intelligence & Patient Experience Platform (Independent Executive Demo)">
+  <meta name="robots" content="noindex">
+  <title>ALHABIB AI</title>
+  <link rel="icon" href="assets/images/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/css/styles.css">
+  <link rel="stylesheet" href="assets/css/responsive.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <aside class="sidebar" id="sidebar" aria-label="Main navigation">
+    <div class="brand">
+      <img src="assets/images/mark.svg" alt="" width="36" height="36">
+      <div>
+        <strong>ALHABIB <span>AI</span></strong>
+        <small data-i18n="appTagline"></small>
+      </div>
+    </div>
+    <nav id="nav"></nav>
+    <div class="sidebar-foot">
+      <span class="demo-chip">DEMO DATA</span>
+      <p data-i18n="as_disclaimer" class="muted"></p>
+    </div>
+  </aside>
+  <div class="scrim" id="scrim"></div>
+
+  <div class="shell">
+    <header class="topbar">
+      <button class="icon-btn only-mobile" id="nav-toggle" type="button" data-i18n-title="menu"><i data-lucide="menu"></i></button>
+      <ol class="story" id="story" aria-label="Story"></ol>
+      <div class="filters" id="filters">
+        <label><i data-lucide="calendar-range"></i><span class="sr-only" data-i18n="period"></span>
+          <select id="f-period"></select></label>
+        <label><i data-lucide="building-2"></i><span class="sr-only" data-i18n="department"></span>
+          <select id="f-dept"></select></label>
+      </div>
+      <button class="btn-lang" id="lang-toggle" type="button"><i data-lucide="languages"></i><span data-i18n="langToggle"></span></button>
+    </header>
+
+    <div class="demo-banner" id="demo-banner" role="note">
+      <i data-lucide="info"></i>
+      <span data-i18n="demoBanner"></span>
+      <button class="icon-btn sm" id="banner-close" type="button" data-i18n-title="dismiss"><i data-lucide="x"></i></button>
+    </div>
+
+    <main id="main" tabindex="-1"></main>
+
+    <footer class="app-footer" data-i18n="footer"></footer>
+  </div>
+
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+
+  <!-- vendor (bundled locally — works offline, no API keys) -->
+  <script src="assets/vendor/chart.umd.min.js"></script>
+  <script src="assets/vendor/lucide.min.js"></script>
+  <!-- data layer -->
+  <script src="assets/js/data.js"></script>
+  <script src="assets/js/translations.js"></script>
+  <script src="assets/js/analyzer.js"></script>
+  <script src="assets/js/insights.js"></script>
+  <!-- core + pages -->
+  <script src="assets/js/app.js"></script>
+  <script src="assets/js/dashboard.js"></script>
+  <script src="assets/js/reviews.js"></script>
+  <script src="assets/js/patient-journey.js"></script>
+  <script src="assets/js/operations.js"></script>
+  <script src="assets/js/insurance.js"></script>
+  <script src="assets/js/revenue.js"></script>
+  <script src="assets/js/advisor.js"></script>
+  <script src="assets/js/assistant.js"></script>
+  <script src="assets/js/reports.js"></script>
+  <script src="assets/js/settings.js"></script>
+  <script>App.init();</script>
+</body>
+</html>

@@ -1,0 +1,72 @@
+/* ALHABIB AI — responsive layer (Desktop / Tablet / Mobile) + print */
+
+@media (max-width: 1440px) {
+  .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .insight-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 1200px) {
+  .story { display: none; }
+  .topbar { justify-content: flex-end; }
+  .stage-detail { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sim { grid-template-columns: 1fr; }
+}
+@media (max-width: 1024px) {
+  :root { --sidebar-w: 248px; }
+  .sidebar { transform: translateX(-100%); box-shadow: none; }
+  [dir="rtl"] .sidebar { transform: translateX(100%); }
+  body.nav-open .sidebar { transform: none; box-shadow: 0 0 40px rgba(0,0,0,.3); }
+  body.nav-open .scrim { display: block; position: fixed; inset: 0; background: rgba(11,31,54,.45); z-index: 35; }
+  .shell { margin-inline-start: 0; }
+  .only-mobile { display: inline-grid; }
+  .topbar { padding: 10px 16px; justify-content: space-between; }
+  main { padding: 18px 16px 32px; }
+  .demo-banner { margin: 12px 16px 0; }
+  .two, .three, .wide-left { grid-template-columns: 1fr; }
+  .span-2 { grid-column: auto; }
+  .kpi-grid.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .complaint-list { grid-template-columns: 1fr; }
+  .journey { grid-template-columns: repeat(4, minmax(0, 1fr)); row-gap: 18px; }
+  .journey::before { display: none; }
+}
+@media (max-width: 680px) {
+  body { font-size: 13.5px; }
+  h1 { font-size: 1.3rem; }
+  .kpi-grid, .kpi-grid.four { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .kpi-value { font-size: 1.3rem; }
+  .insight-cols { grid-template-columns: 1fr; }
+  .filters { flex: 1; }
+  .filters label { flex: 1; min-width: 0; }
+  .filters select { width: 100%; max-width: none; }
+  .filters label > svg { display: none; }
+  .topbar { flex-wrap: wrap; }
+  .btn-lang span { display: none; }
+  .stage-detail { grid-template-columns: 1fr; }
+  .analysis-result { grid-template-columns: 1fr; }
+  .sim-out { grid-template-columns: 1fr 1fr; }
+  .card { padding: 14px; }
+  .report { padding: 18px; }
+  .msg { max-width: 96%; }
+  .page-head { align-items: flex-start; }
+  .toasts { inset-inline: 12px; }
+}
+@media (max-width: 400px) {
+  .journey { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}
+
+/* ---------------- print: only the active report ---------------- */
+@media print {
+  @page { size: A4; margin: 14mm; }
+  body { background: #fff; font-size: 11.5pt; }
+  .sidebar, .topbar, .demo-banner, .app-footer, .toasts, .no-print, .page-head, .report-tabs, .scrim { display: none !important; }
+  .shell { margin: 0 !important; }
+  main { padding: 0 !important; }
+  .report { border: 0; box-shadow: none; padding: 0; }
+  .card { box-shadow: none; break-inside: avoid; }
+  .tbl tbody tr:hover { background: none; }
+  .table-wrap { overflow: visible; border-color: #ccc; }
+  a { color: inherit; text-decoration: none; }
+}

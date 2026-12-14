@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="ALHABIB AI provisional mark (not an official logo)">
+  <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#11a5a8"/><stop offset="1" stop-color="#0b6f78"/></linearGradient></defs>
+  <rect width="64" height="64" rx="16" fill="url(#g)"/>
+  <path d="M26 16h12v10h10v12H38v10H26V38H16V26h10z" fill="#fff" opacity=".95"/>
+  <path d="M18 33h8l3-6 5 12 3-6h9" fill="none" stroke="#0f2a47" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
