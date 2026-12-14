@@ -326,6 +326,8 @@
     // story strip
     const story = App.t('story');
     renderThemeMenu();
+    const mLogo = document.getElementById('m-brand-logo');
+    if (mLogo && !mLogo.firstElementChild) mLogo.innerHTML = App.logo(30);
     const brandLogo = document.getElementById('brand-logo');
     if (brandLogo && !brandLogo.firstChild) brandLogo.innerHTML = App.logo(38);
     document.getElementById('story').innerHTML = story.map((s, i) => `<li><span>${i + 1}</span>${s}</li>`).join('');

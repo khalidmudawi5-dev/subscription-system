@@ -10,7 +10,7 @@
 }
 @media (max-width: 1200px) {
   .stage-detail { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .sim { grid-template-columns: 1fr; }
+  .sim { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 1024px) {
   :root { --sidebar-w: 248px; }
@@ -20,6 +20,8 @@
   body.nav-open .scrim { display: block; position: fixed; inset: 0; background: rgba(11,31,54,.45); z-index: 35; }
   .shell { margin-inline-start: 0; }
   .only-mobile { display: inline-grid; }
+  .m-brand.only-mobile { display: flex; }
+  .sidebar { width: min(86vw, 300px); }
   .topbar { padding: 10px 16px; justify-content: space-between; }
   main { padding: 18px 16px 32px; }
   .demo-banner { margin: 12px 16px 0; }
@@ -54,6 +56,29 @@
   .msg { max-width: 96%; }
   .page-head { align-items: flex-start; }
   .toasts { inset-inline: 12px; }
+}
+/* ---------- phones: app-like layout ---------- */
+@media (max-width: 680px) {
+  .topbar { display: grid; grid-template-columns: auto 1fr auto auto; gap: 8px; padding: 8px 12px; padding-top: max(8px, env(safe-area-inset-top)); }
+  .topbar .filters { grid-column: 1 / -1; order: 10; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .topbar .filters[hidden] { display: none; }
+  .filters label { padding: 0 8px; }
+  .filters select { padding: 9px 2px; font-size: 16px; }
+  .icon-btn, .btn-theme, .btn-lang { min-width: 42px; min-height: 42px; justify-content: center; }
+  .demo-banner { margin: 10px 12px 0; font-size: .8rem; padding: 10px 12px; }
+  main { padding: 14px 12px calc(28px + env(safe-area-inset-bottom)); }
+  .page-head { flex-direction: column; gap: 10px; }
+  .page-head p { font-size: .86rem; }
+  .btn { min-height: 42px; }
+  .quick button, .chips button, .chip[role=button], button.chip { min-height: 38px; }
+  input, select, textarea { font-size: 16px !important; }
+  .table-wrap { -webkit-overflow-scrolling: touch; }
+  .table-wrap .tbl { min-width: 540px; }
+  .tbl td, .tbl th { padding: 9px 10px; }
+  .kpi-grid, .kpi-grid.four { gap: 8px; }
+  .app-footer { padding-bottom: calc(16px + env(safe-area-inset-bottom)); font-size: .74rem; }
+  .sidebar-foot p { display: none; }
+  .nav-link { padding-block: 11px; }
 }
 @media (max-width: 400px) {
   .journey { grid-template-columns: repeat(2, minmax(0, 1fr)); }
