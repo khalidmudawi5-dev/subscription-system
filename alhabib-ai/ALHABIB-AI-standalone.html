@@ -1518,11 +1518,11 @@ lucide.createIcons({icons});\``);if(typeof document>"u")throw new Error("`create
       ins_pending: 'موافقات معلّقة', ins_rejected: 'مطالبات مرفوضة (الشهر)', ins_time: 'زمن معالجة الموافقة', ins_rate: 'نسبة الرفض',
       ch_reasons: 'أسباب الرفض الشائعة',
       ch_insTrend: 'زمن الموافقة (ساعة) عبر الأشهر',
-      payerTable: 'أداء شركات التأمين (أسماء مجهّلة)',
+      payerTable: 'أداء شركات التأمين (أسماء مجهولة)',
       payer: 'الجهة', claims: 'المطالبات', rejRate: 'نسبة الرفض', apprTime: 'زمن الموافقة',
       insBottlenecks: 'اختناقات سير عمل التأمين',
       opImpact: 'الأثر التشغيلي',
-      payerNote: 'أسماء شركات التأمين مجهّلة عمداً (A–F) لأن البيانات تجريبية.',
+      payerNote: 'أسماء شركات التأمين مجهولة عمداً (A–F) لأن البيانات تجريبية.',
       // revenue
       rev_title: 'فرص النمو',
       rev_sub: 'مكتشف فرص الأعمال بالذكاء الاصطناعي ومحاكي الأثر المالي.',
@@ -3554,7 +3554,7 @@ lucide.createIcons({icons});\``);if(typeof document>"u")throw new Error("`create
         return (ar() ? 'أهم أسباب رفض المطالبات في البيانات التجريبية والتوصيات:' : 'Top claim rejection reasons in the demo data and recommendations:') +
           ul(R.map(r => `<b>${App.L(r)}</b> — ${r.share}%`)) +
           ul(D.insuranceBottlenecks.map(b => App.esc(App.L(b, 'rec')))) +
-          basis(ar() ? 'ذكاء التأمين (أسماء الجهات مجهّلة)' : 'Insurance Intelligence (payers anonymised)');
+          basis(ar() ? 'التأمين والمطالبات (أسماء الجهات مجهولة)' : 'Insurance Intelligence (payers anonymised)');
       }
       case 'noshow': {
         const dp = I.deptPerformance(12).sort((a, b) => b.noShow - a.noShow).slice(0, 3);

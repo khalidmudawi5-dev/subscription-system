@@ -93,7 +93,7 @@
         return (ar() ? 'أهم أسباب رفض المطالبات في البيانات التجريبية والتوصيات:' : 'Top claim rejection reasons in the demo data and recommendations:') +
           ul(R.map(r => `<b>${App.L(r)}</b> — ${r.share}%`)) +
           ul(D.insuranceBottlenecks.map(b => App.esc(App.L(b, 'rec')))) +
-          basis(ar() ? 'ذكاء التأمين (أسماء الجهات مجهّلة)' : 'Insurance Intelligence (payers anonymised)');
+          basis(ar() ? 'التأمين والمطالبات (أسماء الجهات مجهولة)' : 'Insurance Intelligence (payers anonymised)');
       }
       case 'noshow': {
         const dp = I.deptPerformance(12).sort((a, b) => b.noShow - a.noShow).slice(0, 3);
