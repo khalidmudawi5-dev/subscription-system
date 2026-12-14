@@ -42,6 +42,26 @@
     };
   }
 
+  /* Provisional mark (not an official logo). Inline SVG so its colors follow the theme tokens. */
+  let logoSeq = 0;
+  App.logo = function (size) {
+    const id = 'lg' + (++logoSeq);
+    return `<svg class="logo-mark" width="${size || 36}" height="${size || 36}" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+      <defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:var(--logo-a)"/><stop offset="1" style="stop-color:var(--logo-b)"/></linearGradient></defs>
+      <rect width="64" height="64" rx="16" fill="url(#${id})"/>
+      <path d="M26 16h12v10h10v12H38v10H26V38H16V26h10z" style="fill:var(--logo-cross)" opacity=".95"/>
+      <path d="M18 33h8l3-6 5 12 3-6h9" fill="none" style="stroke:var(--logo-pulse)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  };
+  /* favicon follows the theme too (resolved colors: a favicon cannot read CSS variables) */
+  function updateFavicon() {
+    const cs = getComputedStyle(document.documentElement), v = (n) => cs.getPropertyValue(n).trim();
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${v('--logo-a')}"/><stop offset="1" stop-color="${v('--logo-b')}"/></linearGradient></defs><rect width="64" height="64" rx="16" fill="url(#g)"/><path d="M26 16h12v10h10v12H38v10H26V38H16V26h10z" fill="${v('--logo-cross')}"/><path d="M18 33h8l3-6 5 12 3-6h9" fill="none" stroke="${v('--logo-pulse')}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    let link = document.querySelector('link[rel="icon"]');
+    if (!link) { link = document.createElement('link'); link.rel = 'icon'; document.head.appendChild(link); }
+    link.type = 'image/svg+xml';
+    link.href = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  }
+
   App.themeSwatch = (th) => `<span class="swatch" aria-hidden="true">${th.sw.map(c => `<i style="background:${c}"></i>`).join('')}</span>`;
 
   App.setTheme = function (id) {
@@ -52,6 +72,7 @@
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', getComputedStyle(document.documentElement).getPropertyValue('--primary').trim());
     App.chartDefaults();
+    updateFavicon();
     renderThemeMenu();
     if (App.current) route(true);
   };
@@ -305,6 +326,8 @@
     // story strip
     const story = App.t('story');
     renderThemeMenu();
+    const brandLogo = document.getElementById('brand-logo');
+    if (brandLogo && !brandLogo.firstChild) brandLogo.innerHTML = App.logo(38);
     document.getElementById('story').innerHTML = story.map((s, i) => `<li><span>${i + 1}</span>${s}</li>`).join('');
     renderNav();
     App.refreshIcons();
@@ -377,6 +400,7 @@
     App.theme = App.THEMES.some(x => x.id === th) ? th : 'medical';
     document.documentElement.setAttribute('data-theme', App.theme);
     App.chartDefaults();
+    updateFavicon();
     renderChrome();
 
     document.getElementById('lang-toggle').addEventListener('click', () => App.setLang(App.lang === 'ar' ? 'en' : 'ar'));

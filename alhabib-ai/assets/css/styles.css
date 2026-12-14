@@ -45,6 +45,8 @@ svg.lucide { width: 18px; height: 18px; flex: none; }
   display: flex; flex-direction: column; z-index: 40;
   transition: transform .3s var(--ease), background .3s;
 }
+.logo-mark { display: block; flex: none; border-radius: 11px; }
+.brand-logo { display: grid; flex: none; filter: drop-shadow(0 4px 10px var(--primary-glow)); }
 .brand { display: flex; gap: 12px; align-items: center; padding: 22px 20px 18px; border-bottom: 1px solid var(--side-border); }
 .brand strong { display: block; color: var(--side-strong); font-size: 1.15rem; font-weight: 800; letter-spacing: .06em; direction: ltr; text-align: start; }
 .brand strong span { color: var(--side-accent); }

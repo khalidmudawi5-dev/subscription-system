@@ -69,6 +69,12 @@
 
   --shadow-sm: 0 1px 2px rgba(15, 42, 71, .06), 0 1px 1px rgba(15, 42, 71, .04);
   --shadow: 0 10px 30px -12px rgba(15, 42, 71, .18), 0 2px 6px rgba(15, 42, 71, .05);
+
+  /* logo: follows the theme (gradient, cross, pulse line) */
+  --logo-a: var(--primary-bright);
+  --logo-b: var(--primary-strong);
+  --logo-cross: #ffffff;
+  --logo-pulse: var(--chart-strong);
 }
 
 /* ---------- Theme 2: Executive Blue — أزرق تنفيذي (light sidebar, DS Pro style) ---------- */
@@ -117,6 +123,7 @@
   --side-active: rgba(201, 162, 90, .20); --side-accent: #d4a85a;
   --chart-1: #b0803c; --chart-2: #257de0; --chart-3: #00a3a6; --chart-4: #ec4647; --chart-5: #6a4ce2; --chart-6: #008a17;
   --chart-neutral: #cdbfa6; --chart-grid: #eee5d3; --chart-text: #7a6e5b; --chart-ref: #a3967d; --chart-strong: #3b2f1c;
+  --logo-a: #2f8a66; --logo-b: #175a41; --logo-pulse: #c9a25a;
 }
 
 /* ---------- Theme 5: Digital Purple — بنفسجي رقمي ---------- */
@@ -133,6 +140,7 @@
   --side-active: rgba(255, 90, 95, .18); --side-accent: #ff6b6f;
   --chart-1: #7c3aed; --chart-2: #f47230; --chart-3: #00a3a6; --chart-4: #f2a600; --chart-5: #257de0; --chart-6: #ec4647;
   --chart-strong: #2a1457;
+  --logo-a: #8b5cf6; --logo-b: #5b21b6; --logo-pulse: #ff6b6f;
 }
 
 /* ---------- Theme 6: Midnight — ليلي داكن ---------- */
@@ -156,6 +164,7 @@
   --violet: #b4a4f5; --violet-soft: #241c47; --violet-border: #3a2f6c; --violet-ink: #d6ccfa;
   --chart-1: #00a8a8; --chart-2: #e76624; --chart-3: #338ced; --chart-4: #d28e05; --chart-5: #9887ef; --chart-6: #eb6263;
   --chart-neutral: #55657c; --chart-grid: #223047; --chart-text: #8fa0b7; --chart-ref: #6b7d96; --chart-strong: #eef3f9;
+  --logo-a: #2dd4d7; --logo-b: #0f7f86; --logo-pulse: #04161a;
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, .35);
   --shadow: 0 12px 30px -12px rgba(0, 0, 0, .6);
 }

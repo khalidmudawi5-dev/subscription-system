@@ -90,7 +90,7 @@
     const now = App.fmt.date(new Date().toISOString());
     return `<article class="report" id="report">
       <div class="report-head">
-        <div class="brandline"><img src="assets/images/mark.svg" alt="" width="40" height="40"><div><h2>${App.esc(r.title)}</h2>
+        <div class="brandline">${App.logo(42)}<div><h2>${App.esc(r.title)}</h2>
           <small class="muted">ALHABIB AI · ${App.esc(App.lang === 'ar' ? D.organization.nameAr : D.organization.nameEn)} (${t('vs_pending')})</small></div></div>
         <div style="text-align:end"><span class="demo-chip">DEMO DATA</span><br><small class="muted">${t('generatedAt')}: ${now}</small></div>
       </div>

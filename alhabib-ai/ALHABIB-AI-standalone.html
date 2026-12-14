@@ -83,6 +83,12 @@
 
   --shadow-sm: 0 1px 2px rgba(15, 42, 71, .06), 0 1px 1px rgba(15, 42, 71, .04);
   --shadow: 0 10px 30px -12px rgba(15, 42, 71, .18), 0 2px 6px rgba(15, 42, 71, .05);
+
+  /* logo: follows the theme (gradient, cross, pulse line) */
+  --logo-a: var(--primary-bright);
+  --logo-b: var(--primary-strong);
+  --logo-cross: #ffffff;
+  --logo-pulse: var(--chart-strong);
 }
 
 /* ---------- Theme 2: Executive Blue — أزرق تنفيذي (light sidebar, DS Pro style) ---------- */
@@ -131,6 +137,7 @@
   --side-active: rgba(201, 162, 90, .20); --side-accent: #d4a85a;
   --chart-1: #b0803c; --chart-2: #257de0; --chart-3: #00a3a6; --chart-4: #ec4647; --chart-5: #6a4ce2; --chart-6: #008a17;
   --chart-neutral: #cdbfa6; --chart-grid: #eee5d3; --chart-text: #7a6e5b; --chart-ref: #a3967d; --chart-strong: #3b2f1c;
+  --logo-a: #2f8a66; --logo-b: #175a41; --logo-pulse: #c9a25a;
 }
 
 /* ---------- Theme 5: Digital Purple — بنفسجي رقمي ---------- */
@@ -147,6 +154,7 @@
   --side-active: rgba(255, 90, 95, .18); --side-accent: #ff6b6f;
   --chart-1: #7c3aed; --chart-2: #f47230; --chart-3: #00a3a6; --chart-4: #f2a600; --chart-5: #257de0; --chart-6: #ec4647;
   --chart-strong: #2a1457;
+  --logo-a: #8b5cf6; --logo-b: #5b21b6; --logo-pulse: #ff6b6f;
 }
 
 /* ---------- Theme 6: Midnight — ليلي داكن ---------- */
@@ -170,6 +178,7 @@
   --violet: #b4a4f5; --violet-soft: #241c47; --violet-border: #3a2f6c; --violet-ink: #d6ccfa;
   --chart-1: #00a8a8; --chart-2: #e76624; --chart-3: #338ced; --chart-4: #d28e05; --chart-5: #9887ef; --chart-6: #eb6263;
   --chart-neutral: #55657c; --chart-grid: #223047; --chart-text: #8fa0b7; --chart-ref: #6b7d96; --chart-strong: #eef3f9;
+  --logo-a: #2dd4d7; --logo-b: #0f7f86; --logo-pulse: #04161a;
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, .35);
   --shadow: 0 12px 30px -12px rgba(0, 0, 0, .6);
 }
@@ -223,6 +232,8 @@ svg.lucide { width: 18px; height: 18px; flex: none; }
   display: flex; flex-direction: column; z-index: 40;
   transition: transform .3s var(--ease), background .3s;
 }
+.logo-mark { display: block; flex: none; border-radius: 11px; }
+.brand-logo { display: grid; flex: none; filter: drop-shadow(0 4px 10px var(--primary-glow)); }
 .brand { display: flex; gap: 12px; align-items: center; padding: 22px 20px 18px; border-bottom: 1px solid var(--side-border); }
 .brand strong { display: block; color: var(--side-strong); font-size: 1.15rem; font-weight: 800; letter-spacing: .06em; direction: ltr; text-align: start; }
 .brand strong span { color: var(--side-accent); }
@@ -719,7 +730,7 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 
 
   <aside class="sidebar" id="sidebar" aria-label="Main navigation">
     <div class="brand">
-      <img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJBTEhBQklCIEFJIHByb3Zpc2lvbmFsIG1hcmsgKG5vdCBhbiBvZmZpY2lhbCBsb2dvKSI+CiAgPGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjMTFhNWE4Ii8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjMGI2Zjc4Ii8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+CiAgPHJlY3Qgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByeD0iMTYiIGZpbGw9InVybCgjZykiLz4KICA8cGF0aCBkPSJNMjYgMTZoMTJ2MTBoMTB2MTJIMzh2MTBIMjZWMzhIMTZWMjZoMTB6IiBmaWxsPSIjZmZmIiBvcGFjaXR5PSIuOTUiLz4KICA8cGF0aCBkPSJNMTggMzNoOGwzLTYgNSAxMiAzLTZoOSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMGYyYTQ3IiBzdHJva2Utd2lkdGg9IjMiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPgo8L3N2Zz4K" alt="" width="36" height="36">
+      <span id="brand-logo" class="brand-logo"></span>
       <div>
         <strong>ALHABIB <span>AI</span></strong>
         <small data-i18n="appTagline"></small>
@@ -2237,6 +2248,26 @@ lucide.createIcons({icons});\``);if(typeof document>"u")throw new Error("`create
     };
   }
 
+  /* Provisional mark (not an official logo). Inline SVG so its colors follow the theme tokens. */
+  let logoSeq = 0;
+  App.logo = function (size) {
+    const id = 'lg' + (++logoSeq);
+    return `<svg class="logo-mark" width="${size || 36}" height="${size || 36}" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+      <defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:var(--logo-a)"/><stop offset="1" style="stop-color:var(--logo-b)"/></linearGradient></defs>
+      <rect width="64" height="64" rx="16" fill="url(#${id})"/>
+      <path d="M26 16h12v10h10v12H38v10H26V38H16V26h10z" style="fill:var(--logo-cross)" opacity=".95"/>
+      <path d="M18 33h8l3-6 5 12 3-6h9" fill="none" style="stroke:var(--logo-pulse)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  };
+  /* favicon follows the theme too (resolved colors: a favicon cannot read CSS variables) */
+  function updateFavicon() {
+    const cs = getComputedStyle(document.documentElement), v = (n) => cs.getPropertyValue(n).trim();
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${v('--logo-a')}"/><stop offset="1" stop-color="${v('--logo-b')}"/></linearGradient></defs><rect width="64" height="64" rx="16" fill="url(#g)"/><path d="M26 16h12v10h10v12H38v10H26V38H16V26h10z" fill="${v('--logo-cross')}"/><path d="M18 33h8l3-6 5 12 3-6h9" fill="none" stroke="${v('--logo-pulse')}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    let link = document.querySelector('link[rel="icon"]');
+    if (!link) { link = document.createElement('link'); link.rel = 'icon'; document.head.appendChild(link); }
+    link.type = 'image/svg+xml';
+    link.href = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  }
+
   App.themeSwatch = (th) => `<span class="swatch" aria-hidden="true">${th.sw.map(c => `<i style="background:${c}"></i>`).join('')}</span>`;
 
   App.setTheme = function (id) {
@@ -2247,6 +2278,7 @@ lucide.createIcons({icons});\``);if(typeof document>"u")throw new Error("`create
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', getComputedStyle(document.documentElement).getPropertyValue('--primary').trim());
     App.chartDefaults();
+    updateFavicon();
     renderThemeMenu();
     if (App.current) route(true);
   };
@@ -2500,6 +2532,8 @@ lucide.createIcons({icons});\``);if(typeof document>"u")throw new Error("`create
     // story strip
     const story = App.t('story');
     renderThemeMenu();
+    const brandLogo = document.getElementById('brand-logo');
+    if (brandLogo && !brandLogo.firstChild) brandLogo.innerHTML = App.logo(38);
     document.getElementById('story').innerHTML = story.map((s, i) => `<li><span>${i + 1}</span>${s}</li>`).join('');
     renderNav();
     App.refreshIcons();
@@ -2572,6 +2606,7 @@ lucide.createIcons({icons});\``);if(typeof document>"u")throw new Error("`create
     App.theme = App.THEMES.some(x => x.id === th) ? th : 'medical';
     document.documentElement.setAttribute('data-theme', App.theme);
     App.chartDefaults();
+    updateFavicon();
     renderChrome();
 
     document.getElementById('lang-toggle').addEventListener('click', () => App.setLang(App.lang === 'ar' ? 'en' : 'ar'));
@@ -3659,7 +3694,7 @@ lucide.createIcons({icons});\``);if(typeof document>"u")throw new Error("`create
       return `${App.ui.pageHeader('as_title', 'as_sub')}
         <div class="grid wide-left">
           <div class="phone-frame">
-            <div class="phone-head"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJBTEhBQklCIEFJIHByb3Zpc2lvbmFsIG1hcmsgKG5vdCBhbiBvZmZpY2lhbCBsb2dvKSI+CiAgPGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjMTFhNWE4Ii8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjMGI2Zjc4Ii8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+CiAgPHJlY3Qgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByeD0iMTYiIGZpbGw9InVybCgjZykiLz4KICA8cGF0aCBkPSJNMjYgMTZoMTJ2MTBoMTB2MTJIMzh2MTBIMjZWMzhIMTZWMjZoMTB6IiBmaWxsPSIjZmZmIiBvcGFjaXR5PSIuOTUiLz4KICA8cGF0aCBkPSJNMTggMzNoOGwzLTYgNSAxMiAzLTZoOSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMGYyYTQ3IiBzdHJva2Utd2lkdGg9IjMiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPgo8L3N2Zz4K" alt="" width="32" height="32"><div><strong>ALHABIB AI</strong><br><small class="muted">${t('as_title')}</small></div><span class="spacer"></span><span class="online" title="Demo"></span></div>
+            <div class="phone-head">${App.logo(34)}<div><strong>ALHABIB AI</strong><br><small class="muted">${t('as_title')}</small></div><span class="spacer"></span><span class="online" title="Demo"></span></div>
             <div class="chat" style="height:min(62vh,560px);min-height:420px">
               <div class="chat-log" id="as-log" aria-live="polite"></div>
               <div class="quick" id="as-quick"></div>
@@ -3791,7 +3826,7 @@ lucide.createIcons({icons});\``);if(typeof document>"u")throw new Error("`create
     const now = App.fmt.date(new Date().toISOString());
     return `<article class="report" id="report">
       <div class="report-head">
-        <div class="brandline"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJBTEhBQklCIEFJIHByb3Zpc2lvbmFsIG1hcmsgKG5vdCBhbiBvZmZpY2lhbCBsb2dvKSI+CiAgPGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjMTFhNWE4Ii8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjMGI2Zjc4Ii8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+CiAgPHJlY3Qgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByeD0iMTYiIGZpbGw9InVybCgjZykiLz4KICA8cGF0aCBkPSJNMjYgMTZoMTJ2MTBoMTB2MTJIMzh2MTBIMjZWMzhIMTZWMjZoMTB6IiBmaWxsPSIjZmZmIiBvcGFjaXR5PSIuOTUiLz4KICA8cGF0aCBkPSJNMTggMzNoOGwzLTYgNSAxMiAzLTZoOSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMGYyYTQ3IiBzdHJva2Utd2lkdGg9IjMiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPgo8L3N2Zz4K" alt="" width="40" height="40"><div><h2>${App.esc(r.title)}</h2>
+        <div class="brandline">${App.logo(42)}<div><h2>${App.esc(r.title)}</h2>
           <small class="muted">ALHABIB AI · ${App.esc(App.lang === 'ar' ? D.organization.nameAr : D.organization.nameEn)} (${t('vs_pending')})</small></div></div>
         <div style="text-align:end"><span class="demo-chip">DEMO DATA</span><br><small class="muted">${t('generatedAt')}: ${now}</small></div>
       </div>
