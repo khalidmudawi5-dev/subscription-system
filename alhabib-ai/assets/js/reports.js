@@ -119,12 +119,15 @@
         document.getElementById('rep-host').innerHTML = reportHtml(build(active));
         App.refreshIcons();
       }));
-      document.getElementById('rep-print').addEventListener('click', () => window.print());
+      document.getElementById('rep-print').addEventListener('click', () => {
+        const node = document.querySelector('#rep-host .report') || document.getElementById('rep-host');
+        App.print(node, `alhabib-${active}-report-${new Date().toISOString().slice(0, 10)}.html`);
+      });
       document.getElementById('rep-csv').addEventListener('click', () => {
         const r = build(active);
         const rows = [[t('appName') + ' — ' + r.title], ['DEMO DATA — ' + t('reportDisclaimer')], [], [t('execSummary'), r.summary], [],
           r.headers].concat(r.rows.map(x => x.csv)).concat([[], [t('keyFindings')]], r.findings.map(x => [x]), [[], [t('actions')]], r.actions.map(x => [x]));
-        App.download(`alhabib-ai-${active}-report-${new Date().toISOString().slice(0, 10)}.csv`, App.toCSV(rows));
+        App.download(`alhabib-${active}-report-${new Date().toISOString().slice(0, 10)}.csv`, App.toCSV(rows));
       });
     }
   };

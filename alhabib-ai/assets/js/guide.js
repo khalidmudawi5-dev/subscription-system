@@ -120,7 +120,7 @@
         ? '<b>الأرقام الحالية تجريبية (DEMO DATA)</b> لغرض العرض فقط. بعد موافقة المجمع وربط بياناته الفعلية تصبح الأرقام حقيقية.'
         : '<b>All current figures are demo data</b> for presentation only. After the complex approves and its real data is connected, the figures become real.'}</p></div>`;
 
-      return `${App.ui.pageHeader('guide_title', 'guide_sub')}
+      return `${App.ui.pageHeader('guide_title', 'guide_sub', `<a class="btn secondary" href="#/settings">${App.icon(ar ? 'arrow-right' : 'arrow-left')}${t('backToSettings')}</a>`)}
         ${hero}
         ${App.ui.card(ar ? 'كل صفحة في النظام — ببساطة' : 'Every page — simply explained', tabs, { icon: 'layout-grid' })}
         <div class="grid two">

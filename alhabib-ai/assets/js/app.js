@@ -209,12 +209,41 @@
     setTimeout(() => el.remove(), 3300);
   };
 
+  /* Downloads: inside the hosted viewer (sandboxed frame) files go through the
+     platform "downloads" capability; opened as a local file, a normal link is used. */
+  App.inFrame = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
+  App.dl = null;
+  if (global.claude && typeof global.claude.use === 'function') {
+    try { global.claude.use('downloads').then(d => { App.dl = d; }).catch(() => {}); } catch (e) { /* noop */ }
+  }
   App.download = function (filename, content, mime) {
+    if (App.dl) {
+      return App.dl.save({ filename, data: content }).then(() => App.toast(App.t('dlSaved'))).catch(err => {
+        const c = err && err.code;
+        if (c === 'declined') return;
+        App.toast(c === 'rate_limited' ? App.t('dlBusy') : App.t('dlFailed'), 'error');
+      });
+    }
+    if (App.inFrame) { App.toast(App.t('dlFailed'), 'error'); return Promise.resolve(); }
     const blob = new Blob([content], { type: mime || 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = filename;
     document.body.appendChild(a); a.click();
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 100);
+    return Promise.resolve();
+  };
+  /* Print: window.print() works locally; the hosted viewer blocks it, so there we hand the
+     viewer a self-contained printable HTML file that opens the print dialog by itself. */
+  App.print = function (node, filename) {
+    if (!App.inFrame) { window.print(); return; }
+    const css = Array.from(document.querySelectorAll('style')).map(s => s.textContent).join('\n');
+    const html = '<!DOCTYPE html><html lang="' + App.lang + '" dir="' + (App.lang === 'ar' ? 'rtl' : 'ltr') + '" data-theme="' + App.theme + '"><head><meta charset="utf-8">' +
+      '<meta name="viewport" content="width=device-width, initial-scale=1"><title>' + App.esc(filename.replace(/\.html$/, '')) + '</title><style>' + css +
+      '\nbody{background:#fff;padding:24px}.report{max-width:980px;margin:0 auto}@media print{body{padding:0}.no-print{display:none!important}}</style></head><body>' +
+      '<p class="no-print" style="text-align:center;margin:0 0 16px"><button onclick="window.print()" style="font:inherit;padding:10px 22px;border-radius:10px;border:0;background:#0b7d84;color:#fff;cursor:pointer">' +
+      App.esc(App.t('print')) + '</button></p>' + node.outerHTML +
+      '<script>window.addEventListener("load",function(){setTimeout(function(){window.print()},400)});<\/script></body></html>';
+    App.download(filename, html, 'text/html;charset=utf-8');
   };
   App.toCSV = function (rows) {
     return '﻿' + rows.map(r => r.map(c => {
@@ -291,7 +320,6 @@
   /* ---------------- shell / navigation ---------------- */
   const NAV = [
     { group: 'navGroupInsight', items: [
-      { id: 'guide', icon: 'book-open' },
       { id: 'dashboard', icon: 'layout-dashboard' },
       { id: 'voc', icon: 'messages-square' },
       { id: 'experience', icon: 'route' },
@@ -357,7 +385,7 @@
     App.current = page;
 
     document.querySelectorAll('.nav-link').forEach(a => {
-      const on = a.dataset.page === page;
+      const on = a.dataset.page === (page === 'guide' ? 'settings' : page);
       a.classList.toggle('active', on);
       if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });

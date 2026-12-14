@@ -37,6 +37,7 @@
           </button>`; }).join('')}</div>`;
 
       return `${App.ui.pageHeader('set_title', 'set_sub')}
+        ${App.ui.card(t('nav_guide'), `<div class="set-guide"><p class="muted">${t('guideCardText')}</p><a class="btn" href="#/guide">${App.icon('book-open')}${t('guideOpen')}</a></div>`, { icon: 'book-open', cls: 'set-guide-card' })}
         ${App.ui.card(t('set_theme'), themes, { icon: 'palette' })}
         <div class="grid two">
           ${App.ui.card(t('set_lang'), `<div class="seg" role="group">
@@ -62,8 +63,17 @@
     mount(root) {
       root.querySelectorAll('.theme-card').forEach(b => b.addEventListener('click', () => App.setTheme(b.dataset.themeId)));
       root.querySelectorAll('[data-lang]').forEach(b => b.addEventListener('click', () => App.setLang(b.dataset.lang)));
-      document.getElementById('set-reset').addEventListener('click', () => {
-        if (!window.confirm(t('set_confirmReset'))) return;
+      const resetBtn = document.getElementById('set-reset');
+      let armed = null;
+      resetBtn.addEventListener('click', () => {
+        if (!armed) {
+          const label = resetBtn.innerHTML;
+          resetBtn.innerHTML = App.icon('alert-triangle') + App.esc(t('confirmAgain'));
+          resetBtn.title = t('set_confirmReset'); App.toast(t('set_confirmReset'), 'error'); App.refreshIcons();
+          armed = setTimeout(() => { armed = null; resetBtn.innerHTML = label; App.refreshIcons(); }, 4000);
+          return;
+        }
+        clearTimeout(armed); armed = null;
         Store.clearImported();
         App.pages.revenue.reset();
         try { localStorage.removeItem('alhabib.theme'); } catch (e) { /* noop */ }

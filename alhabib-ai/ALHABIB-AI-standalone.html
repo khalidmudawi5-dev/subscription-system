@@ -698,6 +698,10 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 
 .g-note svg { flex: none; width: 18px; height: 18px; margin-top: 2px; }
 .g-note p { margin: 0; }
 
+.set-guide { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.set-guide p { margin: 0; flex: 1 1 260px; font-size: .92rem; }
+.set-guide .btn { text-decoration: none; }
+
 </style>
   <style>
 /* ALHABIB AI — responsive layer (Desktop / Tablet / Mobile) + print */
@@ -1452,6 +1456,13 @@ lucide.createIcons({icons});\``);if(typeof document>"u")throw new Error("`create
       nav_assistant: 'مساعد المرضى',
       nav_reports: 'التقارير',
       nav_settings: 'الإعدادات',
+      dlSaved: 'تم حفظ الملف.',
+      dlBusy: 'يوجد طلب تحميل مفتوح، حاول بعد لحظات.',
+      dlFailed: 'تعذّر التحميل في هذا العرض. افتح الرابط من متصفح على الكمبيوتر أو الجوال.',
+      confirmAgain: 'اضغط مرة ثانية للتأكيد',
+      guideOpen: 'فتح دليل النظام',
+      guideCardText: 'شرح مبسّط لكل صفحة، ومن يستفيد منها، وسيناريو عرض جاهز للمدير التنفيذي (5 دقائق).',
+      backToSettings: 'رجوع للإعدادات',
       nav_guide: 'دليل النظام',
       guide_title: 'دليل النظام',
       guide_sub: 'شرح مبسّط لكل صفحة: وش هي، وكيف يستفيد منها المدير التنفيذي ومدير التشغيل.',
@@ -1698,6 +1709,13 @@ lucide.createIcons({icons});\``);if(typeof document>"u")throw new Error("`create
       nav_assistant: 'Patient Assistant',
       nav_reports: 'Reports',
       nav_settings: 'Settings',
+      dlSaved: 'File saved.',
+      dlBusy: 'A download prompt is already open; try again in a moment.',
+      dlFailed: 'Download is not available in this view. Open the link in a browser on a computer or phone.',
+      confirmAgain: 'Click again to confirm',
+      guideOpen: 'Open system guide',
+      guideCardText: 'A simple explanation of every page, who benefits, and a ready 5-minute demo script for the CEO.',
+      backToSettings: 'Back to settings',
       nav_guide: 'System guide',
       guide_title: 'System guide',
       guide_sub: 'A simple explanation of every page: what it is, and how the CEO and operations manager benefit.',
@@ -2512,12 +2530,41 @@ lucide.createIcons({icons});\``);if(typeof document>"u")throw new Error("`create
     setTimeout(() => el.remove(), 3300);
   };
 
+  /* Downloads: inside the hosted viewer (sandboxed frame) files go through the
+     platform "downloads" capability; opened as a local file, a normal link is used. */
+  App.inFrame = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
+  App.dl = null;
+  if (global.claude && typeof global.claude.use === 'function') {
+    try { global.claude.use('downloads').then(d => { App.dl = d; }).catch(() => {}); } catch (e) { /* noop */ }
+  }
   App.download = function (filename, content, mime) {
+    if (App.dl) {
+      return App.dl.save({ filename, data: content }).then(() => App.toast(App.t('dlSaved'))).catch(err => {
+        const c = err && err.code;
+        if (c === 'declined') return;
+        App.toast(c === 'rate_limited' ? App.t('dlBusy') : App.t('dlFailed'), 'error');
+      });
+    }
+    if (App.inFrame) { App.toast(App.t('dlFailed'), 'error'); return Promise.resolve(); }
     const blob = new Blob([content], { type: mime || 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = filename;
     document.body.appendChild(a); a.click();
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 100);
+    return Promise.resolve();
+  };
+  /* Print: window.print() works locally; the hosted viewer blocks it, so there we hand the
+     viewer a self-contained printable HTML file that opens the print dialog by itself. */
+  App.print = function (node, filename) {
+    if (!App.inFrame) { window.print(); return; }
+    const css = Array.from(document.querySelectorAll('style')).map(s => s.textContent).join('\n');
+    const html = '<!DOCTYPE html><html lang="' + App.lang + '" dir="' + (App.lang === 'ar' ? 'rtl' : 'ltr') + '" data-theme="' + App.theme + '"><head><meta charset="utf-8">' +
+      '<meta name="viewport" content="width=device-width, initial-scale=1"><title>' + App.esc(filename.replace(/\.html$/, '')) + '</title><style>' + css +
+      '\nbody{background:#fff;padding:24px}.report{max-width:980px;margin:0 auto}@media print{body{padding:0}.no-print{display:none!important}}</style></head><body>' +
+      '<p class="no-print" style="text-align:center;margin:0 0 16px"><button onclick="window.print()" style="font:inherit;padding:10px 22px;border-radius:10px;border:0;background:#0b7d84;color:#fff;cursor:pointer">' +
+      App.esc(App.t('print')) + '</button></p>' + node.outerHTML +
+      '<script>window.addEventListener("load",function(){setTimeout(function(){window.print()},400)});<\/script></body></html>';
+    App.download(filename, html, 'text/html;charset=utf-8');
   };
   App.toCSV = function (rows) {
     return '﻿' + rows.map(r => r.map(c => {
@@ -2594,7 +2641,6 @@ lucide.createIcons({icons});\``);if(typeof document>"u")throw new Error("`create
   /* ---------------- shell / navigation ---------------- */
   const NAV = [
     { group: 'navGroupInsight', items: [
-      { id: 'guide', icon: 'book-open' },
       { id: 'dashboard', icon: 'layout-dashboard' },
       { id: 'voc', icon: 'messages-square' },
       { id: 'experience', icon: 'route' },
@@ -2660,7 +2706,7 @@ lucide.createIcons({icons});\``);if(typeof document>"u")throw new Error("`create
     App.current = page;
 
     document.querySelectorAll('.nav-link').forEach(a => {
-      const on = a.dataset.page === page;
+      const on = a.dataset.page === (page === 'guide' ? 'settings' : page);
       a.classList.toggle('active', on);
       if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
@@ -3955,12 +4001,15 @@ lucide.createIcons({icons});\``);if(typeof document>"u")throw new Error("`create
         document.getElementById('rep-host').innerHTML = reportHtml(build(active));
         App.refreshIcons();
       }));
-      document.getElementById('rep-print').addEventListener('click', () => window.print());
+      document.getElementById('rep-print').addEventListener('click', () => {
+        const node = document.querySelector('#rep-host .report') || document.getElementById('rep-host');
+        App.print(node, `alhabib-${active}-report-${new Date().toISOString().slice(0, 10)}.html`);
+      });
       document.getElementById('rep-csv').addEventListener('click', () => {
         const r = build(active);
         const rows = [[t('appName') + ' — ' + r.title], ['DEMO DATA — ' + t('reportDisclaimer')], [], [t('execSummary'), r.summary], [],
           r.headers].concat(r.rows.map(x => x.csv)).concat([[], [t('keyFindings')]], r.findings.map(x => [x]), [[], [t('actions')]], r.actions.map(x => [x]));
-        App.download(`alhabib-ai-${active}-report-${new Date().toISOString().slice(0, 10)}.csv`, App.toCSV(rows));
+        App.download(`alhabib-${active}-report-${new Date().toISOString().slice(0, 10)}.csv`, App.toCSV(rows));
       });
     }
   };
@@ -4007,6 +4056,7 @@ lucide.createIcons({icons});\``);if(typeof document>"u")throw new Error("`create
           </button>`; }).join('')}</div>`;
 
       return `${App.ui.pageHeader('set_title', 'set_sub')}
+        ${App.ui.card(t('nav_guide'), `<div class="set-guide"><p class="muted">${t('guideCardText')}</p><a class="btn" href="#/guide">${App.icon('book-open')}${t('guideOpen')}</a></div>`, { icon: 'book-open', cls: 'set-guide-card' })}
         ${App.ui.card(t('set_theme'), themes, { icon: 'palette' })}
         <div class="grid two">
           ${App.ui.card(t('set_lang'), `<div class="seg" role="group">
@@ -4032,8 +4082,17 @@ lucide.createIcons({icons});\``);if(typeof document>"u")throw new Error("`create
     mount(root) {
       root.querySelectorAll('.theme-card').forEach(b => b.addEventListener('click', () => App.setTheme(b.dataset.themeId)));
       root.querySelectorAll('[data-lang]').forEach(b => b.addEventListener('click', () => App.setLang(b.dataset.lang)));
-      document.getElementById('set-reset').addEventListener('click', () => {
-        if (!window.confirm(t('set_confirmReset'))) return;
+      const resetBtn = document.getElementById('set-reset');
+      let armed = null;
+      resetBtn.addEventListener('click', () => {
+        if (!armed) {
+          const label = resetBtn.innerHTML;
+          resetBtn.innerHTML = App.icon('alert-triangle') + App.esc(t('confirmAgain'));
+          resetBtn.title = t('set_confirmReset'); App.toast(t('set_confirmReset'), 'error'); App.refreshIcons();
+          armed = setTimeout(() => { armed = null; resetBtn.innerHTML = label; App.refreshIcons(); }, 4000);
+          return;
+        }
+        clearTimeout(armed); armed = null;
         Store.clearImported();
         App.pages.revenue.reset();
         try { localStorage.removeItem('alhabib.theme'); } catch (e) { /* noop */ }
@@ -4172,7 +4231,7 @@ lucide.createIcons({icons});\``);if(typeof document>"u")throw new Error("`create
         ? '<b>الأرقام الحالية تجريبية (DEMO DATA)</b> لغرض العرض فقط. بعد موافقة المجمع وربط بياناته الفعلية تصبح الأرقام حقيقية.'
         : '<b>All current figures are demo data</b> for presentation only. After the complex approves and its real data is connected, the figures become real.'}</p></div>`;
 
-      return `${App.ui.pageHeader('guide_title', 'guide_sub')}
+      return `${App.ui.pageHeader('guide_title', 'guide_sub', `<a class="btn secondary" href="#/settings">${App.icon(ar ? 'arrow-right' : 'arrow-left')}${t('backToSettings')}</a>`)}
         ${hero}
         ${App.ui.card(ar ? 'كل صفحة في النظام — ببساطة' : 'Every page — simply explained', tabs, { icon: 'layout-grid' })}
         <div class="grid two">
