@@ -78,6 +78,36 @@
     { id: 'advisor', min: 1, ar: 'المستشار: خلّه يسأل سؤاله بنفسه، ثم اختم بالتقارير.', en: 'Advisor: let them ask their own question, then close with reports.' }
   ];
 
+  // Where the data would come from once the complex approves real use (none is connected today)
+  const SOURCES = [
+    { id: 'voc', freq: { ar: 'يومي', en: 'Daily' },
+      src: { ar: 'تقييمات Google Maps للمجمع، استبيان رضا بعد الزيارة (SMS / واتساب)، شكاوى خدمة العملاء ومواقع التواصل', en: 'Google Maps reviews, post-visit satisfaction survey (SMS / WhatsApp), customer-service complaints and social media' },
+      ex: { ar: 'نص التعليق، التقييم بالنجوم، التاريخ، القسم', en: 'Comment text, star rating, date, department' } },
+    { id: 'experience', freq: { ar: 'أسبوعي', en: 'Weekly' },
+      src: { ar: 'نظام المواعيد والحجز، الموقع والتطبيق، مركز الاتصال، نظام إدارة الطوابير', en: 'Appointment system, website and app, call centre, queue-management system' },
+      ex: { ar: 'عدد المهتمين، الحجوزات، الإلغاء، المكالمات الفائتة', en: 'Visitors, bookings, cancellations, missed calls' } },
+    { id: 'operations', freq: { ar: 'يومي', en: 'Daily' },
+      src: { ar: 'نظام المعلومات الصحية HIS / الملف الطبي EMR، جداول الأطباء، نظام الحضور والانصراف للموظفين', en: 'Hospital information system (HIS / EMR), doctor schedules, staff time-and-attendance system' },
+      ex: { ar: 'وقت التسجيل، وقت دخول الطبيب، المواعيد الفاضية، عدد الموظفين بالساعة', en: 'Check-in time, time to doctor, empty slots, staff per hour' } },
+    { id: 'insurance', freq: { ar: 'يومي', en: 'Daily' },
+      src: { ar: 'منصة نفيس NPHIES للموافقات والمطالبات، قسم الدورة الإيرادية (RCM)، ردود شركات التأمين', en: 'NPHIES platform (approvals and claims), revenue-cycle (RCM) team, payer responses' },
+      ex: { ar: 'الموافقات المعلّقة، المطالبات المرفوضة وأسبابها، زمن الموافقة', en: 'Pending approvals, rejected claims and reasons, approval time' } },
+    { id: 'revenue', freq: { ar: 'شهري', en: 'Monthly' },
+      src: { ar: 'النظام المالي / ERP (مثل Odoo) وتقارير الإيرادات', en: 'Finance system / ERP (e.g. Odoo) and revenue reports' },
+      ex: { ar: 'الإيراد لكل قسم وخدمة، متوسط قيمة الزيارة، نسبة العودة', en: 'Revenue by department and service, average visit value, return rate' } },
+    { id: 'assistant', freq: { ar: 'عند التحديث', en: 'On change' },
+      src: { ar: 'دليل الأقسام والأسئلة المتكررة المعتمدة من إدارة المجمع', en: 'Department directory and FAQs approved by the complex' },
+      ex: { ar: 'التخصصات، خطوات الحجز، أرقام التواصل الرسمية', en: 'Specialties, booking steps, official contact numbers' } },
+    { id: 'dashboard', freq: { ar: 'تلقائي', en: 'Automatic' },
+      src: { ar: 'لا تحتاج مصدراً جديداً: تجمع الأرقام من المصادر أعلاه (وكذلك المستشار التنفيذي والتقارير)', en: 'No new source: it combines the sources above (as do the advisor and reports)' },
+      ex: { ar: 'المؤشرات الرئيسية والمقارنة بالفترة السابقة', en: 'Headline KPIs and change versus the previous period' } }
+  ];
+  const STAGES = [
+    { icon: 'file-spreadsheet', ar: 'البداية: ملفات Excel / CSV', en: 'Start: Excel / CSV files', dAr: 'تصدير شهري من الأنظمة الحالية ورفعه في النظام — بدون أي تكامل تقني.', dEn: 'Monthly export from current systems, uploaded to the platform — no technical integration.' },
+    { icon: 'database', ar: 'لاحقاً: ربط تلقائي', en: 'Later: automatic link', dAr: 'ربط مباشر عبر API أو قاعدة البيانات (مثل SQL Server) بعد موافقة تقنية المعلومات والأمن السيبراني.', dEn: 'Direct link via API or database (e.g. SQL Server) after IT and cybersecurity approval.' },
+    { icon: 'lock', ar: 'دائماً: حماية البيانات', en: 'Always: data protection', dAr: 'أرقام مجمّعة بدون هوية المريض، والالتزام بنظام حماية البيانات الشخصية (PDPL) وسياسات المجمع.', dEn: 'Aggregated figures without patient identity, in line with the Personal Data Protection Law (PDPL) and the complex policies.' }
+  ];
+
   const name = (id) => t('nav_' + id);
 
   App.pages.guide = {
@@ -120,15 +150,31 @@
         ? '<b>الأرقام الحالية تجريبية (DEMO DATA)</b> لغرض العرض فقط. بعد موافقة المجمع وربط بياناته الفعلية تصبح الأرقام حقيقية.'
         : '<b>All current figures are demo data</b> for presentation only. After the complex approves and its real data is connected, the figures become real.'}</p></div>`;
 
-      return `${App.ui.pageHeader('guide_title', 'guide_sub', `<a class="btn secondary" href="#/settings">${App.icon(ar ? 'arrow-right' : 'arrow-left')}${t('backToSettings')}</a>`)}
+      const sources = `<div class="g-sources">${SOURCES.map(s => `<article class="g-src">
+          <header><b>${name(s.id)}</b><span class="g-step">${L(s.freq)}</span></header>
+          <p>${L(s.src)}</p>
+          <small>${App.icon('list-checks')}${L(s.ex)}</small>
+        </article>`).join('')}</div>
+        <ol class="g-stages">${STAGES.map(s => `<li><span class="kpi-icon">${App.icon(s.icon)}</span><div><b>${L({ ar: s.ar, en: s.en })}</b><p>${ar ? s.dAr : s.dEn}</p></div></li>`).join('')}</ol>`;
+
+      return `${App.ui.pageHeader('guide_title', 'guide_sub', `<a class="btn secondary" href="#/settings">${App.icon(ar ? 'arrow-right' : 'arrow-left')}${t('backToSettings')}</a><button class="btn" type="button" id="g-pdf">${App.icon('file-down')}${t('savePdf')}</button>`)}
         ${hero}
         ${App.ui.card(ar ? 'كل صفحة في النظام — ببساطة' : 'Every page — simply explained', tabs, { icon: 'layout-grid' })}
         <div class="grid two">
           ${App.ui.card(ar ? 'مين يستفيد وكيف؟' : 'Who benefits, and how?', roles, { icon: 'users' })}
           ${App.ui.card(ar ? 'سيناريو العرض على المدير التنفيذي (5 دقائق)' : 'Executive demo script (5 minutes)', demo + note, { icon: 'presentation' })}
-        </div>`;
+        </div>
+        ${App.ui.card(ar ? 'من وين تجي البيانات عند التشغيل الفعلي؟' : 'Where would the data come from in real use?', sources,
+          { icon: 'database', cls: 'g-src-card', note: ar ? 'لا يوجد أي ربط حالياً — هذه المصادر المقترحة بعد موافقة المجمع.' : 'Nothing is connected today — these are the proposed sources after the complex approves.' })}`;
     },
     mount(root) {
+      const pdfBtn = root.querySelector('#g-pdf');
+      if (pdfBtn) pdfBtn.addEventListener('click', async () => {
+        if (pdfBtn.disabled) return;
+        pdfBtn.disabled = true;
+        try { await App.pdf(root.querySelector('.page-guide'), (App.lang === 'ar' ? 'alhabib-system-guide-ar' : 'alhabib-system-guide-en') + '.pdf'); }
+        finally { pdfBtn.disabled = false; }
+      });
       const b = root.querySelector('#g-jump');
       if (b) b.addEventListener('click', () => root.querySelector('#g-tabs').scrollIntoView({ behavior: 'smooth', block: 'start' }));
     }

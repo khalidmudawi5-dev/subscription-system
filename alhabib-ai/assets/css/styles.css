@@ -519,8 +519,28 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 
 .pdf-host .report { border: 0; box-shadow: none; margin: 0; padding: 28px 30px; background: #fff; }
 .pdf-host .tbl tbody tr:nth-child(even) { background: #f5f7fa; }
 .pdf-host .table-wrap { overflow: visible; }
-.pdf-host ul, .pdf-host ol { list-style: none; padding-inline-start: 0; counter-reset: pl; }
-.pdf-host li { display: flex; gap: 8px; align-items: baseline; }
-.pdf-host ul > li::before { content: "•"; color: var(--primary); font-weight: 800; flex: none; }
-.pdf-host ol > li { counter-increment: pl; }
-.pdf-host ol > li::before { content: counter(pl) "."; color: var(--primary); font-weight: 800; flex: none; min-width: 1.2em; }
+.pdf-host .report ul, .pdf-host .report ol { list-style: none; padding-inline-start: 0; counter-reset: pl; }
+.pdf-host .report li { display: flex; gap: 8px; align-items: baseline; }
+.pdf-host .report ul > li::before { content: "•"; color: var(--primary); font-weight: 800; flex: none; }
+.pdf-host .report ol > li { counter-increment: pl; }
+.pdf-host .report ol > li::before { content: counter(pl) "."; color: var(--primary); font-weight: 800; flex: none; min-width: 1.2em; }
+
+/* guide: data sources */
+.g-sources { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 12px; margin-bottom: 16px; }
+.g-src { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 14px; background: var(--surface-2); display: flex; flex-direction: column; gap: 8px; }
+.g-src header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.g-src header b { color: var(--heading); }
+.g-src p { margin: 0; font-size: .9rem; color: var(--text); }
+.g-src small { display: flex; gap: 6px; align-items: flex-start; color: var(--muted); font-size: .8rem; }
+.g-src small svg { flex: none; width: 14px; height: 14px; color: var(--primary); margin-top: 3px; }
+.g-stages { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.g-stages li { display: flex; gap: 10px; align-items: flex-start; border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); padding: 12px 14px; }
+.g-stages b { color: var(--heading); }
+.g-stages p { margin: 4px 0 0; font-size: .86rem; }
+@media (max-width: 1024px) { .g-stages { grid-template-columns: minmax(0, 1fr); } }
+/* guide rendered into the PDF */
+.pdf-host > .page { padding: 26px 28px; background: #fff; }
+.pdf-host .page-head-actions .btn, .pdf-host .g-hero-actions, .pdf-host .g-tab footer a, .pdf-host .skip-link { display: none !important; }
+.pdf-host .grid.two { grid-template-columns: minmax(0, 1fr); }
+.pdf-host .g-tab:hover { transform: none; }
+.pdf-host .card { box-shadow: none; }

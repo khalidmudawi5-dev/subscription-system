@@ -261,10 +261,21 @@
     document.body.appendChild(host);
     try {
       if (document.fonts && document.fonts.ready) await document.fonts.ready;
-      const canvas = await global.html2canvas(host, { scale, backgroundColor: '#ffffff', logging: false, windowWidth: W + 40 });
-      const top = host.getBoundingClientRect().top;
-      const breaks = Array.from(host.querySelectorAll('.report > *, tr, li, p, h2, h3'))
-        .map(el => Math.round((el.getBoundingClientRect().bottom - top) * scale)).sort((a, b) => a - b);
+      // measure break points inside html2canvas's own clone, so they match what is drawn
+      let atoms = [], breaks = [];
+      const measure = (doc) => {
+        const h = doc.querySelector('.pdf-host'); if (!h) return;
+        const top = h.getBoundingClientRect().top;
+        const px = (v) => Math.round((v - top) * scale);
+        atoms = Array.from(h.querySelectorAll('.g-hero, .g-tab, .g-role, .g-src, .g-demo > li, .g-stages > li, .g-note, .kpi-card, tr, li, p, h2, h3, .card-head'))
+          .map(el => { const r = el.getBoundingClientRect(); return [px(r.top), px(r.bottom)]; });
+        const inside = (y) => atoms.some(([a, b]) => y > a + 1 && y < b - 1);
+        breaks = Array.from(h.querySelectorAll('.report > *, .page > *, .card, .card-body > *, .g-tab, .g-role, .g-src, .g-demo > li, .g-stages > li, tr, li, p, h2, h3'))
+          .flatMap(el => { const r = el.getBoundingClientRect(); return [px(r.top) - 6, px(r.bottom) + 2]; })
+          .filter(y => y > 0 && !inside(y)).sort((a, b) => a - b);
+      };
+      const canvas = await global.html2canvas(host, { scale, backgroundColor: '#ffffff', logging: false,
+        windowWidth: document.documentElement.clientWidth, windowHeight: window.innerHeight, onclone: measure });
       const pdf = new JsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
       const margin = 10, pw = 210 - 2 * margin, ph = 297 - 2 * margin;
       const pxPerMm = canvas.width / pw, pageH = Math.floor(ph * pxPerMm);
@@ -272,8 +283,8 @@
       while (y < canvas.height - 2) {
         let end = Math.min(y + pageH, canvas.height);
         if (end < canvas.height) {
-          const cand = breaks.filter(b => b > y + pageH * 0.5 && b <= end);
-          if (cand.length) end = cand[cand.length - 1] + 2;
+          const cand = breaks.filter(b => b > y + pageH * 0.35 && b <= end);
+          if (cand.length) end = cand[cand.length - 1];
         }
         const h = end - y, part = document.createElement('canvas');
         part.width = canvas.width; part.height = h;
