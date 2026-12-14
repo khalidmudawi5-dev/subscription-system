@@ -108,7 +108,7 @@
       const r = build(active);
       return `${App.ui.pageHeader('rep_title', 'rep_sub', `
           <button class="btn secondary" id="rep-csv" type="button">${App.icon('file-down')}${t('exportCsv')}</button>
-          <button class="btn" id="rep-print" type="button">${App.icon('printer')}${t('print')}</button>`)}
+          <button class="btn" id="rep-print" type="button">${App.icon('file-down')}${t('savePdf')}</button>`)}
         <div class="report-tabs" role="tablist">${REPORTS.map(([id, key, ic]) => `<button type="button" role="tab" aria-selected="${id === active}" class="${id === active ? 'active' : ''}" data-rep="${id}">${App.icon(ic)}${t(key)}</button>`).join('')}</div>
         <div id="rep-host">${reportHtml(r)}</div>`;
     },
@@ -119,9 +119,13 @@
         document.getElementById('rep-host').innerHTML = reportHtml(build(active));
         App.refreshIcons();
       }));
-      document.getElementById('rep-print').addEventListener('click', () => {
+      const pdfBtn = document.getElementById('rep-print');
+      pdfBtn.addEventListener('click', async () => {
+        if (pdfBtn.disabled) return;
+        pdfBtn.disabled = true;
         const node = document.querySelector('#rep-host .report') || document.getElementById('rep-host');
-        App.print(node, `alhabib-${active}-report-${new Date().toISOString().slice(0, 10)}.html`);
+        try { await App.pdf(node, `alhabib-${active}-report-${new Date().toISOString().slice(0, 10)}.pdf`); }
+        finally { pdfBtn.disabled = false; }
       });
       document.getElementById('rep-csv').addEventListener('click', () => {
         const r = build(active);

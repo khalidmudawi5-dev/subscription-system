@@ -245,6 +245,56 @@
       '<script>window.addEventListener("load",function(){setTimeout(function(){window.print()},400)});<\/script></body></html>';
     App.download(filename, html, 'text/html;charset=utf-8');
   };
+  /* PDF: renders the report node to an A4 PDF in the browser (html2canvas + jsPDF, bundled
+     locally — no server). Pages break between blocks/rows so text is never cut in half. */
+  App.pdf = async function (node, filename) {
+    const JsPDF = global.jspdf && global.jspdf.jsPDF;
+    if (!JsPDF || !global.html2canvas) { App.toast(App.t('pdfFailed'), 'error'); return; }
+    App.toast(App.t('pdfWorking'));
+    const W = 900, scale = 2;
+    const host = document.createElement('div');
+    host.className = 'pdf-host';
+    host.dir = document.documentElement.dir;
+    host.setAttribute('data-theme', App.theme === 'midnight' ? 'medical' : App.theme);
+    host.style.cssText = 'position:absolute;left:-12000px;top:0;width:' + W + 'px;background:#fff;';
+    host.appendChild(node.cloneNode(true));
+    document.body.appendChild(host);
+    try {
+      if (document.fonts && document.fonts.ready) await document.fonts.ready;
+      const canvas = await global.html2canvas(host, { scale, backgroundColor: '#ffffff', logging: false, windowWidth: W + 40 });
+      const top = host.getBoundingClientRect().top;
+      const breaks = Array.from(host.querySelectorAll('.report > *, tr, li, p, h2, h3'))
+        .map(el => Math.round((el.getBoundingClientRect().bottom - top) * scale)).sort((a, b) => a - b);
+      const pdf = new JsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
+      const margin = 10, pw = 210 - 2 * margin, ph = 297 - 2 * margin;
+      const pxPerMm = canvas.width / pw, pageH = Math.floor(ph * pxPerMm);
+      let y = 0, page = 0;
+      while (y < canvas.height - 2) {
+        let end = Math.min(y + pageH, canvas.height);
+        if (end < canvas.height) {
+          const cand = breaks.filter(b => b > y + pageH * 0.5 && b <= end);
+          if (cand.length) end = cand[cand.length - 1] + 2;
+        }
+        const h = end - y, part = document.createElement('canvas');
+        part.width = canvas.width; part.height = h;
+        const ctx = part.getContext('2d');
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, part.width, h);
+        ctx.drawImage(canvas, 0, y, canvas.width, h, 0, 0, canvas.width, h);
+        if (page++) pdf.addPage();
+        pdf.addImage(part.toDataURL('image/jpeg', 0.92), 'JPEG', margin, margin, pw, h / pxPerMm);
+        pdf.setFontSize(8); pdf.setTextColor(140);
+        pdf.text(page + '', 105, 292, { align: 'center' });
+        y = end;
+      }
+      pdf.setProperties({ title: filename.replace(/\.pdf$/, ''), creator: 'Alhabib demo (DEMO DATA)' });
+      await App.download(filename, pdf.output('arraybuffer'), 'application/pdf');
+    } catch (e) {
+      if (global.console) console.warn(e);
+      App.toast(App.t('pdfFailed'), 'error');
+    } finally {
+      host.remove();
+    }
+  };
   App.toCSV = function (rows) {
     return '﻿' + rows.map(r => r.map(c => {
       const s = String(c === null || c === undefined ? '' : c);

@@ -513,3 +513,14 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 
 .set-guide { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .set-guide p { margin: 0; flex: 1 1 260px; font-size: .92rem; }
 .set-guide .btn { text-decoration: none; }
+
+/* off-screen copy used to render the PDF (plain colours html2canvas can read) */
+.pdf-host { color: #1f2a3d; }
+.pdf-host .report { border: 0; box-shadow: none; margin: 0; padding: 28px 30px; background: #fff; }
+.pdf-host .tbl tbody tr:nth-child(even) { background: #f5f7fa; }
+.pdf-host .table-wrap { overflow: visible; }
+.pdf-host ul, .pdf-host ol { list-style: none; padding-inline-start: 0; counter-reset: pl; }
+.pdf-host li { display: flex; gap: 8px; align-items: baseline; }
+.pdf-host ul > li::before { content: "•"; color: var(--primary); font-weight: 800; flex: none; }
+.pdf-host ol > li { counter-increment: pl; }
+.pdf-host ol > li::before { content: counter(pl) "."; color: var(--primary); font-weight: 800; flex: none; min-width: 1.2em; }

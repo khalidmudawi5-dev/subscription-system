@@ -59,7 +59,7 @@ alhabib-ai/
 │   ├── fonts/                  # ملفات Tajawal (woff2) مضمّنة محلياً
 │   ├── css/responsive.css      # Desktop / Tablet / Mobile + الطباعة
 │   ├── images/mark.svg         # علامة مؤقتة للواجهة، وليست شعاراً رسمياً
-│   ├── vendor/                 # Chart.js 4.4.7 و Lucide 0.468.0 مضمّنة محلياً (MIT/ISC)
+│   ├── vendor/                 # Chart.js 4.4.7 و Lucide 0.468.0 و html2canvas 1.4.1 و jsPDF 4.2.1 مضمّنة محلياً
 │   └── js/
 │       ├── data.js             # Data Layer: مرجعية / توضيحية / تجريبية (منفصلة)
 │       ├── translations.js     # نصوص الواجهة بالعربية والإنجليزية
@@ -169,4 +169,4 @@ annual      = monthly × 12
 5. الامتثال لنظام حماية البيانات الشخصية (PDPL)، وإجراء مراجعة أمنية قبل أي تشغيل.
 
 ---
-Chart.js © Chart.js Contributors (MIT) · Lucide © Lucide Contributors (ISC). التراخيص موجودة في `assets/vendor/`.
+Chart.js © Chart.js Contributors (MIT) · Lucide © Lucide Contributors (ISC) · html2canvas © Niklas von Hertzen (MIT) · jsPDF © James Hall, yWorks (MIT). تُستخدم html2canvas وjsPDF لإنشاء ملفات PDF للتقارير داخل المتصفح. التراخيص موجودة في `assets/vendor/`.
