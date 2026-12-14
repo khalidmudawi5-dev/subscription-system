@@ -291,6 +291,7 @@
   /* ---------------- shell / navigation ---------------- */
   const NAV = [
     { group: 'navGroupInsight', items: [
+      { id: 'guide', icon: 'book-open' },
       { id: 'dashboard', icon: 'layout-dashboard' },
       { id: 'voc', icon: 'messages-square' },
       { id: 'experience', icon: 'route' },

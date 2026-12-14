@@ -101,3 +101,12 @@
   .table-wrap { overflow: visible; border-color: #ccc; }
   a { color: inherit; text-decoration: none; }
 }
+@media (max-width: 1024px) {
+  .g-hero { grid-template-columns: minmax(0, 1fr); padding: 22px; }
+}
+@media (max-width: 680px) {
+  .g-hero { padding: 18px 16px; gap: 16px; }
+  .g-pitch { font-size: 1.06rem; line-height: 1.8; }
+  .g-hero-actions .btn { flex: 1; justify-content: center; }
+  .g-roles { grid-template-columns: minmax(0, 1fr); }
+}
