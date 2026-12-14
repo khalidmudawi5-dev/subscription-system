@@ -75,6 +75,18 @@
   <script src="assets/js/assistant.js"></script>
   <script src="assets/js/reports.js"></script>
   <script src="assets/js/settings.js"></script>
-  <script>App.init();</script>
+  <script>
+    if (window.App && window.Chart && window.ALHABIB_DATA) {
+      App.init();
+    } else {
+      // index.html was opened without its assets/ folder (e.g. downloaded alone or opened in a file preview)
+      document.getElementById('main').innerHTML =
+        '<div style="max-width:640px;margin:40px auto;padding:24px;border:1px solid #f6d3ad;border-radius:14px;background:#fdf0e1;color:#7a4307;line-height:1.8">' +
+        '<h2 style="margin:0 0 8px;color:#0f2a47">تعذّر تحميل ملفات التطبيق</h2>' +
+        '<p>يجب فتح <b>index.html</b> من داخل مجلد <b>alhabib-ai</b> كاملاً (مع مجلد <b>assets</b>)، أو افتح الملف المستقل <b>ALHABIB-AI-standalone.html</b> الذي يعمل وحده.</p>' +
+        '<hr style="border:0;border-top:1px dashed #e9a35b;margin:14px 0">' +
+        '<p dir="ltr" style="text-align:left">Application files could not be loaded. Open <b>index.html</b> from inside the complete <b>alhabib-ai</b> folder (with <b>assets/</b>), or open the self-contained <b>ALHABIB-AI-standalone.html</b>.</p></div>';
+    }
+  </script>
 </body>
 </html>
