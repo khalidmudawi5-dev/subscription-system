@@ -97,7 +97,7 @@
         data: { datasets: [{
           label: t('finder_title'),
           data: O.map((o, i) => ({ x: o.ease + (O.slice(0, i).some(p => p.ease === o.ease && p.impact === o.impact) ? 0.25 : 0), y: o.impact, r: 8 + (o.priority === 'high' ? 8 : o.priority === 'medium' ? 4 : 0), name: App.L(o) })),
-          backgroundColor: C.series[0] + 'b3', borderColor: '#fff', borderWidth: 2, hoverBorderColor: C.navy
+          backgroundColor: C.series[0] + 'b3', borderColor: C.surface, borderWidth: 2, hoverBorderColor: C.navy
         }] },
         options: {
           plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => `${c.raw.name} — ${t('impact')} ${c.raw.y}/5 · ${t('ease')} ${Math.floor(c.raw.x)}/5` } } },

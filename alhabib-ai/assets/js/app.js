@@ -7,6 +7,7 @@
   const D = global.ALHABIB_DATA;
   const LS_LANG = 'alhabib.lang';
   const LS_BANNER = 'alhabib.bannerHidden';
+  const LS_THEME = 'alhabib.theme';
 
   const App = {
     lang: 'ar',
@@ -14,13 +15,56 @@
     pages: {},
     charts: [],
     current: null,
-    // validated categorical palette (see README → Design)
-    colors: {
-      series: ['#00a3a6', '#f47230', '#257de0', '#f2a600', '#6a4ce2', '#ec4647'],
-      teal: '#0b8a8f', tealSoft: '#d7f0f0', navy: '#0f2a47', green: '#2f9e5b', orange: '#e07b1a', red: '#d64545',
-      gray: '#8a97a8', grid: '#e8edf2', text: '#1d2b3a', muted: '#5f6f82'
-    }
+    theme: 'medical',
+    colors: null // read from the active theme's CSS tokens (see readColors)
   };
+
+  /* ---------------- themes ---------------- */
+  // Visual themes for the portal. Tokens live in assets/css/themes.css; the
+  // swatches below only draw the previews in the picker.
+  App.THEMES = [
+    { id: 'medical',   ar: 'تيل طبي',        en: 'Medical Teal',   dAr: 'الهوية الافتراضية: تيل هادئ وكحلي', dEn: 'Default: calm teal with deep navy', sw: ['#0f2a47', '#0b8a8f', '#f4f7f9'] },
+    { id: 'executive', ar: 'أزرق تنفيذي',     en: 'Executive Blue', dAr: 'أزرق ملكي وقائمة فاتحة بأسلوب DS Pro', dEn: 'Royal blue, light sidebar (DS Pro style)', sw: ['#ffffff', '#1d4ed8', '#f3f6fb'] },
+    { id: 'emerald',   ar: 'زمردي عصري',     en: 'Emerald',        dAr: 'أخضر زمردي نظيف', dEn: 'Clean emerald green', sw: ['#0b3d2e', '#0e8a63', '#f4f8f6'] },
+    { id: 'saudi',     ar: 'السعودي البيج',   en: 'Saudi Beige',    dAr: 'بيج هادئ مع أخضر وذهبي', dEn: 'Calm beige with green and gold', sw: ['#3b2f1c', '#1f6b4f', '#f7f3ea'] },
+    { id: 'digital',   ar: 'بنفسجي رقمي',    en: 'Digital Purple', dAr: 'بنفسجي ومرجاني بأسلوب رقمي', dEn: 'Purple and coral, digital style', sw: ['#2a1457', '#6d28d9', '#f6f4fb'] },
+    { id: 'midnight',  ar: 'ليلي داكن',       en: 'Midnight',       dAr: 'واجهة داكنة مريحة للعين', dEn: 'Dark, easy on the eyes', sw: ['#070c16', '#19b3b6', '#131c2b'] }
+  ];
+
+  function readColors() {
+    const cs = getComputedStyle(document.documentElement);
+    const v = (n) => cs.getPropertyValue(n).trim();
+    return {
+      series: [1, 2, 3, 4, 5, 6].map(i => v('--chart-' + i)),
+      primary: v('--primary'), navy: v('--chart-strong'), green: v('--good'), orange: v('--warn'), red: v('--bad'),
+      gray: v('--chart-ref'), neutral: v('--chart-neutral'), grid: v('--chart-grid'), muted: v('--chart-text'),
+      surface: v('--surface'), tooltip: v('--tooltip')
+    };
+  }
+
+  App.themeSwatch = (th) => `<span class="swatch" aria-hidden="true">${th.sw.map(c => `<i style="background:${c}"></i>`).join('')}</span>`;
+
+  App.setTheme = function (id) {
+    if (!App.THEMES.some(x => x.id === id)) id = 'medical';
+    App.theme = id;
+    document.documentElement.setAttribute('data-theme', id);
+    try { localStorage.setItem(LS_THEME, id); } catch (e) { /* noop */ }
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', getComputedStyle(document.documentElement).getPropertyValue('--primary').trim());
+    App.chartDefaults();
+    renderThemeMenu();
+    if (App.current) route(true);
+  };
+
+  function renderThemeMenu() {
+    const menu = document.getElementById('theme-menu');
+    if (!menu) return;
+    menu.innerHTML = `<div class="theme-menu-title">${App.t('themeTitle')}</div>` + App.THEMES.map(th => `
+      <button class="theme-opt" type="button" role="menuitemradio" aria-checked="${th.id === App.theme}" data-theme-id="${th.id}">
+        ${App.themeSwatch(th)}<span class="meta"><b>${App.L(th)}</b><small>${App.L(th, 'd')}</small></span>${App.icon('check', 'check')}
+      </button>`).join('');
+    App.refreshIcons();
+  }
 
   /* ---------------- i18n ---------------- */
   App.t = function (key, vars) {
@@ -160,16 +204,17 @@
 
   /* ---------------- charts ---------------- */
   App.chartDefaults = function () {
+    App.colors = readColors();
     if (!global.Chart) return;
     const C = global.Chart;
     C.defaults.font.family = getComputedStyle(document.body).fontFamily;
-    C.defaults.font.size = 12;
+    C.defaults.font.size = 12.5;
     C.defaults.color = App.colors.muted;
     C.defaults.borderColor = App.colors.grid;
     C.defaults.plugins.legend.labels.usePointStyle = true;
     C.defaults.plugins.legend.labels.boxWidth = 8;
     C.defaults.plugins.legend.labels.boxHeight = 8;
-    C.defaults.plugins.tooltip.backgroundColor = '#0f2a47';
+    C.defaults.plugins.tooltip.backgroundColor = App.colors.tooltip;
     C.defaults.plugins.tooltip.padding = 10;
     C.defaults.plugins.tooltip.cornerRadius = 8;
     C.defaults.plugins.tooltip.titleFont = { weight: '600' };
@@ -217,7 +262,7 @@
 
   /* bar/line dataset presets (thin marks, rounded data ends, 2px gaps) */
   App.ds = {
-    bar: (label, data, color, extra) => Object.assign({ label, data, backgroundColor: color, borderRadius: 4, borderSkipped: 'start', borderColor: '#fff', borderWidth: 0, maxBarThickness: 26, categoryPercentage: 0.7, barPercentage: 0.9 }, extra || {}),
+    bar: (label, data, color, extra) => Object.assign({ label, data, backgroundColor: color, borderRadius: 4, borderSkipped: 'start', borderColor: App.colors.surface, borderWidth: 0, maxBarThickness: 26, categoryPercentage: 0.7, barPercentage: 0.9 }, extra || {}),
     line: (label, data, color, extra) => Object.assign({ label, data, borderColor: color, backgroundColor: color, borderWidth: 2, pointRadius: 0, pointHoverRadius: 5, pointHitRadius: 12, tension: 0.35 }, extra || {}),
     area: (label, data, color, extra) => Object.assign(App.ds.line(label, data, color), { fill: true, backgroundColor: color + '1f' }, extra || {})
   };
@@ -259,6 +304,7 @@
     dep.innerHTML = `<option value="all">${App.t('allDepts')}</option>` + D.departments.map(d => `<option value="${d.id}" ${App.state.dept === d.id ? 'selected' : ''}>${App.L(d)}</option>`).join('');
     // story strip
     const story = App.t('story');
+    renderThemeMenu();
     document.getElementById('story').innerHTML = story.map((s, i) => `<li><span>${i + 1}</span>${s}</li>`).join('');
     renderNav();
     App.refreshIcons();
@@ -327,10 +373,21 @@
   /* ---------------- init ---------------- */
   App.init = function () {
     try { App.lang = localStorage.getItem(LS_LANG) || 'ar'; } catch (e) { App.lang = 'ar'; }
+    let th = 'medical'; try { th = localStorage.getItem(LS_THEME) || 'medical'; } catch (e) { /* noop */ }
+    App.theme = App.THEMES.some(x => x.id === th) ? th : 'medical';
+    document.documentElement.setAttribute('data-theme', App.theme);
     App.chartDefaults();
     renderChrome();
 
     document.getElementById('lang-toggle').addEventListener('click', () => App.setLang(App.lang === 'ar' ? 'en' : 'ar'));
+    // theme picker
+    const tBtn = document.getElementById('theme-btn'), tMenu = document.getElementById('theme-menu');
+    const closeMenu = () => { tMenu.hidden = true; tBtn.setAttribute('aria-expanded', 'false'); };
+    tBtn.addEventListener('click', (e) => { e.stopPropagation(); const open = tMenu.hidden; tMenu.hidden = !open; tBtn.setAttribute('aria-expanded', String(open)); });
+    tMenu.addEventListener('click', (e) => { const b = e.target.closest('[data-theme-id]'); if (b) { App.setTheme(b.dataset.themeId); closeMenu(); tBtn.focus(); } });
+    document.addEventListener('click', (e) => { if (!tMenu.hidden && !e.target.closest('.theme-pick')) closeMenu(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
+
     document.getElementById('nav-toggle').addEventListener('click', () => document.body.classList.toggle('nav-open'));
     document.getElementById('scrim').addEventListener('click', () => document.body.classList.remove('nav-open'));
     document.getElementById('f-period').addEventListener('change', e => { App.state.period = Number(e.target.value); route(true); });

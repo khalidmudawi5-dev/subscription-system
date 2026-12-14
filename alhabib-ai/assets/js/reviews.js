@@ -199,9 +199,9 @@
         App.makeChart('v-sent', {
           type: 'bar',
           data: { labels: bc.map(x => App.L(x.c)), datasets: [
-            App.ds.bar(t('positive'), bc.map(x => x.p), C.green, { borderWidth: { top: 2 }, borderColor: '#fff' }),
-            App.ds.bar(t('neutral'), bc.map(x => x.u), '#b8c3cf', { borderWidth: { top: 2 }, borderColor: '#fff' }),
-            App.ds.bar(t('negative'), bc.map(x => x.n), C.red, { borderWidth: { top: 2 }, borderColor: '#fff' })
+            App.ds.bar(t('positive'), bc.map(x => x.p), C.green, { borderWidth: { top: 2 }, borderColor: C.surface }),
+            App.ds.bar(t('neutral'), bc.map(x => x.u), C.neutral, { borderWidth: { top: 2 }, borderColor: C.surface }),
+            App.ds.bar(t('negative'), bc.map(x => x.n), C.red, { borderWidth: { top: 2 }, borderColor: C.surface })
           ] },
           options: { scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true, beginAtZero: true, ticks: { precision: 0 } } } }
         }, { headers: [t('category'), t('positive'), t('neutral'), t('negative')], rows: bc.map(x => [App.L(x.c), x.p, x.u, x.n]) });

@@ -30,7 +30,9 @@
         ${col('flag', t('mgmtPriorities'), `<ol class="list-steps">${ex.priorities.map((r, i) => `<li><span class="n">${i + 1}</span><span>${App.esc(r)}</span></li>`).join('')}</ol>`)}
       </div>`;
 
+      const story = `<ol class="story inpage" aria-label="Story">${t('story').map((x, i) => `<li><span>${i + 1}</span>${x}</li>`).join('')}</ol>`;
       return `${App.ui.pageHeader('dash_title', 'dash_sub')}
+        ${story}
         <div class="grid kpi-grid">${kpis}</div>
         <div class="grid wide-left">
           ${App.ui.chart('c-sat', t('ch_satTrend'), { icon: 'line-chart' })}
@@ -71,7 +73,7 @@
         App.makeChart('c-sent', {
           type: 'doughnut',
           data: { labels: [t('positive'), t('neutral'), t('negative')],
-            datasets: [{ data: [rs.sentiment.positive, rs.sentiment.neutral, rs.sentiment.negative], backgroundColor: [C.green, '#b8c3cf', C.red], borderColor: '#fff', borderWidth: 2, hoverOffset: 6 }] },
+            datasets: [{ data: [rs.sentiment.positive, rs.sentiment.neutral, rs.sentiment.negative], backgroundColor: [C.green, C.neutral, C.red], borderColor: C.surface, borderWidth: 2, hoverOffset: 6 }] },
           options: { cutout: '68%', plugins: { legend: { position: 'bottom' } } }
         }, { headers: [t('sentiment'), t('count')], rows: [[t('positive'), rs.sentiment.positive], [t('neutral'), rs.sentiment.neutral], [t('negative'), rs.sentiment.negative]] });
       }
@@ -91,7 +93,7 @@
       App.makeChart('c-dept', {
         type: 'bar',
         data: { labels: dp.map(d => App.deptName(d.dept)),
-          datasets: [App.ds.bar(t('kpi_satisfaction'), dp.map(d => d.satisfaction), dp.map(d => d.dept === dept ? C.navy : dept === 'all' ? C.series[0] : '#9fd3d4'))] },
+          datasets: [App.ds.bar(t('kpi_satisfaction'), dp.map(d => d.satisfaction), dp.map(d => d.dept === dept ? C.navy : dept === 'all' ? C.series[0] : C.neutral))] },
         options: { indexAxis: 'y', plugins: { legend: { display: false } }, scales: { x: { suggestedMin: 60, max: 100 }, y: { grid: { display: false } } } }
       }, { headers: [t('department'), t('kpi_satisfaction'), t('kpi_wait'), t('kpi_noshow')], rows: dp.map(d => [App.deptName(d.dept), d.satisfaction, d.wait, d.noShow + '%']) });
 

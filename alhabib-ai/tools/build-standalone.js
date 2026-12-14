@@ -19,7 +19,13 @@ const withLogo = (s) => s.split('assets/images/mark.svg').join(logo);
 let missing = [];
 html = html.replace(/<link rel="stylesheet" href="([^"]+)">/g, (m, href) => {
   if (!fs.existsSync(path.join(root, href))) { missing.push(href); return m; }
-  return '<style>\n' + read(href) + '\n</style>';
+  // inline fonts referenced by the stylesheet as base64 data URIs
+  const css = read(href).replace(/url\("?([^")]+\.woff2)"?\)/g, (u, rel) => {
+    const file = path.join(root, path.dirname(href), rel);
+    if (!fs.existsSync(file)) { missing.push(rel); return u; }
+    return 'url("data:font/woff2;base64,' + fs.readFileSync(file).toString('base64') + '")';
+  });
+  return '<style>\n' + css + '\n</style>';
 });
 html = html.replace(/<script src="([^"]+)"><\/script>/g, (m, src) => {
   if (!fs.existsSync(path.join(root, src))) { missing.push(src); return m; }

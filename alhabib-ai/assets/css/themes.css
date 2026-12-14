@@ -1,0 +1,161 @@
+/* =====================================================================
+   ALHABIB AI — Typography (Tajawal, same family as the DS system) + Themes
+   ---------------------------------------------------------------------
+   Font files are bundled locally (SIL OFL 1.1) so the demo works offline.
+   Every color in styles.css reads a semantic token defined here; a theme
+   is just a [data-theme] block that re-assigns those tokens.
+   ===================================================================== */
+
+/* ---------- Tajawal (Arabic + Latin subsets) ---------- */
+@font-face { font-family: "Tajawal"; font-style: normal; font-display: swap; font-weight: 400; src: url("../fonts/tajawal-arabic-400-normal.woff2") format("woff2"); unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC; }
+@font-face { font-family: "Tajawal"; font-style: normal; font-display: swap; font-weight: 500; src: url("../fonts/tajawal-arabic-500-normal.woff2") format("woff2"); unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC; }
+@font-face { font-family: "Tajawal"; font-style: normal; font-display: swap; font-weight: 700; src: url("../fonts/tajawal-arabic-700-normal.woff2") format("woff2"); unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC; }
+@font-face { font-family: "Tajawal"; font-style: normal; font-display: swap; font-weight: 800; src: url("../fonts/tajawal-arabic-800-normal.woff2") format("woff2"); unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC; }
+@font-face { font-family: "Tajawal"; font-style: normal; font-display: swap; font-weight: 400; src: url("../fonts/tajawal-latin-400-normal.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Tajawal"; font-style: normal; font-display: swap; font-weight: 500; src: url("../fonts/tajawal-latin-500-normal.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Tajawal"; font-style: normal; font-display: swap; font-weight: 700; src: url("../fonts/tajawal-latin-700-normal.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Tajawal"; font-style: normal; font-display: swap; font-weight: 800; src: url("../fonts/tajawal-latin-800-normal.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+
+/* ---------- Theme 1 (default): Medical Teal — تيل طبي ---------- */
+:root, [data-theme="medical"] {
+  color-scheme: light;
+  --font: "Tajawal", "IBM Plex Sans Arabic", "Segoe UI", Tahoma, Arial, sans-serif;
+
+  --primary: #0b8a8f;
+  --primary-strong: #08717a;
+  --primary-ink: #064e53;
+  --primary-soft: #eef8f8;
+  --primary-soft-2: #d4eeee;
+  --primary-bright: #11a5a8;
+  --primary-glow: rgba(11, 138, 143, .18);
+  --on-primary: #ffffff;
+  --hero-grad: linear-gradient(135deg, #0b8a8f, #064e53);
+
+  --bg: #f4f7f9;
+  --surface: #ffffff;
+  --surface-2: #f6f8fa;
+  --surface-3: #eef2f6;
+  --heading: #0f2a47;
+  --text: #1d2b3a;
+  --muted: #5f6f82;
+  --border: #e3e8ee;
+  --border-2: #eef2f6;
+  --border-strong: #cfd7e1;
+  --topbar: rgba(255, 255, 255, .86);
+  --tooltip: #0f2a47;
+  --strong-bg: #0f2a47;      /* dark chips: chat bubble, step numbers, active tabs */
+  --on-strong: #ffffff;
+
+  --side-bg: linear-gradient(180deg, #0b1f36, #0f2a47 60%, #10304f);
+  --side-text: #c9d6e4;
+  --side-strong: #ffffff;
+  --side-muted: #8fa6bf;
+  --side-label: #6f88a3;
+  --side-hover: rgba(255, 255, 255, .06);
+  --side-active: rgba(17, 165, 168, .16);
+  --side-accent: #11a5a8;
+  --side-border: rgba(255, 255, 255, .07);
+
+  --good: #2f9e5b;  --good-soft: #e3f5ea;
+  --warn: #c96a10;  --warn-soft: #fdf0e1; --warn-ink: #7a4307; --warn-border: #f2cfa6;
+  --bad: #c43c3c;   --bad-soft: #fbe9e9;  --bad-border: #efc2c2;
+  --info: #1f5fa8;  --info-soft: #e6f0fb; --info-border: #bcd5f0;
+  --violet: #5a3fc4; --violet-soft: #eeeafc; --violet-border: #d9cff7; --violet-ink: #3c2a8a;
+
+  /* charts — categorical order validated (CVD + contrast) per theme */
+  --chart-1: #00a3a6; --chart-2: #f47230; --chart-3: #257de0;
+  --chart-4: #f2a600; --chart-5: #6a4ce2; --chart-6: #ec4647;
+  --chart-neutral: #b8c3cf; --chart-grid: #e8edf2; --chart-text: #5f6f82; --chart-ref: #8a97a8; --chart-strong: #0f2a47;
+
+  --shadow-sm: 0 1px 2px rgba(15, 42, 71, .06), 0 1px 1px rgba(15, 42, 71, .04);
+  --shadow: 0 10px 30px -12px rgba(15, 42, 71, .18), 0 2px 6px rgba(15, 42, 71, .05);
+}
+
+/* ---------- Theme 2: Executive Blue — أزرق تنفيذي (light sidebar, DS Pro style) ---------- */
+[data-theme="executive"] {
+  --primary: #1d4ed8; --primary-strong: #1e40af; --primary-ink: #172f7a;
+  --primary-soft: #eef3fe; --primary-soft-2: #dbe6fd; --primary-bright: #3b82f6;
+  --primary-glow: rgba(29, 78, 216, .16);
+  --hero-grad: linear-gradient(135deg, #1d4ed8, #0a2a66);
+  --bg: #f3f6fb; --surface-2: #f5f8fd; --surface-3: #eaf1fc;
+  --heading: #0a2a66; --text: #1b2638; --muted: #66758c; --border: #e2e8f2; --border-2: #edf2f9; --border-strong: #c9d5e8;
+  --tooltip: #0a2a66; --strong-bg: #0a2a66;
+  --side-bg: #ffffff; --side-text: #3a4a63; --side-strong: #0a2a66; --side-muted: #66758c; --side-label: #8a97ab;
+  --side-hover: #f1f5fd; --side-active: #e6eefd; --side-accent: #1d4ed8; --side-border: #e2e8f2;
+  --chart-1: #2563eb; --chart-2: #f47230; --chart-3: #00a3a6; --chart-4: #f2a600; --chart-5: #8b5cf6; --chart-6: #ec4647;
+  --chart-strong: #0a2a66;
+}
+
+/* ---------- Theme 3: Emerald Clean — زمردي عصري ---------- */
+[data-theme="emerald"] {
+  --primary: #0e8a63; --primary-strong: #0b7051; --primary-ink: #064733;
+  --primary-soft: #ecf8f3; --primary-soft-2: #d2efe3; --primary-bright: #10b981;
+  --primary-glow: rgba(14, 138, 99, .16);
+  --hero-grad: linear-gradient(135deg, #0e8a63, #0b3d2e);
+  --bg: #f4f8f6; --surface-2: #f5f9f7; --surface-3: #eaf3ee;
+  --heading: #0b3d2e; --text: #1d2b26; --muted: #5d7067; --border: #e0eae4; --border-2: #edf4f0; --border-strong: #c7d8ce;
+  --tooltip: #0b3d2e; --strong-bg: #0b3d2e;
+  --side-bg: linear-gradient(180deg, #072a20, #0b3d2e 65%, #0e4a38);
+  --side-text: #cfe3da; --side-muted: #8fb3a3; --side-label: #6f9686;
+  --side-active: rgba(16, 185, 129, .18); --side-accent: #34d399;
+  --chart-1: #10a37f; --chart-2: #f47230; --chart-3: #257de0; --chart-4: #f2a600; --chart-5: #6a4ce2; --chart-6: #ec4647;
+  --chart-strong: #0b3d2e;
+}
+
+/* ---------- Theme 4: Saudi Beige — السعودي البيج ---------- */
+[data-theme="saudi"] {
+  --primary: #1f6b4f; --primary-strong: #175a41; --primary-ink: #0f3d2c;
+  --primary-soft: #f1f5ef; --primary-soft-2: #dde9df; --primary-bright: #2f8a66;
+  --primary-glow: rgba(31, 107, 79, .16);
+  --hero-grad: linear-gradient(135deg, #1f6b4f, #5b4320);
+  --bg: #f7f3ea; --surface: #fffdf8; --surface-2: #faf6ee; --surface-3: #f1eadb;
+  --heading: #3b2f1c; --text: #2e2a22; --muted: #7a6e5b; --border: #e9dfcb; --border-2: #f2ebdd; --border-strong: #d9cbb0;
+  --topbar: rgba(255, 253, 248, .88);
+  --tooltip: #3b2f1c; --strong-bg: #3b2f1c;
+  --side-bg: linear-gradient(180deg, #2e2416, #3b2f1c 60%, #463821);
+  --side-text: #eadfc8; --side-muted: #bfae8c; --side-label: #a08e6b;
+  --side-active: rgba(201, 162, 90, .20); --side-accent: #d4a85a;
+  --chart-1: #b0803c; --chart-2: #257de0; --chart-3: #00a3a6; --chart-4: #ec4647; --chart-5: #6a4ce2; --chart-6: #008a17;
+  --chart-neutral: #cdbfa6; --chart-grid: #eee5d3; --chart-text: #7a6e5b; --chart-ref: #a3967d; --chart-strong: #3b2f1c;
+}
+
+/* ---------- Theme 5: Digital Purple — بنفسجي رقمي ---------- */
+[data-theme="digital"] {
+  --primary: #6d28d9; --primary-strong: #5b21b6; --primary-ink: #3b1478;
+  --primary-soft: #f4effe; --primary-soft-2: #e6dafc; --primary-bright: #8b5cf6;
+  --primary-glow: rgba(109, 40, 217, .16);
+  --hero-grad: linear-gradient(135deg, #6d28d9, #ff5a5f);
+  --bg: #f6f4fb; --surface-2: #f8f6fd; --surface-3: #efeaf9;
+  --heading: #2a1457; --text: #1f1a33; --muted: #6b6485; --border: #e6e0f3; --border-2: #f0ecf8; --border-strong: #d2c8ea;
+  --tooltip: #2a1457; --strong-bg: #2a1457;
+  --side-bg: linear-gradient(180deg, #1c0d3d, #2a1457 60%, #34186b);
+  --side-text: #ddd3f5; --side-muted: #a99bd0; --side-label: #8d7fb8;
+  --side-active: rgba(255, 90, 95, .18); --side-accent: #ff6b6f;
+  --chart-1: #7c3aed; --chart-2: #f47230; --chart-3: #00a3a6; --chart-4: #f2a600; --chart-5: #257de0; --chart-6: #ec4647;
+  --chart-strong: #2a1457;
+}
+
+/* ---------- Theme 6: Midnight — ليلي داكن ---------- */
+[data-theme="midnight"] {
+  color-scheme: dark;
+  --primary: #19b3b6; --primary-strong: #12999c; --primary-ink: #a6eef0;
+  --primary-soft: #11303a; --primary-soft-2: #164552; --primary-bright: #2dd4d7;
+  --primary-glow: rgba(25, 179, 182, .22); --on-primary: #04161a;
+  --hero-grad: linear-gradient(135deg, #12858a, #0b3a4a);
+  --bg: #0b1220; --surface: #131c2b; --surface-2: #182334; --surface-3: #1d2a3d;
+  --heading: #eef3f9; --text: #d5deea; --muted: #8fa0b7; --border: #263449; --border-2: #1f2c3f; --border-strong: #34455e;
+  --topbar: rgba(11, 18, 32, .86);
+  --tooltip: #000a14; --strong-bg: #2b3c55; --on-strong: #ffffff;
+  --side-bg: linear-gradient(180deg, #070c16, #0b1220);
+  --side-text: #b9c6d8; --side-muted: #7d8fa8; --side-label: #62748d; --side-border: #1c283a;
+  --side-active: rgba(25, 179, 182, .16); --side-accent: #2dd4d7;
+  --good: #4cc38a; --good-soft: #13321f;
+  --warn: #f0a24a; --warn-soft: #3a2711; --warn-ink: #f6c995; --warn-border: #5c3e1a;
+  --bad: #f07a7a; --bad-soft: #3b1a1d; --bad-border: #5e2a2e;
+  --info: #7fb4f0; --info-soft: #14263f; --info-border: #24456e;
+  --violet: #b4a4f5; --violet-soft: #241c47; --violet-border: #3a2f6c; --violet-ink: #d6ccfa;
+  --chart-1: #00a8a8; --chart-2: #e76624; --chart-3: #338ced; --chart-4: #d28e05; --chart-5: #9887ef; --chart-6: #eb6263;
+  --chart-neutral: #55657c; --chart-grid: #223047; --chart-text: #8fa0b7; --chart-ref: #6b7d96; --chart-strong: #eef3f9;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, .35);
+  --shadow: 0 12px 30px -12px rgba(0, 0, 0, .6);
+}

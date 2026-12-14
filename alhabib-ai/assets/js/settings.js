@@ -24,7 +24,20 @@
   App.pages.settings = {
     render() {
       const o = D.organization;
+      const themes = `<p class="muted" style="font-size:.86rem;margin-bottom:14px">${t('set_themeHint')}</p>
+        <div class="theme-grid" role="radiogroup" aria-label="${App.esc(t('set_theme'))}">${App.THEMES.map(th => {
+          const [side, prim, bg] = th.sw;
+          return `<button type="button" class="theme-card" role="radio" aria-checked="${th.id === App.theme}" data-theme-id="${th.id}">
+            <div class="prev" style="background:${bg}">
+              <div class="s" style="background:${side};border-inline-end:1px solid rgba(0,0,0,.06)"><i class="a" style="background:${prim}"></i><i style="background:${side === '#ffffff' ? '#c9d5e8' : '#ffffff'}"></i><i style="background:${side === '#ffffff' ? '#c9d5e8' : '#ffffff'}"></i><i style="background:${side === '#ffffff' ? '#c9d5e8' : '#ffffff'}"></i></div>
+              <div class="m"><div class="k"><span style="background:${th.id === 'midnight' ? '#1d2a3d' : '#ffffff'}"></span><span style="background:${th.id === 'midnight' ? '#1d2a3d' : '#ffffff'}"></span><span style="background:${th.id === 'midnight' ? '#1d2a3d' : '#ffffff'}"></span></div>
+                <div class="bar" style="background:${th.id === 'midnight' ? '#1d2a3d' : '#ffffff'}"><b style="height:45%;background:${prim}"></b><b style="height:80%;background:${prim}"></b><b style="height:60%;background:${prim}"></b><b style="height:95%;background:${prim}"></b><b style="height:70%;background:${prim}"></b></div></div>
+            </div>
+            <div class="cap"><div><b>${App.L(th)}</b><small>${App.L(th, 'd')}</small></div>${App.icon('check-circle-2')}</div>
+          </button>`; }).join('')}</div>`;
+
       return `${App.ui.pageHeader('set_title', 'set_sub')}
+        ${App.ui.card(t('set_theme'), themes, { icon: 'palette' })}
         <div class="grid two">
           ${App.ui.card(t('set_lang'), `<div class="seg" role="group">
               <button type="button" data-lang="ar" class="${App.lang === 'ar' ? 'active' : ''}">العربية (RTL)</button>
@@ -47,11 +60,14 @@
         </div>`;
     },
     mount(root) {
+      root.querySelectorAll('.theme-card').forEach(b => b.addEventListener('click', () => App.setTheme(b.dataset.themeId)));
       root.querySelectorAll('[data-lang]').forEach(b => b.addEventListener('click', () => App.setLang(b.dataset.lang)));
       document.getElementById('set-reset').addEventListener('click', () => {
         if (!window.confirm(t('set_confirmReset'))) return;
         Store.clearImported();
         App.pages.revenue.reset();
+        try { localStorage.removeItem('alhabib.theme'); } catch (e) { /* noop */ }
+        App.theme = 'medical'; document.documentElement.setAttribute('data-theme', 'medical'); App.chartDefaults();
         try { sessionStorage.clear(); } catch (e) { /* noop */ }
         App.state = { period: 12, dept: 'all' };
         document.getElementById('demo-banner').hidden = false;

@@ -24,7 +24,7 @@
         [t('payer'), t('claims'), t('ins_pending'), t('rejRate'), t('apprTime')],
         P.slice().sort((a, b) => b.rejectionRate - a.rejectionRate).map(p => [
           `<strong>${App.L(p)}</strong>`, `<span class="num">${f.num(p.claims)}</span>`, `<span class="num">${p.pending}</span>`,
-          `<div class="bar-cell"><div class="track"><div class="fill" style="width:${Math.min(100, p.rejectionRate * 6)}%;background:${p.rejectionRate > 9 ? 'var(--red-600)' : p.rejectionRate > 6 ? 'var(--orange-600)' : 'var(--teal-600)'}"></div></div><span class="num">${p.rejectionRate}%</span></div>`,
+          `<div class="bar-cell"><div class="track"><div class="fill ${p.rejectionRate > 9 ? 'bad' : p.rejectionRate > 6 ? 'warn' : ''}" style="width:${Math.min(100, p.rejectionRate * 6)}%"></div></div><span class="num">${p.rejectionRate}%</span></div>`,
           `<span class="num">${p.approvalHours} ${t('hours')}</span>`]));
 
       const bn = D.insuranceBottlenecks.map(b => App.ui.insight({

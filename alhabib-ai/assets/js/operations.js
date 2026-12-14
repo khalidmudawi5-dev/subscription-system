@@ -29,7 +29,7 @@
         [t('shift'), t('regTime'), t('queuePeak'), t('dataAccuracy'), t('callsAnswered')],
         D.receptionShifts.map(s => [App.L(s), `<span class="num">${s.regMin} ${t('min')}</span>`, `<span class="num">${s.queuePeak}</span>`,
           `<span class="num">${s.accuracy}%</span>`,
-          `<div class="bar-cell"><div class="track"><div class="fill" style="width:${s.answered}%;background:${s.answered < 75 ? 'var(--orange-600)' : 'var(--teal-600)'}"></div></div><span class="num">${s.answered}%</span></div>`]));
+          `<div class="bar-cell"><div class="track"><div class="fill ${s.answered < 75 ? 'warn' : ''}" style="width:${s.answered}%"></div></div><span class="num">${s.answered}%</span></div>`]));
 
       const bn = D.bottlenecks.map(b => App.ui.insight({
         title: App.L(b), evidence: App.L(D.journey.find(j => j.id === b.stage)) + ' — ' + t('nav_experience'),
@@ -85,7 +85,7 @@
       }, { headers: [t('department'), t('op_util')], rows: dp.map(d => [App.deptName(d.dept), d.utilization + '%']) });
 
       const sc = D.doctorSchedule.filter(s => dept === 'all' || s.dept === dept);
-      const ds = (label, key, color) => App.ds.bar(label, sc.map(s => s[key]), color, { borderWidth: { top: 2 }, borderColor: '#fff' });
+      const ds = (label, key, color) => App.ds.bar(label, sc.map(s => s[key]), color, { borderWidth: { top: 2 }, borderColor: C.surface });
       App.makeChart('o-sched', {
         type: 'bar',
         data: { labels: sc.map(s => App.deptName(s.dept)), datasets: [ds(t('idleGap'), 'idleGapMin', C.series[2]), ds(t('overrun'), 'overrunMin', C.series[1]), ds(t('lateStart'), 'lateStartMin', C.series[4])] },
