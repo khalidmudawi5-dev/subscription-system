@@ -264,3 +264,23 @@ def test_public_pdf_rate_limit(app_module):
     allowed = [app_module._public_pdf_allow("1.1.1.1", token) for _ in range(app_module.PUBLIC_PDF_MAX_PER_MINUTE + 3)]
     assert allowed.count(True) == app_module.PUBLIC_PDF_MAX_PER_MINUTE
     assert allowed[-1] is False
+
+
+# --- رابط عرض السعر للعميل يتبع رابط السيرفر الحالي ---------------------------------
+def test_quote_link_uses_app_public_url_over_old_setting(app_module, monkeypatch):
+    """بعد نقل النظام لسيرفر جديد: APP_PUBLIC_URL يتقدّم على رابط قديم محفوظ في الإعدادات."""
+    from ds.routes import quotes as q
+    monkeypatch.setenv("APP_PUBLIC_URL", "https://ds-new.example.com/")
+    monkeypatch.setattr(q, "get_setting", lambda key, *a, **k: "https://old.example.com" if key == "quote_public_base_url" else "")
+    with app_module.app.test_request_context("/", headers={"Host": "127.0.0.1:5088"}):
+        link = q._quote_public_url({"public_token": "abc"})
+    assert link.startswith("https://ds-new.example.com/")
+    assert "old.example.com" not in link
+
+
+def test_quote_link_uses_setting_when_no_env(app_module, monkeypatch):
+    from ds.routes import quotes as q
+    monkeypatch.delenv("APP_PUBLIC_URL", raising=False)
+    monkeypatch.setattr(q, "get_setting", lambda key, *a, **k: "https://ds.example.com/" if key == "quote_public_base_url" else "")
+    with app_module.app.test_request_context("/"):
+        assert q._quote_public_url({"public_token": "abc"}).startswith("https://ds.example.com/")

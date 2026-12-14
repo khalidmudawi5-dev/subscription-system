@@ -210,8 +210,11 @@ def _quote_filename(r):
 
 
 def _public_base_url():
-    """الرابط العام للنظام بالترتيب: الإعدادات ← Tailscale Funnel (الرابط الثابت) ← Cloudflare Tunnel ← رابط الطلب الحالي."""
-    base = (get_setting("quote_public_base_url") or "").strip()
+    """الرابط العام للنظام بالترتيب: APP_PUBLIC_URL (settings.cmd على السيرفر) ← الإعدادات
+    ← Tailscale Funnel (الرابط الثابت) ← Cloudflare Tunnel ← رابط الطلب الحالي.
+    نفس ترتيب روابط استعادة كلمة المرور، حتى تتبع روابط العملاء رابط السيرفر الحالي
+    ولا تبقى على رابط قديم محفوظ في الإعدادات بعد نقل النظام."""
+    base = (os.getenv("APP_PUBLIC_URL") or get_setting("quote_public_base_url") or "").strip()
     if base:
         return base.rstrip("/")
     if request.host.endswith(".ts.net"):

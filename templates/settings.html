@@ -336,7 +336,7 @@
               <div class="field"><label>سعر الموظف الافتراضي (ر.س)</label><input name="quote_default_price" dir="ltr" value="{{ settings.quote_default_price }}"></div>
               <div class="field"><label>نسبة الضريبة %</label><input type="number" min="0" max="100" name="quote_vat_rate" value="{{ settings.quote_vat_rate }}"></div>
               <div class="field"><label>مدة صلاحية العرض (يوم)</label><input type="number" min="1" max="365" name="quote_validity_days" value="{{ settings.quote_validity_days }}"></div>
-              <div class="field"><label>الرابط العام للنظام (لروابط العملاء)</label><input name="quote_public_base_url" dir="ltr" value="{{ settings.quote_public_base_url }}" placeholder="اتركه فارغًا — يُستخدم رابط Cloudflare تلقائيًا"></div>
+              <div class="field"><label>الرابط العام للنظام (لروابط العملاء)</label><input name="quote_public_base_url" dir="ltr" value="{{ settings.quote_public_base_url }}" placeholder="اتركه فارغًا — يُستخدم APP_PUBLIC_URL من settings.cmd أو رابط Cloudflare تلقائيًا"></div>
             </div>
             <div class="field" style="margin-top:10px"><label>شروط وأحكام الدفع (كل سطر = بند)</label><textarea name="quote_terms" rows="4">{{ settings.quote_terms }}</textarea></div>
             <div class="field" style="margin-top:10px"><label>نسخة ثابتة (CC) لكل رسالة عرض سعر</label><input name="quote_email_cc" dir="ltr" value="{{ settings.quote_email_cc }}" placeholder="a@worldofss.com, b@worldofss.com">
