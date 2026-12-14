@@ -315,7 +315,7 @@
     const html = document.documentElement;
     html.lang = App.lang;
     html.dir = App.lang === 'ar' ? 'rtl' : 'ltr';
-    document.title = 'ALHABIB AI — ' + App.t('appTagline');
+    document.title = App.t('appName') + ' — ' + App.t('appTagline');
     document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = App.t(el.getAttribute('data-i18n')); });
     document.querySelectorAll('[data-i18n-title]').forEach(el => { el.title = App.t(el.getAttribute('data-i18n-title')); el.setAttribute('aria-label', el.title); });
     // filters

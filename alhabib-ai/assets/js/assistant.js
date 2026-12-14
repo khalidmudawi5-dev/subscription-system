@@ -93,7 +93,7 @@
       return `${App.ui.pageHeader('as_title', 'as_sub')}
         <div class="grid wide-left">
           <div class="phone-frame">
-            <div class="phone-head">${App.logo(34)}<div><strong>ALHABIB AI</strong><br><small class="muted">${t('as_title')}</small></div><span class="spacer"></span><span class="online" title="Demo"></span></div>
+            <div class="phone-head">${App.logo(34)}<div><strong>${t('appName')}</strong><br><small class="muted">${t('as_title')}</small></div><span class="spacer"></span><span class="online" title="Demo"></span></div>
             <div class="chat" style="height:min(62vh,560px);min-height:420px">
               <div class="chat-log" id="as-log" aria-live="polite"></div>
               <div class="quick" id="as-quick"></div>

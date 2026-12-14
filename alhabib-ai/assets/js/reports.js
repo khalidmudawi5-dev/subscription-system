@@ -91,7 +91,7 @@
     return `<article class="report" id="report">
       <div class="report-head">
         <div class="brandline">${App.logo(42)}<div><h2>${App.esc(r.title)}</h2>
-          <small class="muted">ALHABIB AI · ${App.esc(App.lang === 'ar' ? D.organization.nameAr : D.organization.nameEn)} (${t('vs_pending')})</small></div></div>
+          <small class="muted">${App.esc(App.lang === 'ar' ? D.organization.nameAr : D.organization.nameEn)} · DEMO DATA</small></div></div>
         <div style="text-align:end"><span class="demo-chip">DEMO DATA</span><br><small class="muted">${t('generatedAt')}: ${now}</small></div>
       </div>
       <h3>${t('execSummary')}</h3><div class="summary">${App.esc(r.summary)}</div>
@@ -122,7 +122,7 @@
       document.getElementById('rep-print').addEventListener('click', () => window.print());
       document.getElementById('rep-csv').addEventListener('click', () => {
         const r = build(active);
-        const rows = [['ALHABIB AI — ' + r.title], ['DEMO DATA — ' + t('reportDisclaimer')], [], [t('execSummary'), r.summary], [],
+        const rows = [[t('appName') + ' — ' + r.title], ['DEMO DATA — ' + t('reportDisclaimer')], [], [t('execSummary'), r.summary], [],
           r.headers].concat(r.rows.map(x => x.csv)).concat([[], [t('keyFindings')]], r.findings.map(x => [x]), [[], [t('actions')]], r.actions.map(x => [x]));
         App.download(`alhabib-ai-${active}-report-${new Date().toISOString().slice(0, 10)}.csv`, App.toCSV(rows));
       });
