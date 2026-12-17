@@ -56,6 +56,19 @@ IF COL_LENGTH('dbo.Invoices','OdooSyncedAt') IS NULL
 IF COL_LENGTH('dbo.Invoices','OdooSyncError') IS NULL
     ALTER TABLE dbo.Invoices ADD OdooSyncError NVARCHAR(500) NULL;
 """]),
+    ("0006_support_ticket_sla", "SLA لتذاكر الدعم: وقت أول رد ومواعيد الاستحقاق وتنبيه التجاوز", ["""
+IF COL_LENGTH('dbo.SupportTickets','FirstResponseAt') IS NULL
+    ALTER TABLE dbo.SupportTickets ADD FirstResponseAt DATETIME2 NULL;
+IF COL_LENGTH('dbo.SupportTickets','ResponseDueAt') IS NULL
+    ALTER TABLE dbo.SupportTickets ADD ResponseDueAt DATETIME2 NULL;
+IF COL_LENGTH('dbo.SupportTickets','ResolveDueAt') IS NULL
+    ALTER TABLE dbo.SupportTickets ADD ResolveDueAt DATETIME2 NULL;
+IF COL_LENGTH('dbo.SupportTickets','SlaAlertedAt') IS NULL
+    ALTER TABLE dbo.SupportTickets ADD SlaAlertedAt DATETIME2 NULL;
+""", """
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name='IX_SupportTickets_SlaDue' AND object_id=OBJECT_ID('dbo.SupportTickets'))
+    CREATE INDEX IX_SupportTickets_SlaDue ON dbo.SupportTickets(Status,ResolveDueAt);
+"""]),
 ]
 
 _TRACKING_TABLE = """

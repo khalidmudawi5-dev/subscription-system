@@ -26,7 +26,7 @@
   <a class="card" href="{{ url_for('odoo_clients') }}"><div class="label">عملاء أودو</div><div class="value">{{ odoo_clients_count }}</div><div class="hint">عملاء ومشاريع Odoo</div></a>
   {% endif %}
   {% if support_enabled %}
-  <a class="card" href="{{ url_for('support') }}"><div class="label">طلبات دعم مفتوحة</div><div class="value">{{ open_tickets }}</div><div class="hint">قيد المتابعة</div></a>
+  <a class="card{% if sla_breached %} red{% endif %}" href="{{ url_for('support') }}"><div class="label">طلبات دعم مفتوحة</div><div class="value">{{ open_tickets }}</div><div class="hint">{% if sla_breached %}{{ sla_breached }} تجاوزت وقت SLA{% else %}قيد المتابعة{% endif %}</div></a>
   {% endif %}
 </div>
 

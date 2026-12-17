@@ -37,6 +37,16 @@ def dashboard():
         WHERE ISNULL(SourceStatus,N'') IN (N'منتهي',N'محذوف') OR (EndDate IS NOT NULL AND EndDate<?)
     """, (today,))["c"]
     open_tickets = fetchone("SELECT COUNT(*) AS c FROM dbo.SupportTickets WHERE Status=N'مفتوح'")["c"]
+    sla_breached = 0
+    if open_tickets:
+        try:
+            sla_breached = (fetchone("""
+                SELECT COUNT(*) AS c FROM dbo.SupportTickets
+                WHERE Status=N'مفتوح' AND ((FirstResponseAt IS NULL AND ResponseDueAt < SYSDATETIME())
+                                          OR ResolveDueAt < SYSDATETIME())
+            """) or {}).get("c") or 0
+        except Exception:
+            traceback.print_exc()  # مؤشر إضافي: تعطله لا يوقف لوحة التحكم
 
     # Subscription distribution for the dashboard donut chart (display-only, no new query logic —
     # reuses the same active/expiring/expired counts already computed above).
@@ -79,7 +89,7 @@ def dashboard():
     return render_template(
         "dashboard.html",
         total_clients=total_clients,total_subs=total_subs,active=active,
-        expiring=expiring,expired=expired,open_tickets=open_tickets,
+        expiring=expiring,expired=expired,open_tickets=open_tickets,sla_breached=sla_breached,
         chart_total=chart_total,active_pct=active_pct,expiring_pct=expiring_pct,
         expired_pct=expired_pct,chart_stop1=chart_stop1,chart_stop2=chart_stop2,
         support_due=support_due,

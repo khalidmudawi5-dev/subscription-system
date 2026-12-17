@@ -93,13 +93,18 @@ DEFAULT_SETTINGS = {
     "quote_vat_rate": "15",
     # الفواتير: هل مبلغ الدفع الوارد من رصد التواجد شامل الضريبة؟ (1 = نعم، تُستخرج الضريبة منه)
     "invoice_amounts_include_vat": "1",
-    # مسار التجديد: إنشاء عرض تجديد (مسودة) تلقائيًا قبل انتهاء اشتراك رصد التواجد بعدد الأيام المحدد
     # الأمان: إلزام حسابات مدير النظام بالتحقق الثنائي (2FA)
     "require_2fa_admins": "0",
     # خروج تلقائي بعد عدد دقائق بدون نشاط (0 = بدون حد). الافتراضي 8 ساعات = يوم عمل.
     "session_idle_minutes": "480",
+    # مسار التجديد: إنشاء عرض تجديد (مسودة) تلقائيًا قبل انتهاء اشتراك رصد التواجد بعدد الأيام المحدد
     "auto_renewal_quotes_enabled": "0",
     "auto_renewal_quotes_days": "30",
+    # SLA تذاكر الدعم: أهداف أول رد والحل بالساعات لكل أولوية، وتنبيه بالبريد عند التجاوز
+    "sla_response_critical": "1", "sla_response_high": "4", "sla_response_medium": "8", "sla_response_low": "24",
+    "sla_resolve_critical": "8", "sla_resolve_high": "24", "sla_resolve_medium": "72", "sla_resolve_low": "168",
+    "sla_alerts_enabled": "0",
+    "sla_alert_email": "",
     "quote_validity_days": "30",
     "quote_public_base_url": "",
     # رسالة البريد: عناوين تُضاف نسخة (CC) لكل عرض سعر، وتوقيع أسفل القالب (كل سطر = سطر)
