@@ -336,26 +336,6 @@ END;
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name='IX_Invoices_PaymentReference' AND object_id=OBJECT_ID('dbo.Invoices'))
     CREATE INDEX IX_Invoices_PaymentReference ON dbo.Invoices(PaymentReference) WHERE PaymentReference IS NOT NULL;
 
--- الفوترة الإلكترونية (ZATCA المرحلة الأولى): تفصيل الضريبة ونوع الفاتورة.
--- أعمدة اختيارية: الفواتير القديمة تبقى كما هي وتُحسب ضريبتها عند العرض من الإعدادات.
--- تسعير الاشتراكات (لحساب الإيراد الشهري المتكرر MRR والإيراد المعرّض للخطر).
--- Price = قيمة الاشتراك قبل الضريبة لكل دورة فوترة؛ BillingCycle: monthly/quarterly/semiannual/annual.
-IF COL_LENGTH('dbo.Subscriptions','Price') IS NULL
-    ALTER TABLE dbo.Subscriptions ADD Price DECIMAL(12,2) NULL;
-IF COL_LENGTH('dbo.Subscriptions','BillingCycle') IS NULL
-    ALTER TABLE dbo.Subscriptions ADD BillingCycle NVARCHAR(20) NULL;
-
-IF COL_LENGTH('dbo.Invoices','SubtotalAmount') IS NULL
-    ALTER TABLE dbo.Invoices ADD SubtotalAmount DECIMAL(12,2) NULL;
-IF COL_LENGTH('dbo.Invoices','VatRate') IS NULL
-    ALTER TABLE dbo.Invoices ADD VatRate DECIMAL(5,2) NULL;
-IF COL_LENGTH('dbo.Invoices','VatAmount') IS NULL
-    ALTER TABLE dbo.Invoices ADD VatAmount DECIMAL(12,2) NULL;
-IF COL_LENGTH('dbo.Invoices','InvoiceType') IS NULL
-    ALTER TABLE dbo.Invoices ADD InvoiceType NVARCHAR(20) NULL;
-IF COL_LENGTH('dbo.Invoices','Description') IS NULL
-    ALTER TABLE dbo.Invoices ADD Description NVARCHAR(400) NULL;
-
 IF OBJECT_ID('dbo.Leads','U') IS NULL
 BEGIN
     CREATE TABLE dbo.Leads(
@@ -774,14 +754,6 @@ IF COL_LENGTH('dbo.Quotations','ResponseIp') IS NULL
     ALTER TABLE dbo.Quotations ADD ResponseIp NVARCHAR(64) NULL;
 IF COL_LENGTH('dbo.Quotations','ResponseSeen') IS NULL
     ALTER TABLE dbo.Quotations ADD ResponseSeen BIT NOT NULL CONSTRAINT DF_Quotations_ResponseSeen DEFAULT 1;
--- التحقق الثنائي (TOTP): المفتاح يُحفظ مشفّرًا (ds/secret_box.py)
-IF COL_LENGTH('dbo.Users','TotpSecret') IS NULL
-    ALTER TABLE dbo.Users ADD TotpSecret NVARCHAR(400) NULL;
-IF COL_LENGTH('dbo.Users','TotpEnabled') IS NULL
-    ALTER TABLE dbo.Users ADD TotpEnabled BIT NOT NULL CONSTRAINT DF_Users_TotpEnabled DEFAULT 0;
--- مسار التجديد: عرض السعر الذي أُنشئ لتجديد اشتراك محدد
-IF COL_LENGTH('dbo.Quotations','RenewalOfSubscriptionId') IS NULL
-    ALTER TABLE dbo.Quotations ADD RenewalOfSubscriptionId INT NULL;
 """
     with connect() as con:
         cur = con.cursor()
@@ -793,14 +765,6 @@ IF COL_LENGTH('dbo.Quotations','RenewalOfSubscriptionId') IS NULL
         cur.execute(
             "IF COL_LENGTH('dbo.RequirementLog','SystemName') IS NOT NULL "
             "UPDATE dbo.RequirementLog SET SystemName=N'رصد التواجد' WHERE SystemName IS NULL"
-        )
-        con.commit()
-        # فهرس على عمود أُضيف في الدفعة السابقة — دفعة منفصلة لنفس السبب
-        cur.execute(
-            "IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name='IX_Quotations_RenewalOf' "
-            "AND object_id=OBJECT_ID('dbo.Quotations')) "
-            "CREATE INDEX IX_Quotations_RenewalOf ON dbo.Quotations(RenewalOfSubscriptionId) "
-            "WHERE RenewalOfSubscriptionId IS NOT NULL"
         )
         con.commit()
 
@@ -1315,6 +1279,8 @@ def assign_missing_account_owners():
 def initialize_all():
     create_database_if_needed()
     init_schema()
+    from migrations import apply_migrations  # تغييرات قاعدة البيانات المرقّمة (من v7.11 فصاعدًا)
+    apply_migrations()
     seed_clients_if_needed()
     seed_requirements_if_needed()
     assign_missing_account_owners()
