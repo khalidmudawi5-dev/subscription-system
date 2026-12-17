@@ -6,6 +6,7 @@ from urllib.parse import quote
 from flask import jsonify, render_template, url_for
 
 from db import fetchall, fetchone
+from ds import revenue as rev
 from ds.rbac import has_permission
 from ds.security import current_user, login_required
 from ds.settings_store import get_bool_setting, get_int_setting, support_module_enabled
@@ -60,6 +61,12 @@ def dashboard():
     odoo_clients_count = None
     if perms["odoo"]:
         odoo_clients_count = fetchone("SELECT COUNT(*) AS c FROM dbo.Clients WHERE CustomerType=N'ODOO'")["c"]
+    revenue = None
+    if has_permission(user, "reports.view"):
+        try:
+            revenue = rev.revenue_summary(today)
+        except Exception:
+            traceback.print_exc()  # مؤشرات الإيراد إضافية: تعطلها لا يوقف لوحة التحكم
     support_due = fetchall("""
         SELECT TOP 10 sc.Id AS id,sc.ClientId AS client_id,sc.StartDate AS start_date,
                sc.EndDate AS end_date,sc.Status AS status,sc.Owner AS owner,sc.Notes AS notes,
@@ -78,7 +85,7 @@ def dashboard():
         support_due=support_due,
         reminder_days=reminder_days,support_reminder_days=support_days,
         leads_open=leads_open, odoo_clients_count=odoo_clients_count,
-        dash=perms,
+        dash=perms, revenue=revenue,
     )
 
 

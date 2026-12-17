@@ -338,6 +338,13 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name='IX_Invoices_PaymentReferenc
 
 -- الفوترة الإلكترونية (ZATCA المرحلة الأولى): تفصيل الضريبة ونوع الفاتورة.
 -- أعمدة اختيارية: الفواتير القديمة تبقى كما هي وتُحسب ضريبتها عند العرض من الإعدادات.
+-- تسعير الاشتراكات (لحساب الإيراد الشهري المتكرر MRR والإيراد المعرّض للخطر).
+-- Price = قيمة الاشتراك قبل الضريبة لكل دورة فوترة؛ BillingCycle: monthly/quarterly/semiannual/annual.
+IF COL_LENGTH('dbo.Subscriptions','Price') IS NULL
+    ALTER TABLE dbo.Subscriptions ADD Price DECIMAL(12,2) NULL;
+IF COL_LENGTH('dbo.Subscriptions','BillingCycle') IS NULL
+    ALTER TABLE dbo.Subscriptions ADD BillingCycle NVARCHAR(20) NULL;
+
 IF COL_LENGTH('dbo.Invoices','SubtotalAmount') IS NULL
     ALTER TABLE dbo.Invoices ADD SubtotalAmount DECIMAL(12,2) NULL;
 IF COL_LENGTH('dbo.Invoices','VatRate') IS NULL

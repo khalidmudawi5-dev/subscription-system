@@ -73,6 +73,8 @@
   <div class="field"><label>الحالة</label><select name="source_status"><option value="فعال" {% if s.source_status!='منتهي' %}selected{% endif %}>نشط</option><option value="منتهي" {% if s.source_status=='منتهي' %}selected{% endif %}>منتهي</option></select></div>
   <div class="field"><label>بداية الاشتراك</label><input type="date" name="start_date" value="{{ s.start_date or '' }}"></div>
   <div class="field"><label>نهاية الاشتراك</label><input type="date" name="end_date" value="{{ s.end_date or '' }}"></div>
+  <div class="field"><label>السعر قبل الضريبة (ر.س)</label><input name="price" inputmode="decimal" dir="ltr" value="{{ '%.2f'|format(s.price) if s.price is not none else '' }}" placeholder="لكل دورة فوترة"></div>
+  <div class="field"><label>دورة الفوترة</label><select name="billing_cycle">{% for key, item in billing_cycles.items() %}<option value="{{ key }}" {% if (s.billing_cycle or 'annual')==key %}selected{% endif %}>{{ item[0] }}</option>{% endfor %}</select></div>
   <div class="field" style="align-self:end"><button class="btn btn-soft">تحديث الاشتراك</button></div>
 </form>
 {% else %}
@@ -90,6 +92,8 @@
   <div class="field"><label>الحالة</label><select name="source_status"><option value="فعال">نشط</option><option value="منتهي">منتهي</option></select></div>
   <div class="field"><label>بداية الاشتراك</label><input type="date" name="start_date"></div>
   <div class="field"><label>نهاية الاشتراك</label><input type="date" name="end_date"></div>
+  <div class="field"><label>السعر قبل الضريبة (ر.س)</label><input name="price" inputmode="decimal" dir="ltr" value="" placeholder="لكل دورة فوترة"></div>
+  <div class="field"><label>دورة الفوترة</label><select name="billing_cycle">{% for key, item in billing_cycles.items() %}<option value="{{ key }}" {% if key=='annual' %}selected{% endif %}>{{ item[0] }}</option>{% endfor %}</select></div>
   <div class="field" style="align-self:end"><button class="btn btn-primary">إضافة الاشتراك</button></div>
 </form>
 {% endif %}

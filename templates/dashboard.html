@@ -15,6 +15,10 @@
   <a class="card gold" href="{{ url_for('subscriptions', state='active') }}"><div class="label">الاشتراكات النشطة</div><div class="value">{{ active }}</div><div class="hint">سارية حاليًا</div></a>
   <a class="card" href="{{ url_for('subscriptions', state='expiring') }}"><div class="label">تنتهي خلال {{ reminder_days }} يوم</div><div class="value">{{ expiring }}</div><div class="hint">تحتاج متابعة</div></a>
   <a class="card red" href="{{ url_for('subscriptions', state='expired') }}"><div class="label">الاشتراكات المنتهية</div><div class="value">{{ expired }}</div><div class="hint">بانتظار التجديد</div></a>
+  {% if revenue %}
+  <a class="card" href="{{ url_for('revenue') }}"><div class="label">الإيراد الشهري المتكرر</div><div class="value" style="font-size:24px;direction:ltr;unicode-bidi:isolate">{{ revenue.mrr_label }}</div><div class="hint">ر.س قبل الضريبة (MRR)</div></a>
+  <a class="card gold" href="{{ url_for('revenue') }}"><div class="label">تجديدات خلال 30 يوم</div><div class="value" style="font-size:24px;direction:ltr;unicode-bidi:isolate">{{ revenue.at_risk_labels[30] }}</div><div class="hint">ر.س قيمة الاشتراكات المنتهية قريبًا</div></a>
+  {% endif %}
   {% if leads_open is not none %}
   <a class="card" href="{{ url_for('leads') }}"><div class="label">الفرص المفتوحة</div><div class="value">{{ leads_open }}</div><div class="hint">قبل التحويل لعميل</div></a>
   {% endif %}

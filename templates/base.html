@@ -501,6 +501,10 @@ body.theme-ds_pro_2026 .login-submit{background:linear-gradient(135deg,#2f5fdb,#
         <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M4 19V9"/><path d="M10 19V5"/><path d="M16 19v-7"/><path d="M22 19H2"/><path d="m4 7 6-4 6 6 5-4"/></svg></span>
         <span class="nav-label"><span class="nav-title">التقارير</span><span class="nav-desc">تقارير العملاء والاشتراكات</span></span>
       </a>
+      <a href="{{ url_for('revenue') }}" class="{% if request.path.startswith('/revenue') %}active{% endif %}">
+        <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M12 2v20"/><path d="M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg></span>
+        <span class="nav-label"><span class="nav-title">الإيرادات</span><span class="nav-desc">MRR والتجديدات والمحصّل</span></span>
+      </a>
       {% endif %}
       {% if can('users.view') %}
       <a href="{{ url_for('users') }}" class="{% if request.path.startswith('/users') %}active{% endif %}">

@@ -245,6 +245,8 @@ def test_webhook_creates_everything_in_one_transaction(app_module, monkeypatch):
     assert body["client_created"] is True and body["renewed"] is False
     invoice_sql = next(s for s in cur.sql if s.startswith("INSERT INTO dbo.Invoices"))
     assert "VatAmount" in invoice_sql and "InvoiceType" in invoice_sql
+    sub_sql = next(s for s in cur.sql if s.startswith("INSERT INTO dbo.Subscriptions"))
+    assert "Price" in sub_sql and "BillingCycle" in sub_sql
 
 
 # --- PDF ------------------------------------------------------------------------

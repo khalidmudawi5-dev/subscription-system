@@ -7,6 +7,7 @@ from flask import jsonify, request
 
 import invoice_service as isvc
 from db import connect
+from ds import revenue as rev
 from ds.security import audit
 from ds.settings_store import get_setting
 from ds.web import app
@@ -152,6 +153,15 @@ def webhook_rasd_tawajud_subscription():
         if employee_count is not None:
             cur.execute("UPDATE dbo.Clients SET EmployeeCount=? WHERE Id=?", (employee_count, client_id))
 
+        # تفصيل الضريبة يُحفظ مع الفاتورة نفسها (ZATCA): لا يتغير لاحقًا لو تغيّرت الإعدادات.
+        vat_rate = isvc._dec(get_setting("quote_vat_rate"), "15")
+        subtotal, vat_amount, total = isvc.split_vat(
+            amount, vat_rate, amount_includes_vat=get_setting("invoice_amounts_include_vat") != "0"
+        )
+        # سعر الاشتراك (قبل الضريبة) ودورة الفوترة — لحساب الإيراد الشهري المتكرر (MRR)
+        billing_cycle = rev.cycle_from_period(start_date, end_date)
+        sub_price = float(subtotal) if amount > 0 else None
+
         cur.execute(
             "SELECT TOP 1 Id FROM dbo.Subscriptions WHERE ClientId=? AND Product=? ORDER BY Id DESC",
             (client_id, product),
@@ -161,23 +171,19 @@ def webhook_rasd_tawajud_subscription():
         if existing_sub:
             subscription_id = int(existing_sub[0])
             cur.execute(
-                "UPDATE dbo.Subscriptions SET SourceStatus=N'فعال', StartDate=?, EndDate=? WHERE Id=?",
-                (start_date, end_date, subscription_id),
+                "UPDATE dbo.Subscriptions SET SourceStatus=N'فعال', StartDate=?, EndDate=?,"
+                " Price=COALESCE(?, Price), BillingCycle=? WHERE Id=?",
+                (start_date, end_date, sub_price, billing_cycle, subscription_id),
             )
         else:
             cur.execute("""
-                INSERT INTO dbo.Subscriptions(ClientId,Product,SubscriptionType,SourceStatus,StartDate,EndDate)
+                INSERT INTO dbo.Subscriptions(ClientId,Product,SubscriptionType,SourceStatus,StartDate,EndDate,Price,BillingCycle)
                 OUTPUT INSERTED.Id
-                VALUES(?,?,N'مدفوع',N'فعال',?,?)
-            """, (client_id, product, start_date, end_date))
+                VALUES(?,?,N'مدفوع',N'فعال',?,?,?,?)
+            """, (client_id, product, start_date, end_date, sub_price, billing_cycle))
             subscription_id = int(cur.fetchone()[0])
 
         invoice_number = _new_invoice_number()
-        # تفصيل الضريبة يُحفظ مع الفاتورة نفسها (ZATCA): لا يتغير لاحقًا لو تغيّرت الإعدادات.
-        vat_rate = isvc._dec(get_setting("quote_vat_rate"), "15")
-        subtotal, vat_amount, total = isvc.split_vat(
-            amount, vat_rate, amount_includes_vat=get_setting("invoice_amounts_include_vat") != "0"
-        )
         cur.execute("SELECT VatNumber FROM dbo.Clients WHERE Id=?", (client_id,))
         client_vat_row = cur.fetchone()
         invoice_type = isvc.invoice_type_for(vat_number or (client_vat_row[0] if client_vat_row else ""))

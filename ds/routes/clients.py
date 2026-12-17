@@ -15,6 +15,7 @@ from ds.settings_store import (
     choose_random_owner, get_account_owner_options, get_bool_setting, get_int_setting, get_setting,
 )
 from ds.utils import days_left, display_state, normalize_phone, reminder_text
+from ds import revenue as rev
 from ds.web import app
 
 
@@ -313,7 +314,8 @@ def client_new():
         flash("تمت إضافة العميل بنجاح.", "success")
         return redirect(url_for("odoo_clients" if customer_type == "ODOO" else "subscriptions"))
     return render_template("client_form.html", client=None, subscriptions=[], customer_type=customer_type,
-                           owner_options=get_account_owner_options(customer_type), cities=get_cities())
+                           owner_options=get_account_owner_options(customer_type), cities=get_cities(),
+                           billing_cycles=rev.BILLING_CYCLES)
 
 
 @app.route("/clients/<int:client_id>/edit", methods=["GET", "POST"])
@@ -357,7 +359,7 @@ def client_edit(client_id):
     subs = fetchall("""
         SELECT Id AS id,ClientId AS client_id,Product AS product,PlanName AS [plan],
                SubscriptionType AS subscription_type,SourceStatus AS source_status,
-               StartDate AS start_date,EndDate AS end_date
+               StartDate AS start_date,EndDate AS end_date,Price AS price,BillingCycle AS billing_cycle
         FROM dbo.Subscriptions WHERE ClientId=? ORDER BY Id
     """, (client_id,))
 
@@ -384,6 +386,7 @@ def client_edit(client_id):
         attachments=attachments,
         owner_options=get_account_owner_options(client.get("customer_type") or "RASD"),
         cities=get_cities(),
+        billing_cycles=rev.BILLING_CYCLES,
     )
 
 
@@ -521,7 +524,7 @@ def _client_details_context(client_id):
                SubscriptionType AS subscription_type,SourceStatus AS source_status,
                StartDate AS start_date,EndDate AS end_date,
                LastReminderAt AS last_reminder_at,LastReminderChannel AS last_reminder_channel,
-               CreatedAt AS created_at
+               CreatedAt AS created_at,Price AS price,BillingCycle AS billing_cycle
         FROM dbo.Subscriptions
         WHERE ClientId=?
         ORDER BY CASE WHEN EndDate IS NULL THEN 1 ELSE 0 END, EndDate ASC, Id ASC
@@ -529,6 +532,7 @@ def _client_details_context(client_id):
     for row in subscriptions:
         row["days_left"] = days_left(row["end_date"])
         row["display_state"], row["state_class"] = display_state(row["source_status"], row["end_date"])
+        row["cycle_label"] = rev.cycle_label(row.get("billing_cycle"))
 
     support_contracts = fetchall("""
         SELECT Id AS id,ClientId AS client_id,StartDate AS start_date,EndDate AS end_date,
@@ -882,6 +886,12 @@ def attachment_delete(attachment_id):
     return redirect(url_for(endpoint, client_id=item["client_id"]))
 
 
+def _subscription_pricing(form):
+    """(السعر، دورة الفوترة) من نموذج الاشتراك — السعر اختياري ويُحفظ قبل الضريبة."""
+    price = rev.parse_price(form.get("price"))
+    return (float(price) if price is not None else None, rev.normalize_cycle(form.get("billing_cycle")))
+
+
 @app.post("/clients/<int:client_id>/subscriptions/add")
 @login_required
 @require_permission("clients.edit")
@@ -904,11 +914,13 @@ def subscription_add(client_id):
     with connect() as con:
         cur = con.cursor()
         cur.execute("""
-            INSERT INTO dbo.Subscriptions(ClientId,Product,PlanName,SubscriptionType,SourceStatus,StartDate,EndDate)
-            OUTPUT INSERTED.Id VALUES(?,?,?,?,?,?,?)
+            INSERT INTO dbo.Subscriptions(ClientId,Product,PlanName,SubscriptionType,SourceStatus,StartDate,EndDate,
+                                          Price,BillingCycle)
+            OUTPUT INSERTED.Id VALUES(?,?,?,?,?,?,?,?,?)
         """, (
             client_id, f.get("product"), f.get("plan") or None, f.get("subscription_type") or None,
             f.get("source_status") or "فعال", f.get("start_date") or None, f.get("end_date") or None,
+            *_subscription_pricing(f),
         ))
         sub_id = cur.fetchone()[0]
         con.commit()
@@ -926,11 +938,13 @@ def subscription_update(sub_id):
     if not row:
         abort(404)
     execute("""
-        UPDATE dbo.Subscriptions SET Product=?,PlanName=?,SubscriptionType=?,SourceStatus=?,StartDate=?,EndDate=?
+        UPDATE dbo.Subscriptions SET Product=?,PlanName=?,SubscriptionType=?,SourceStatus=?,StartDate=?,EndDate=?,
+                                     Price=?,BillingCycle=?
         WHERE Id=?
     """, (
         f.get("product"), f.get("plan") or None, f.get("subscription_type") or None,
-        f.get("source_status") or "فعال", f.get("start_date") or None, f.get("end_date") or None, sub_id,
+        f.get("source_status") or "فعال", f.get("start_date") or None, f.get("end_date") or None,
+        *_subscription_pricing(f), sub_id,
     ))
     audit("تعديل اشتراك", "subscription", sub_id, f.get("product"))
     flash("تم تحديث الاشتراك.", "success")
