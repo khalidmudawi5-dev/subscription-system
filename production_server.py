@@ -6,7 +6,8 @@ from pathlib import Path
 
 from waitress import serve
 from app import app
-from db import initialize_all, DB_NAME, SQL_SERVER
+from db import initialize_all, DB_NAME, SQL_SERVER, execute, fetchall
+from ds.secret_box import migrate_plaintext_secrets
 from notification_service import scheduler_loop
 from odoo_leads_sync import scheduler_loop as odoo_leads_scheduler_loop
 from renewal_service import scheduler_loop as renewal_scheduler_loop
@@ -39,6 +40,9 @@ def _background_bootstrap():
     try:
         initialize_all()
         _log("Database initialization completed successfully.")
+        encrypted = migrate_plaintext_secrets(fetchall, execute)
+        if encrypted:
+            _log(f"Encrypted {encrypted} stored secret setting(s).")
     except Exception as exc:
         _log(f"Database initialization warning: {type(exc).__name__}: {exc}")
         try:

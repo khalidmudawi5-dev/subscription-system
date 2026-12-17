@@ -13,6 +13,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote as urlquote, urlencode
 
 from ds.reminders import parse_reminder_stages
+from ds import secret_box
 from db import fetchall, fetchone, execute
 
 DEFAULTS = {
@@ -120,7 +121,7 @@ def _settings():
                 values[row["k"]] = row["v"] if row["v"] is not None else ""
     except Exception:
         pass
-    return values
+    return secret_box.decrypt_settings(values)
 
 
 def _bool(value):

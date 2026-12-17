@@ -4,6 +4,7 @@ import random
 from flask import g
 
 from db import execute, fetchall
+from ds import secret_box
 
 
 def support_module_enabled():
@@ -110,6 +111,7 @@ def system_settings():
                 values[row["setting_key"]] = row["setting_value"] if row["setting_value"] is not None else ""
     except Exception:
         pass
+    secret_box.decrypt_settings(values)
     g._system_settings = values
     return values
 
@@ -236,6 +238,6 @@ def save_setting(key, value):
         ON target.SettingKey=source.SettingKey
         WHEN MATCHED THEN UPDATE SET SettingValue=source.SettingValue,UpdatedAt=SYSDATETIME()
         WHEN NOT MATCHED THEN INSERT(SettingKey,SettingValue) VALUES(source.SettingKey,source.SettingValue);
-    """, (key, value))
+    """, (key, secret_box.protect(key, value)))
     if hasattr(g, "_system_settings"):
         delattr(g, "_system_settings")

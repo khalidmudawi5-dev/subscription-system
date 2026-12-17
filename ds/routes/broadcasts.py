@@ -14,6 +14,7 @@ from flask import abort, flash, jsonify, redirect, render_template, request, sen
 from openpyxl import load_workbook
 
 from db import connect, execute, execute_many, fetchall, fetchone
+from ds import secret_box
 import notification_service as nsvc
 import quote_service as qsvc
 from ds.config import BASE_DIR
@@ -245,7 +246,7 @@ def _setting_value(key):
         row = fetchone("SELECT SettingValue AS v FROM dbo.AppSettings WHERE SettingKey=?", (key,))
     except Exception:
         row = None
-    return ((row or {}).get("v") or DEFAULT_SETTINGS.get(key) or "").strip()
+    return (secret_box.decrypt((row or {}).get("v")) or DEFAULT_SETTINGS.get(key) or "").strip()
 
 
 def _wa_digits(phone):
