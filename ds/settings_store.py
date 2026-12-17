@@ -105,6 +105,12 @@ DEFAULT_SETTINGS = {
     "sla_resolve_critical": "8", "sla_resolve_high": "24", "sla_resolve_medium": "72", "sla_resolve_low": "168",
     "sla_alerts_enabled": "0",
     "sla_alert_email": "",
+    # تذكير العملاء بقرب انتهاء الدعم الفني (مراحل بالأيام، القنوات، ونسخة ملخصة لفريق الدعم)
+    "support_auto_reminders_enabled": "0",
+    "support_reminder_stages": "30,7",
+    "support_reminder_email": "1",
+    "support_reminder_whatsapp": "0",
+    "support_reminder_notify_team": "1",
     "quote_validity_days": "30",
     "quote_public_base_url": "",
     # رسالة البريد: عناوين تُضاف نسخة (CC) لكل عرض سعر، وتوقيع أسفل القالب (كل سطر = سطر)

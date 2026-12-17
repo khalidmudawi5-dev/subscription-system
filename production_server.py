@@ -13,6 +13,7 @@ from odoo_leads_sync import scheduler_loop as odoo_leads_scheduler_loop
 from renewal_service import scheduler_loop as renewal_scheduler_loop
 from odoo_invoice_sync import scheduler_loop as odoo_invoice_scheduler_loop
 from sla_service import scheduler_loop as sla_scheduler_loop
+from support_reminder_service import scheduler_loop as support_reminder_scheduler_loop
 
 # خلف بوابة (APP_BEHIND_PROXY=1) يستمع النظام على 127.0.0.1 فقط افتراضيًا: لو فُتح المنفذ
 # للخارج يقدر أي أحد يتجاوز البوابة ويزوّر ترويسة X-Forwarded-For.
@@ -92,6 +93,14 @@ def _sla_bootstrap():
         _log(f"SLA alerts scheduler stopped unexpectedly: {type(exc).__name__}: {exc}")
 
 
+def _support_reminders_bootstrap():
+    _log("Support contract reminders scheduler started.")
+    try:
+        support_reminder_scheduler_loop()
+    except Exception as exc:
+        _log(f"Support reminders scheduler stopped unexpectedly: {type(exc).__name__}: {exc}")
+
+
 if __name__ == "__main__":
     print("=" * 58, flush=True)
     print(" DS Subscriptions - Production Server", flush=True)
@@ -107,6 +116,7 @@ if __name__ == "__main__":
     threading.Thread(target=_renewal_bootstrap, name="DS-RenewalQuotes", daemon=True).start()
     threading.Thread(target=_odoo_invoices_bootstrap, name="DS-OdooInvoicesSync", daemon=True).start()
     threading.Thread(target=_sla_bootstrap, name="DS-SlaAlerts", daemon=True).start()
+    threading.Thread(target=_support_reminders_bootstrap, name="DS-SupportReminders", daemon=True).start()
     try:
         serve(
             app,

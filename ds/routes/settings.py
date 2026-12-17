@@ -87,8 +87,10 @@ SETTINGS_SECTIONS = {
         "fields": ["reminder_days", "support_reminder_days",
                    "sla_response_critical", "sla_response_high", "sla_response_medium", "sla_response_low",
                    "sla_resolve_critical", "sla_resolve_high", "sla_resolve_medium", "sla_resolve_low",
-                   "sla_alert_email"],
-        "toggles": ["whatsapp_enabled", "email_enabled", "sla_alerts_enabled"],
+                   "sla_alert_email", "support_reminder_stages"],
+        "toggles": ["whatsapp_enabled", "email_enabled", "sla_alerts_enabled",
+                    "support_auto_reminders_enabled", "support_reminder_email", "support_reminder_whatsapp",
+                    "support_reminder_notify_team"],
         "secrets": [],
     },
     "auto_reminders": {
@@ -222,7 +224,7 @@ def settings():
 
         for key in section_cfg["fields"]:
             value = request.form.get(key, "").strip()
-            if key == "auto_reminder_days":
+            if key in ("auto_reminder_days", "support_reminder_stages"):
                 # مراحل التذكير: "30,14,7,1" — رقم واحد يبقى مقبولًا كما كان
                 stages = parse_reminder_stages(value, default=())
                 value = ",".join(str(d) for d in stages) or DEFAULT_SETTINGS[key]

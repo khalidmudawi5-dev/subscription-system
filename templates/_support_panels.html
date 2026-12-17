@@ -43,12 +43,14 @@
 </div>
 <div class="panel">
   <div class="panel-header"><div><h2>فترات الدعم</h2><p>كل فترات الدعم الفني المسجلة وحالتها.</p></div><span class="badge active">{{ contracts|length }}</span></div>
-  <div class="table-wrap"><table class="table"><thead><tr><th>العميل</th><th>البداية</th><th>النهاية</th><th>المتبقي</th><th>الحالة</th><th>المسؤول</th></tr></thead><tbody>
+  <div class="table-wrap"><table class="table"><thead><tr><th>العميل</th><th>البداية</th><th>النهاية</th><th>المتبقي</th><th>الحالة</th><th>المسؤول</th><th>آخر تذكير</th><th>تذكير العميل</th></tr></thead><tbody>
   {% for r in contracts %}<tr class="{% if r.days_left is not none and r.days_left < 0 %}row-expired{% endif %}">
     <td class="cell-main">{{r.company_name}}</td><td class="nowrap">{{ r.start_date|ar_date }}</td><td class="nowrap">{{ r.end_date|ar_date }}</td>
     <td class="nowrap">{% if r.days_left is none %}<span class="muted">—</span>{% elif r.days_left<0 %}<span class="text-danger">منتهي منذ {{-r.days_left}} يوم</span>{% else %}<span class="text-success">{{r.days_left}} يوم</span>{% endif %}</td>
     <td><span class="badge {{ contract_badge.get(r.status,'muted') }}">{{r.status}}</span></td><td>{{r.owner or '—'}}</td>
-  </tr>{% else %}<tr><td colspan="6"><div class="empty-state">لا توجد فترات دعم مسجلة.</div></td></tr>{% endfor %}
+    <td class="nowrap">{% if r.last_reminder_at %}{{ r.last_reminder_at|ar_date }}{% if r.last_reminder_channel %}<div class="cell-sub">{{ r.last_reminder_channel }}</div>{% endif %}{% else %}<span class="muted">لم يتم</span>{% endif %}</td>
+    <td class="nowrap">{% if can('support.change_status') and r.end_date and r.status not in ('منتهي','موقوف') %}<div class="sla-actions">{% for ch in reminder_channels %}<form method="post" action="{{ url_for('support_contract_remind', contract_id=r.id) }}" class="ajax-form no-page-loader" data-confirm="إرسال تذكير انتهاء الدعم للعميل الآن عبر {{ 'البريد' if ch=='email' else 'واتساب' }}؟"><input type="hidden" name="channel" value="{{ ch }}"><button class="btn btn-light btn-sm">{{ 'بريد' if ch=='email' else 'واتساب' }}</button></form>{% endfor %}</div>{% endif %}</td>
+  </tr>{% else %}<tr><td colspan="8"><div class="empty-state">لا توجد فترات دعم مسجلة.</div></td></tr>{% endfor %}
   </tbody></table></div>
 </div>
 <div class="panel">

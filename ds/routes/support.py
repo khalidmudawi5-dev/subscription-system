@@ -3,6 +3,7 @@ from urllib.parse import quote
 
 from flask import Response, abort, flash, redirect, render_template, request, url_for
 
+import support_reminder_service as srs
 from db import execute, fetchall
 from ds import sla
 from ds.security import audit, login_required, require_permission
@@ -15,6 +16,7 @@ def _support_context():
     contracts = fetchall("""
         SELECT TOP 200 sc.Id AS id,sc.ClientId AS client_id,sc.StartDate AS start_date,
                sc.EndDate AS end_date,sc.Status AS status,sc.Owner AS owner,sc.Notes AS notes,
+               sc.LastReminderAt AS last_reminder_at,sc.LastReminderChannel AS last_reminder_channel,
                c.CompanyName AS company_name
         FROM dbo.SupportContracts sc
         INNER JOIN dbo.Clients c ON c.Id=sc.ClientId
@@ -36,6 +38,8 @@ def _support_context():
     tickets.sort(key=lambda t: (0 if t["status"] == "مفتوح" else 1, rank.get(t["sla_state"], 2) if t["status"] == "مفتوح" else 0))
     clients = fetchall("SELECT TOP 5000 Id AS id,CompanyName AS company_name FROM dbo.Clients ORDER BY CompanyName")
     return dict(contracts=contracts, tickets=tickets, clients=clients, owner_options=get_account_owner_options("ALL"),
+                reminder_channels=srs.channels_for({k: get_setting(k, "") for k in ("support_reminder_email",
+                                                                                   "support_reminder_whatsapp")}) or ["email"],
                 sla_summary=_sla_summary(tickets), sla_report=_sla_report(tgt), sla_days=_sla_days(), sla_targets=tgt)
 
 
@@ -171,4 +175,23 @@ def ticket_respond(ticket_id):
     if request.headers.get("X-Requested-With") == "XMLHttpRequest":
         return _support_fragment_response("تم تسجيل الرد الأول.", "success")
     flash("تم تسجيل الرد الأول.", "success")
+    return redirect(url_for("support"))
+
+
+@app.post("/support/contracts/<int:contract_id>/remind")
+@login_required
+@require_permission("support.change_status")
+def support_contract_remind(contract_id):
+    """إرسال تذكير انتهاء الدعم للعميل الآن (بريد أو واتساب)."""
+    if not support_module_enabled():
+        abort(404)
+    channel = (request.form.get("channel") or "email").strip()
+    try:
+        ok, msg = srs.send_manual(contract_id, channel)
+    except Exception as exc:
+        ok, msg = False, f"تعذر الإرسال: {type(exc).__name__}: {exc}"
+    audit("تذكير انتهاء الدعم الفني", "support_contract", contract_id, msg)
+    if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+        return _support_fragment_response(msg, "success" if ok else "error")
+    flash(msg, "success" if ok else "error")
     return redirect(url_for("support"))

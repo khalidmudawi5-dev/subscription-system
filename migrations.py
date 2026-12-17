@@ -69,6 +69,36 @@ IF COL_LENGTH('dbo.SupportTickets','SlaAlertedAt') IS NULL
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name='IX_SupportTickets_SlaDue' AND object_id=OBJECT_ID('dbo.SupportTickets'))
     CREATE INDEX IX_SupportTickets_SlaDue ON dbo.SupportTickets(Status,ResolveDueAt);
 """]),
+    ("0007_support_contract_reminders", "تذكير العملاء بقرب انتهاء الدعم الفني: سجل الإرسال وآخر تذكير", ["""
+IF COL_LENGTH('dbo.SupportContracts','LastReminderAt') IS NULL
+    ALTER TABLE dbo.SupportContracts ADD LastReminderAt DATETIME2 NULL;
+IF COL_LENGTH('dbo.SupportContracts','LastReminderChannel') IS NULL
+    ALTER TABLE dbo.SupportContracts ADD LastReminderChannel NVARCHAR(120) NULL;
+IF OBJECT_ID('dbo.SupportReminderLog','U') IS NULL
+BEGIN
+    CREATE TABLE dbo.SupportReminderLog(
+        Id BIGINT IDENTITY(1,1) PRIMARY KEY,
+        DispatchKey NVARCHAR(260) NOT NULL,
+        ContractId INT NOT NULL,
+        ClientId INT NOT NULL,
+        Channel NVARCHAR(40) NOT NULL,
+        TriggerType NVARCHAR(40) NOT NULL,
+        EndDate DATE NULL,
+        DaysBefore INT NULL,
+        Recipient NVARCHAR(500) NULL,
+        Status NVARCHAR(40) NOT NULL,
+        ProviderResponse NVARCHAR(2000) NULL,
+        AttemptCount INT NOT NULL CONSTRAINT DF_SupportReminderLog_AttemptCount DEFAULT 1,
+        LastAttemptAt DATETIME2 NOT NULL CONSTRAINT DF_SupportReminderLog_LastAttemptAt DEFAULT SYSDATETIME(),
+        SentAt DATETIME2 NULL,
+        CreatedAt DATETIME2 NOT NULL CONSTRAINT DF_SupportReminderLog_CreatedAt DEFAULT SYSDATETIME(),
+        CONSTRAINT UX_SupportReminderLog_DispatchKey UNIQUE(DispatchKey),
+        CONSTRAINT FK_SupportReminderLog_Contracts FOREIGN KEY(ContractId) REFERENCES dbo.SupportContracts(Id),
+        CONSTRAINT FK_SupportReminderLog_Clients FOREIGN KEY(ClientId) REFERENCES dbo.Clients(Id)
+    );
+    CREATE INDEX IX_SupportReminderLog_Contract ON dbo.SupportReminderLog(ContractId,CreatedAt DESC);
+END;
+"""]),
 ]
 
 _TRACKING_TABLE = """
