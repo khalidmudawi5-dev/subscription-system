@@ -1,11 +1,16 @@
 """Webhook اشتراكات رصد التواجد."""
+import hashlib
+import hmac
 import re
 import secrets
+import time
 from datetime import datetime
 
 from flask import jsonify, request
 
+import invoice_service as isvc
 from db import connect
+from ds import revenue as rev
 from ds.security import audit
 from ds.settings_store import get_setting
 from ds.web import app
@@ -61,6 +66,41 @@ def _parse_iso_date(value):
         return None
 
 
+SIGNATURE_MAX_AGE_SECONDS = 300
+
+
+def webhook_signature(key, timestamp, body: bytes) -> str:
+    """التوقيع المتوقع: HMAC-SHA256 بمفتاح API على النص "timestamp.body" (hex)."""
+    return hmac.new(key.encode("utf-8"), str(timestamp).encode("ascii") + b"." + body, hashlib.sha256).hexdigest()
+
+
+def _signature_error(key):
+    """يتحقق من توقيع HMAC (X-DS-Timestamp + X-DS-Signature).
+
+    - إذا الإعداد webhook_require_signature=1 فالتوقيع إلزامي.
+    - إذا أُرسل التوقيع بدون إلزام، يُتحقق منه أيضًا (لا يُقبل توقيع خاطئ أبدًا).
+    التوقيع يحمي من تعديل البيانات أثناء النقل، والطابع الزمني (5 دقائق) يمنع إعادة إرسال طلب قديم مسجّل."""
+    signature = (request.headers.get("X-DS-Signature") or "").strip().lower()
+    if signature.startswith("sha256="):
+        signature = signature[7:]
+    timestamp = (request.headers.get("X-DS-Timestamp") or "").strip()
+    required = get_setting("webhook_require_signature") == "1"
+    if not signature and not required:
+        return None
+    if not signature or not timestamp:
+        return "التوقيع مطلوب: أرسل X-DS-Timestamp و X-DS-Signature."
+    try:
+        age = abs(time.time() - int(timestamp))
+    except ValueError:
+        return "X-DS-Timestamp يجب أن يكون Unix timestamp بالثواني."
+    if age > SIGNATURE_MAX_AGE_SECONDS:
+        return "انتهت صلاحية الطلب (الطابع الزمني أقدم من 5 دقائق)."
+    expected = webhook_signature(key, timestamp, request.get_data(cache=True))
+    if not hmac.compare_digest(signature, expected):
+        return "توقيع الطلب غير صحيح."
+    return None
+
+
 @app.post("/api/v1/rasd-tawajud/subscriptions")
 def webhook_rasd_tawajud_subscription():
     """يستقبل اشتراكات (وتجديدات) عملاء موقع رصد التواجد وينشئها/يحدّثها تلقائيًا مع فاتورة.
@@ -81,6 +121,10 @@ def webhook_rasd_tawajud_subscription():
     provided_key = request.headers.get("X-API-Key", "")
     if not configured_key or not secrets.compare_digest(provided_key, configured_key):
         return jsonify({"ok": False, "error": "مفتاح API غير صحيح."}), 401
+
+    signature_error = _signature_error(configured_key)
+    if signature_error:
+        return jsonify({"ok": False, "error": signature_error}), 401
 
     payload = request.get_json(silent=True)
     if not isinstance(payload, dict):
@@ -151,6 +195,15 @@ def webhook_rasd_tawajud_subscription():
         if employee_count is not None:
             cur.execute("UPDATE dbo.Clients SET EmployeeCount=? WHERE Id=?", (employee_count, client_id))
 
+        # تفصيل الضريبة يُحفظ مع الفاتورة نفسها (ZATCA): لا يتغير لاحقًا لو تغيّرت الإعدادات.
+        vat_rate = isvc._dec(get_setting("quote_vat_rate"), "15")
+        subtotal, vat_amount, total = isvc.split_vat(
+            amount, vat_rate, amount_includes_vat=get_setting("invoice_amounts_include_vat") != "0"
+        )
+        # سعر الاشتراك (قبل الضريبة) ودورة الفوترة — لحساب الإيراد الشهري المتكرر (MRR)
+        billing_cycle = rev.cycle_from_period(start_date, end_date)
+        sub_price = float(subtotal) if amount > 0 else None
+
         cur.execute(
             "SELECT TOP 1 Id FROM dbo.Subscriptions WHERE ClientId=? AND Product=? ORDER BY Id DESC",
             (client_id, product),
@@ -160,23 +213,30 @@ def webhook_rasd_tawajud_subscription():
         if existing_sub:
             subscription_id = int(existing_sub[0])
             cur.execute(
-                "UPDATE dbo.Subscriptions SET SourceStatus=N'فعال', StartDate=?, EndDate=? WHERE Id=?",
-                (start_date, end_date, subscription_id),
+                "UPDATE dbo.Subscriptions SET SourceStatus=N'فعال', StartDate=?, EndDate=?,"
+                " Price=COALESCE(?, Price), BillingCycle=? WHERE Id=?",
+                (start_date, end_date, sub_price, billing_cycle, subscription_id),
             )
         else:
             cur.execute("""
-                INSERT INTO dbo.Subscriptions(ClientId,Product,SubscriptionType,SourceStatus,StartDate,EndDate)
+                INSERT INTO dbo.Subscriptions(ClientId,Product,SubscriptionType,SourceStatus,StartDate,EndDate,Price,BillingCycle)
                 OUTPUT INSERTED.Id
-                VALUES(?,?,N'مدفوع',N'فعال',?,?)
-            """, (client_id, product, start_date, end_date))
+                VALUES(?,?,N'مدفوع',N'فعال',?,?,?,?)
+            """, (client_id, product, start_date, end_date, sub_price, billing_cycle))
             subscription_id = int(cur.fetchone()[0])
 
         invoice_number = _new_invoice_number()
+        cur.execute("SELECT VatNumber FROM dbo.Clients WHERE Id=?", (client_id,))
+        client_vat_row = cur.fetchone()
+        invoice_type = isvc.invoice_type_for(vat_number or (client_vat_row[0] if client_vat_row else ""))
+        description = f"اشتراك {product} من \u2066{start_date.isoformat()}\u2069 إلى \u2066{end_date.isoformat()}\u2069"
         cur.execute("""
-            INSERT INTO dbo.Invoices(ClientId,SubscriptionId,InvoiceNumber,Amount,Currency,PaymentReference,Source,IssuedAt)
+            INSERT INTO dbo.Invoices(ClientId,SubscriptionId,InvoiceNumber,Amount,Currency,PaymentReference,Source,IssuedAt,
+                                     SubtotalAmount,VatRate,VatAmount,InvoiceType,Description)
             OUTPUT INSERTED.Id
-            VALUES(?,?,?,?,?,?,N'رصد التواجد',SYSDATETIME())
-        """, (client_id, subscription_id, invoice_number, amount, currency, payment_reference))
+            VALUES(?,?,?,?,?,?,N'رصد التواجد',SYSDATETIME(),?,?,?,?,?)
+        """, (client_id, subscription_id, invoice_number, float(total), currency, payment_reference,
+              float(subtotal), float(vat_rate), float(vat_amount), invoice_type, description))
         invoice_id = int(cur.fetchone()[0])
         con.commit()
 

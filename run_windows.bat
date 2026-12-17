@@ -35,7 +35,7 @@ if errorlevel 1 goto :install_failed
 
 echo.
 echo Installing application packages...
-python -m pip install Flask==3.1.0 openpyxl==3.1.5 waitress==3.0.2
+python -m pip install Flask==3.1.0 openpyxl==3.1.5 waitress==3.0.2 segno==1.6.6 cryptography==51.0.1 hijridate==2.6.0
 if errorlevel 1 goto :install_failed
 
 echo.

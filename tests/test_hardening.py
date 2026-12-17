@@ -235,6 +235,7 @@ def test_webhook_creates_everything_in_one_transaction(app_module, monkeypatch):
         (11,),       # INSERT Clients
         None,        # لا يوجد اشتراك سابق
         (22,),       # INSERT Subscriptions
+        (None,),     # الرقم الضريبي للعميل (لتحديد نوع الفاتورة)
         (33,),       # INSERT Invoices
     ]
     r, cur = _webhook(app_module, monkeypatch, {**BASE_PAYLOAD, "mobile": ""}, cursor_results=results)
@@ -242,6 +243,10 @@ def test_webhook_creates_everything_in_one_transaction(app_module, monkeypatch):
     assert r.status_code == 200, body
     assert (body["client_id"], body["subscription_id"], body["invoice_id"]) == (11, 22, 33)
     assert body["client_created"] is True and body["renewed"] is False
+    invoice_sql = next(s for s in cur.sql if s.startswith("INSERT INTO dbo.Invoices"))
+    assert "VatAmount" in invoice_sql and "InvoiceType" in invoice_sql
+    sub_sql = next(s for s in cur.sql if s.startswith("INSERT INTO dbo.Subscriptions"))
+    assert "Price" in sub_sql and "BillingCycle" in sub_sql
 
 
 # --- PDF ------------------------------------------------------------------------

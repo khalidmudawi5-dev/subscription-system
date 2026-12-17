@@ -346,11 +346,13 @@
       <form class="qf-convert" method="post" action="{{ url_for('quote_convert', quote_id=quote.id) }}" id="convertForm"
             data-confirm="تحويل العرض إلى اشتراك فعلي {{ '(تجديد اشتراك العميل الحالي)' if quote.client_id else '(سيتم إنشاء العميل تلقائيًا)' }}؟" data-confirm-label="تحويل" data-confirm-tone="primary">
         <h3>العميل اشترك؟ حوّل العرض لاشتراك</h3>
+        {% if quote.renewal_of_subscription_id %}<div class="qf-hint"><b>عرض تجديد:</b> يبدأ الاشتراك الجديد من اليوم التالي لنهاية الاشتراك الحالي.</div>{% endif %}
         <div class="qf-hint">{% if quote.client_id %}يُضاف/يُجدَّد اشتراك {{ quote.product }} في ملف العميل الحالي.{% else %}يُنشأ العميل تلقائيًا في (العملاء والاشتراكات) ويُضاف له الاشتراك.{% endif %}</div>
         <div class="row2">
           <div class="field"><label>بداية الاشتراك</label><input type="date" name="start_date" id="cv_start" value="{{ today_iso }}"></div>
           <div class="field"><label>نهاية الاشتراك</label><input type="date" name="end_date" id="cv_end" value="{{ sub_end_preview }}"></div>
         </div>
+        <label class="perm-chip" style="display:inline-flex;gap:6px;align-items:center"><input type="checkbox" name="create_invoice" value="1" checked> إصدار فاتورة ضريبية بمبلغ العرض (العميل سدّد)</label>
         <div class="qf-hint" id="cv_hint">المدة: {{ (quote.period_count * 12 if quote.billing_cycle == 'annual' else quote.period_count) + (quote.bonus_months or 0) }} شهرًا{% if quote.bonus_months %} (شاملة {{ quote.bonus_months }} مجانًا){% endif %} — تُحسب النهاية تلقائيًا.</div>
         <button class="btn btn-primary" type="submit">تحويل لاشتراك فعلي</button>
       </form>

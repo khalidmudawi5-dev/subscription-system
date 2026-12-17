@@ -17,23 +17,50 @@
 <div class="field" style="margin-top:10px"><label>ملاحظات</label><input name="notes"></div><button class="btn btn-primary" style="margin-top:10px">فتح الطلب</button></form>
 </div></div>
 </div>{% endif %}
+{% macro hrs(v) %}{% if v is none %}—{% elif v < 1 %}{{ (v*60)|round|int }} د{% elif v < 48 %}{{ '%g'|format(v|round(1)) }} س{% else %}{{ '%g'|format((v/24)|round(1)) }} يوم{% endif %}{% endmacro %}
+<div class="cards sla-cards">
+  <div class="card"><div class="label">طلبات مفتوحة</div><div class="value">{{ sla_summary.open }}</div><div class="hint">{{ sla_summary.awaiting_response }} بانتظار أول رد</div></div>
+  <div class="card red"><div class="label">تجاوزت SLA</div><div class="value">{{ sla_summary.breached }}</div><div class="hint">مفتوحة وتجاوزت وقت الرد أو الحل</div></div>
+  <div class="card gold"><div class="label">قريبة من التجاوز</div><div class="value">{{ sla_summary.at_risk }}</div><div class="hint">في آخر 25% من المدة</div></div>
+  <div class="card"><div class="label">الالتزام بوقت الرد</div><div class="value">{{ sla_report.totals.response_pct if sla_report.totals.response_pct is not none else '—' }}{% if sla_report.totals.response_pct is not none %}<small>%</small>{% endif %}</div><div class="hint">آخر {{ sla_days }} يوم</div></div>
+  <div class="card"><div class="label">الالتزام بوقت الحل</div><div class="value">{{ sla_report.totals.resolve_pct if sla_report.totals.resolve_pct is not none else '—' }}{% if sla_report.totals.resolve_pct is not none %}<small>%</small>{% endif %}</div><div class="hint">آخر {{ sla_days }} يوم</div></div>
+</div>
+<div class="panel">
+  <div class="panel-header"><div><h2>تقرير SLA</h2><p>الالتزام بأوقات الرد والحل لكل أولوية، للطلبات المفتوحة خلال الفترة.</p></div>
+    <div class="sla-periods">{% for d in (7, 30, 90) %}<a class="btn btn-sm {{ 'btn-primary' if d==sla_days else 'btn-light' }}" href="{{ url_for('support', sla_days=d) }}">{{ d }} يوم</a>{% endfor %}</div></div>
+  <div class="table-wrap"><table class="table"><thead><tr><th>الأولوية</th><th>الهدف (رد / حل)</th><th>الطلبات</th><th>الالتزام بالرد</th><th>متوسط أول رد</th><th>الالتزام بالحل</th><th>متوسط الحل</th><th>متجاوزة مفتوحة</th></tr></thead><tbody>
+  {% for r in sla_report.rows + [sla_report.totals] %}<tr class="{% if loop.last %}sla-total{% endif %}">
+    <td>{% if loop.last %}<b>{{ r.priority }}</b>{% else %}<span class="badge {{ priority_badge.get(r.priority,'muted') }}">{{ r.priority }}</span>{% endif %}</td>
+    <td class="nowrap">{% if not loop.last %}{{ sla_targets[r.priority][0] }} س / {{ sla_targets[r.priority][1] }} س{% endif %}</td>
+    <td>{{ r.count }}</td>
+    <td class="nowrap">{% if r.response_pct is none %}—{% else %}<b class="{{ 'text-success' if r.response_pct >= 90 else ('text-danger' if r.response_pct < 70 else '') }}">{{ r.response_pct }}%</b> <span class="muted">({{ r.response_met }}/{{ r.responded }})</span>{% endif %}</td>
+    <td class="nowrap">{{ hrs(r.avg_response_hours) }}</td>
+    <td class="nowrap">{% if r.resolve_pct is none %}—{% else %}<b class="{{ 'text-success' if r.resolve_pct >= 90 else ('text-danger' if r.resolve_pct < 70 else '') }}">{{ r.resolve_pct }}%</b> <span class="muted">({{ r.resolve_met }}/{{ r.resolved }})</span>{% endif %}</td>
+    <td class="nowrap">{{ hrs(r.avg_resolve_hours) }}</td>
+    <td>{% if r.open_breached %}<span class="badge expired">{{ r.open_breached }}</span>{% else %}0{% endif %}</td>
+  </tr>{% endfor %}
+  </tbody></table></div>
+</div>
 <div class="panel">
   <div class="panel-header"><div><h2>فترات الدعم</h2><p>كل فترات الدعم الفني المسجلة وحالتها.</p></div><span class="badge active">{{ contracts|length }}</span></div>
-  <div class="table-wrap"><table class="table"><thead><tr><th>العميل</th><th>البداية</th><th>النهاية</th><th>المتبقي</th><th>الحالة</th><th>المسؤول</th></tr></thead><tbody>
+  <div class="table-wrap"><table class="table"><thead><tr><th>العميل</th><th>البداية</th><th>النهاية</th><th>المتبقي</th><th>الحالة</th><th>المسؤول</th><th>آخر تذكير</th><th>تذكير العميل</th></tr></thead><tbody>
   {% for r in contracts %}<tr class="{% if r.days_left is not none and r.days_left < 0 %}row-expired{% endif %}">
     <td class="cell-main">{{r.company_name}}</td><td class="nowrap">{{ r.start_date|ar_date }}</td><td class="nowrap">{{ r.end_date|ar_date }}</td>
     <td class="nowrap">{% if r.days_left is none %}<span class="muted">—</span>{% elif r.days_left<0 %}<span class="text-danger">منتهي منذ {{-r.days_left}} يوم</span>{% else %}<span class="text-success">{{r.days_left}} يوم</span>{% endif %}</td>
     <td><span class="badge {{ contract_badge.get(r.status,'muted') }}">{{r.status}}</span></td><td>{{r.owner or '—'}}</td>
-  </tr>{% else %}<tr><td colspan="6"><div class="empty-state">لا توجد فترات دعم مسجلة.</div></td></tr>{% endfor %}
+    <td class="nowrap">{% if r.last_reminder_at %}{{ r.last_reminder_at|ar_date }}{% if r.last_reminder_channel %}<div class="cell-sub">{{ r.last_reminder_channel }}</div>{% endif %}{% else %}<span class="muted">لم يتم</span>{% endif %}</td>
+    <td class="nowrap">{% if can('support.change_status') and r.end_date and r.status not in ('منتهي','موقوف') %}<div class="sla-actions">{% for ch in reminder_channels %}<form method="post" action="{{ url_for('support_contract_remind', contract_id=r.id) }}" class="ajax-form no-page-loader" data-confirm="إرسال تذكير انتهاء الدعم للعميل الآن عبر {{ 'البريد' if ch=='email' else 'واتساب' }}؟"><input type="hidden" name="channel" value="{{ ch }}"><button class="btn btn-light btn-sm">{{ 'بريد' if ch=='email' else 'واتساب' }}</button></form>{% endfor %}</div>{% endif %}</td>
+  </tr>{% else %}<tr><td colspan="8"><div class="empty-state">لا توجد فترات دعم مسجلة.</div></td></tr>{% endfor %}
   </tbody></table></div>
 </div>
 <div class="panel">
-  <div class="panel-header"><div><h2>طلبات الدعم</h2><p>تذاكر الدعم المفتوحة والمغلقة مع أولوياتها.</p></div><span class="badge active">{{ tickets|length }}</span></div>
-  <div class="table-wrap"><table class="table"><thead><tr><th>العميل</th><th>الموضوع</th><th>الأولوية</th><th>الحالة</th><th>المسؤول</th><th>تاريخ الفتح</th><th>إجراء</th></tr></thead><tbody>
-  {% for t in tickets %}<tr class="{% if t.priority=='حرج' and t.status=='مفتوح' %}row-expired{% endif %}">
+  <div class="panel-header"><div><h2>طلبات الدعم</h2><p>تذاكر الدعم المفتوحة والمغلقة مع أولوياتها ومواعيد SLA. المتجاوزة تظهر أولًا.</p></div><span class="badge active">{{ tickets|length }}</span></div>
+  <div class="table-wrap"><table class="table"><thead><tr><th>العميل</th><th>الموضوع</th><th>الأولوية</th><th>الحالة</th><th>المسؤول</th><th>تاريخ الفتح</th><th>أول رد (SLA)</th><th>الحل (SLA)</th><th>إجراء</th></tr></thead><tbody>
+  {% for t in tickets %}<tr class="{% if t.status=='مفتوح' and t.sla_state=='breached' %}row-expired{% endif %}">
     <td class="cell-main">{{t.company_name}}</td><td>{{t.subject}}</td><td><span class="badge {{ priority_badge.get(t.priority,'muted') }}">{{t.priority}}</span></td>
     <td><span class="badge {{'active' if t.status=='مفتوح' else 'muted'}}">{{t.status}}</span></td><td>{{t.owner or '—'}}</td><td class="nowrap">{{ t.opened_at|ar_date }}</td>
-    <td>{% if t.status=='مفتوح' and can('support.change_status') %}<form method="post" action="{{url_for('ticket_close',ticket_id=t.id)}}" class="ajax-form no-page-loader"><button class="btn btn-soft btn-sm">إغلاق</button></form>{% endif %}</td>
-  </tr>{% else %}<tr><td colspan="7"><div class="empty-state">لا توجد طلبات.</div></td></tr>{% endfor %}
+    {% for m in ('response', 'resolve') %}<td class="nowrap">{% if t[m ~ '_state'] %}<span class="badge {{ t[m ~ '_class'] }}">{{ t[m ~ '_label'] }}</span>{% if t[m ~ '_remaining'] %}<div class="cell-sub">{{ t[m ~ '_remaining'] }}</div>{% elif t[m ~ '_hours'] is not none %}<div class="cell-sub">خلال {{ hrs(t[m ~ '_hours']) }}</div>{% endif %}{% else %}—{% endif %}</td>{% endfor %}
+    <td class="nowrap">{% if t.status=='مفتوح' and can('support.change_status') %}<div class="sla-actions">{% if not t.first_response_at %}<form method="post" action="{{url_for('ticket_respond',ticket_id=t.id)}}" class="ajax-form no-page-loader"><button class="btn btn-light btn-sm" title="سجّل أنه تم الرد على العميل">تم الرد</button></form>{% endif %}<form method="post" action="{{url_for('ticket_close',ticket_id=t.id)}}" class="ajax-form no-page-loader"><button class="btn btn-soft btn-sm">إغلاق</button></form></div>{% elif t.status!='مفتوح' %}{% if t.csat_score is not none %}<span class="badge {{ 'active' if t.csat_score >= 4 else ('expired' if t.csat_score <= 2 else 'warning') }}" title="تقييم العميل (CSAT)">رضا {{ t.csat_score }}/5</span>{% elif t.csat_sent %}<span class="muted" style="font-size:11px">بانتظار تقييم العميل</span>{% elif can('support.change_status') %}<form method="post" action="{{url_for('ticket_send_survey',ticket_id=t.id)}}" class="ajax-form no-page-loader"><button class="btn btn-light btn-sm" title="إرسال استبيان رضا للعميل بالبريد">استبيان رضا</button></form>{% endif %}{% endif %}</td>
+  </tr>{% else %}<tr><td colspan="9"><div class="empty-state">لا توجد طلبات.</div></td></tr>{% endfor %}
   </tbody></table></div>
 </div>

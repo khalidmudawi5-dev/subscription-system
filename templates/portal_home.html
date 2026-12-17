@@ -1,0 +1,65 @@
+{% extends "portal_base.html" %}{% block title %}{{ client.company_name }}{% endblock %}
+{% block body %}
+{% set ticket_badge = {'مفتوح':'warning','مغلق':'active'} %}
+<div class="hero">
+  <div><div class="logo"><img src="{{ url_for('static', filename='quote/company_logo.png') }}" alt="{{ co.name }}"></div>
+    <h1>{{ client.company_name }}</h1><small>{{ session.get('portal_email') }}</small></div>
+  <form method="post" action="{{ url_for('portal_logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit">تسجيل الخروج</button></form>
+</div>
+{% with messages = get_flashed_messages(with_categories=true) %}{% for cat, m in messages %}<div class="flash {{ cat }}">{{ m }}</div>{% endfor %}{% endwith %}
+
+{% set active_subs = subscriptions|selectattr('state_class','ne','expired')|list %}
+{% set open_tickets = tickets|selectattr('status','equalto','مفتوح')|list %}
+<div class="kpis">
+  <div class="kpi"><span>اشتراكات سارية</span><b>{{ active_subs|length }}</b></div>
+  {% if active_subs %}{% set nxt = active_subs|selectattr('days_left','ne',none)|sort(attribute='days_left')|first %}{% if nxt %}<div class="kpi"><span>أقرب انتهاء</span><b>{{ nxt.days_left }} يوم</b></div>{% endif %}{% endif %}
+  <div class="kpi"><span>الفواتير</span><b>{{ invoices|length }}</b></div>
+  {% if support_enabled %}<div class="kpi"><span>طلبات دعم مفتوحة</span><b>{{ open_tickets|length }}</b></div>{% endif %}
+</div>
+
+<div class="card"><h2>الاشتراكات</h2>
+  {% if subscriptions %}<div class="scroll"><table class="tbl"><thead><tr><th>النظام</th><th>الباقة</th><th>من</th><th>إلى</th><th>الحالة</th></tr></thead><tbody>
+  {% for s in subscriptions %}<tr><td><b>{{ s.product }}</b></td><td>{{ s.plan or '—' }}</td><td>{{ s.start_date|ar_date if s.start_date else '—' }}</td><td>{{ s.end_date|ar_date if s.end_date else '—' }}</td>
+    <td><span class="badge {{ s.state_class }}">{{ s.state_label }}</span>{% if s.days_left is not none and s.days_left >= 0 and s.state_class != 'active' %}<div class="muted" style="font-size:12px">متبقي {{ s.days_left }} يوم</div>{% endif %}</td></tr>{% endfor %}
+  </tbody></table></div>{% else %}<div class="empty">لا توجد اشتراكات مسجلة.</div>{% endif %}
+</div>
+
+<div class="grid2">
+  <div class="card"><h2>الفواتير الضريبية <small>مع رمز QR</small></h2>
+    {% if invoices %}<table class="tbl"><thead><tr><th>الرقم</th><th>التاريخ</th><th>المبلغ</th><th></th></tr></thead><tbody>
+    {% for i in invoices %}<tr><td class="num">{{ i.invoice_number }}</td><td>{{ (i.issued_at.date() if i.issued_at and i.issued_at.date is defined else i.issued_at)|ar_date }}</td>
+      <td class="num">{{ '{:,.2f}'.format(i.amount or 0) }} {{ i.currency or 'SAR' }}</td>
+      <td><a class="btn light" href="{{ url_for('portal_invoice', invoice_id=i.id) }}">عرض</a></td></tr>{% endfor %}
+    </tbody></table>{% else %}<div class="empty">لا توجد فواتير.</div>{% endif %}
+  </div>
+  <div class="card"><h2>عروض الأسعار</h2>
+    {% if quotes %}<table class="tbl"><thead><tr><th>العرض</th><th>الإجمالي</th><th>الحالة</th><th></th></tr></thead><tbody>
+    {% for q in quotes %}<tr><td>{{ q.product }}<div class="muted" style="font-size:12px">{{ q.quote_number or '' }} • {{ q.quote_date|ar_date }}</div></td>
+      <td class="num">{{ '{:,.2f}'.format(q.total or 0) }}</td><td><span class="badge">{{ q.status }}</span></td>
+      <td><a class="btn light" href="{{ url_for('quote_public_page', token=q.public_token) }}">فتح</a></td></tr>{% endfor %}
+    </tbody></table>{% else %}<div class="empty">لا توجد عروض أسعار.</div>{% endif %}
+  </div>
+</div>
+
+{% if support_enabled %}
+<div class="grid2" id="support">
+  <div class="card"><h2>طلبات الدعم</h2>
+    {% if contracts %}{% set c = contracts[0] %}<p class="muted" style="margin:0 0 8px;font-size:13px">فترة الدعم: حتى {{ c.end_date|ar_date if c.end_date else '—' }}{% if c.days_left is not none and c.days_left >= 0 %} (متبقي {{ c.days_left }} يوم){% elif c.days_left is not none %} — منتهية{% endif %}</p>{% endif %}
+    {% if tickets %}<table class="tbl"><thead><tr><th>الموضوع</th><th>الحالة</th><th>التاريخ</th></tr></thead><tbody>
+    {% for t in tickets %}<tr><td>{{ t.subject }}<div class="muted" style="font-size:12px">الأولوية: {{ t.priority }}</div></td>
+      <td><span class="badge {{ ticket_badge.get(t.status, '') }}">{{ 'قيد المعالجة' if t.status=='مفتوح' and t.first_response_at else ('بانتظار الرد' if t.status=='مفتوح' else t.status) }}</span></td>
+      <td>{{ (t.opened_at.date() if t.opened_at and t.opened_at.date is defined else t.opened_at)|ar_date }}</td></tr>{% endfor %}
+    </tbody></table>{% else %}<div class="empty">لا توجد طلبات دعم.</div>{% endif %}
+  </div>
+  <form class="card" method="post" action="{{ url_for('portal_ticket_add') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <h2>طلب دعم جديد</h2>
+    <label class="f" for="subject">العنوان</label><input id="subject" type="text" name="subject" maxlength="300" required placeholder="مثال: تعذر تسجيل حضور الموظفين">
+    <label class="f" for="priority">الأهمية</label>
+    <select id="priority" name="priority">{% for p in priorities %}<option value="{{ p }}" {% if p=='متوسط' %}selected{% endif %}>{{ {'حرج':'حرجة — الخدمة متوقفة','عالي':'عالية','متوسط':'متوسطة','منخفض':'منخفضة — استفسار'}[p] }}</option>{% endfor %}</select>
+    <label class="f" for="details">التفاصيل</label><textarea id="details" name="details" maxlength="4000" placeholder="اشرح المشكلة وخطوات حدوثها إن أمكن"></textarea>
+    <button class="btn full" type="submit">إرسال الطلب</button>
+  </form>
+</div>
+{% endif %}
+{% endblock %}

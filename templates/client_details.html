@@ -20,6 +20,7 @@
       {% if can('clients.edit') %}<a class="btn btn-soft btn-sm" href="{{ url_for('client_details', client_id=client.id, tab='activities') }}#task-composer">متابعة / مهمة</a>{% endif %}
       {% if can('quotes.create') %}<a class="btn btn-soft btn-sm" href="{{ url_for('quote_new', client_id=client.id) }}">عرض سعر</a>{% endif %}
       {% if can('leads.create') %}<form method="post" action="{{ url_for('client_opportunity_create', client_id=client.id) }}" style="display:inline" data-confirm data-confirm-label="إنشاء فرصة جديدة لهذا العميل"><button type="submit" class="btn btn-soft btn-sm">إنشاء فرصة</button></form>{% endif %}
+      {% if can('clients.contact') and client.email %}<form method="post" action="{{ url_for('client_send_nps', client_id=client.id) }}" style="display:inline" data-confirm="إرسال استبيان NPS (احتمال التوصية بنا) إلى {{ client.email }}؟"><button type="submit" class="btn btn-soft btn-sm">استبيان NPS</button></form>{% endif %}
     </div>
   </section>
   <div class="client-kpi"><div class="n">{{ subscriptions|length }}</div><div class="t">الاشتراكات</div></div>

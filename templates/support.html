@@ -1,5 +1,11 @@
 {% extends "base.html" %}{% block content %}
-<div class="topbar"><div><h1>الدعم الفني</h1><p>فترات الدعم وطلبات العملاء المفتوحة.</p></div></div>
+<style>
+.sla-cards .value small{font-size:14px;color:var(--muted);margin-inline-start:2px}
+.sla-periods{display:flex;gap:6px}
+.sla-total td{background:var(--surface-soft,#f6f8f7);font-weight:700}
+.sla-actions{display:flex;gap:6px}
+</style>
+<div class="topbar"><div><h1>الدعم الفني</h1><p>فترات الدعم، طلبات العملاء، والالتزام بأوقات الرد والحل (SLA).</p></div></div>
 <div id="support-ajax-root" data-ajax-list>
 {% include "_support_panels.html" %}
 </div>

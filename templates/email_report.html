@@ -1,0 +1,62 @@
+{# التقرير الدوري بالبريد: تنسيق داخلي (inline) لأن برامج البريد لا تدعم ملفات CSS #}
+{% set money = '{:,.2f}' %}
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>{{ title }}</title></head>
+<body style="margin:0;background:#f3f6f4;font-family:Tahoma,Arial,sans-serif;color:#1d2b24;direction:rtl">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f6f4"><tr><td align="center" style="padding:20px 10px">
+<table role="presentation" width="640" cellpadding="0" cellspacing="0" style="max-width:640px;width:100%;background:#ffffff;border-radius:14px;overflow:hidden;border:1px solid #e1e8e3">
+  <tr><td style="background:#0f5a3c;color:#fff;padding:20px 22px">
+    <div style="font-size:13px;opacity:.85">{{ cfg.system_name or 'DS' }}</div>
+    <div style="font-size:20px;font-weight:bold;margin-top:4px">{{ title }}</div>
+  </td></tr>
+
+  {% macro kpi(label, value, hint='') %}<td width="33%" style="padding:6px"><div style="border:1px solid #e1e8e3;border-radius:10px;padding:10px 12px">
+    <div style="font-size:11px;color:#6b7c72">{{ label }}</div><div style="font-size:20px;font-weight:bold;margin-top:2px">{{ value }}</div>
+    {% if hint %}<div style="font-size:10px;color:#8a9a90">{{ hint }}</div>{% endif %}</div></td>{% endmacro %}
+  {% macro heading(text) %}<tr><td style="padding:16px 22px 4px;font-size:15px;font-weight:bold;color:#0f5a3c">{{ text }}</td></tr>{% endmacro %}
+
+  {% set subs = d.subscriptions %}{% set rv = d.revenue %}
+  {% if subs or rv %}
+  {{ heading('الاشتراكات والإيراد') }}
+  <tr><td style="padding:0 16px"><table role="presentation" width="100%"><tr>
+    {% if subs %}{{ kpi('اشتراكات نشطة', subs.active) }}{{ kpi('تنتهي خلال 30 يوم', subs.expiring|length) }}{{ kpi('انتهت في الفترة', subs.expired|length) }}{% endif %}
+  </tr><tr>
+    {% if rv %}{{ kpi('الإيراد الشهري المتكرر', rv.mrr ~ ' ر.س', 'MRR قبل الضريبة') }}{{ kpi('المحصّل في الفترة', money.format(rv.collected) ~ ' ر.س', rv.invoices ~ ' فاتورة، شامل الضريبة') }}{{ kpi('قيمة تجديدات 30 يوم', (rv.at_risk_30 or '0') ~ ' ر.س') }}{% endif %}
+  </tr></table></td></tr>
+  {% if subs and subs.expiring %}
+  <tr><td style="padding:6px 22px">
+    <div style="font-size:12px;font-weight:bold;margin:6px 0">اشتراكات تنتهي خلال 30 يومًا</div>
+    <table role="presentation" width="100%" cellpadding="6" cellspacing="0" style="border-collapse:collapse;font-size:12px">
+      <tr style="background:#f1f6f3;color:#4c5d53"><td>العميل</td><td>النظام</td><td>ينتهي</td><td>المسؤول</td></tr>
+      {% for s in subs.expiring %}<tr style="border-top:1px solid #eef2ef"><td>{{ s.company_name }}</td><td>{{ s.product }}</td><td style="white-space:nowrap">{{ s.end_date }}</td><td>{{ s.owner or '—' }}</td></tr>{% endfor %}
+    </table></td></tr>
+  {% endif %}
+  {% endif %}
+
+  {% if d.sales %}{% set sl = d.sales %}
+  {{ heading('المبيعات') }}
+  <tr><td style="padding:0 16px"><table role="presentation" width="100%"><tr>
+    {{ kpi('فرص جديدة', sl.new_leads, sl.converted_leads ~ ' تحولت لعميل') }}{{ kpi('عروض أسعار مرسلة', sl.quotes_sent) }}{{ kpi('عروض مقبولة', sl.quotes_accepted, money.format(sl.accepted_value) ~ ' ر.س') }}
+  </tr></table></td></tr>
+  {% endif %}
+
+  {% if d.support %}{% set sp = d.support %}
+  {{ heading('الدعم الفني') }}
+  <tr><td style="padding:0 16px"><table role="presentation" width="100%"><tr>
+    {{ kpi('طلبات جديدة', sp.opened, sp.closed ~ ' أُغلقت') }}{{ kpi('مفتوحة الآن', sp.open_now, (sp.breached_now ~ ' تجاوزت SLA') if sp.breached_now else '') }}{{ kpi('الالتزام بوقت الرد', (sp.response_pct ~ '%') if sp.response_pct is not none else '—', 'الحل: ' ~ ((sp.resolve_pct ~ '%') if sp.resolve_pct is not none else '—')) }}
+  </tr></table></td></tr>
+  {% endif %}
+
+  {% if d.satisfaction %}{% set cs = d.satisfaction.csat %}{% set np = d.satisfaction.nps %}
+  {% if cs.answered or np.answered %}
+  {{ heading('رضا العملاء') }}
+  <tr><td style="padding:0 16px"><table role="presentation" width="100%"><tr>
+    {{ kpi('متوسط CSAT', (cs.avg ~ ' من 5') if cs.avg is not none else '—', cs.answered ~ ' تقييم') }}{{ kpi('مؤشر NPS', ('⁦' ~ ('%+d'|format(np.score)) ~ '⁩') if np.score is not none else '—', np.answered ~ ' إجابة') }}<td></td>
+  </tr></table></td></tr>
+  {% endif %}{% endif %}
+
+  <tr><td style="padding:18px 22px;color:#8a9a90;font-size:11px;border-top:1px solid #eef2ef;margin-top:10px">
+    تقرير آلي من {{ cfg.system_name or 'DS' }}. يمكن تغيير المستلمين والموعد من الإعدادات ← التصدير والتقارير.
+  </td></tr>
+</table></td></tr></table>
+</body></html>

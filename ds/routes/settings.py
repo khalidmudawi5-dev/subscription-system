@@ -1,5 +1,6 @@
 """إعدادات النظام والمدن ومفتاح الـ Webhook."""
 import secrets
+from datetime import date
 from urllib.parse import quote
 
 from flask import Response, abort, flash, redirect, render_template, request, url_for
@@ -9,6 +10,7 @@ from notification_service import run_auto_reminders
 from odoo_leads_sync import sync_once as sync_odoo_leads_once
 from ds.common import _maintenance_status, get_cities
 from ds.rbac import has_permission
+from ds.reminders import parse_reminder_stages
 from ds.security import audit, current_user, login_required, require_permission
 from ds.settings_store import (
     DEFAULT_SETTINGS, get_account_owner_options, get_account_owner_usage, get_setting, save_setting,
@@ -70,20 +72,43 @@ def run_odoo_leads_sync_now():
     return redirect(url_for("settings", tab="odoo_leads"))
 
 
+@app.post("/settings/send-report-now")
+@login_required
+@require_permission("settings.edit")
+def send_scheduled_report_now():
+    """إرسال التقرير الدوري الآن (للتجربة) للمستلمين المحددين، عن الفترة الحالية."""
+    import report_service
+    cfg = dict(system_settings())
+    frequency = "monthly" if cfg.get("scheduled_report_frequency") == "monthly" else "weekly"
+    try:
+        ok, msg = report_service.send(cfg, report_service.period_for(frequency, date.today()))
+    except Exception as exc:
+        ok, msg = False, f"تعذر إرسال التقرير: {type(exc).__name__}: {exc}"
+    audit("إرسال التقرير الدوري يدويًا", "settings", None, msg)
+    flash(msg, "success" if ok else "error")
+    return redirect(url_for("settings", tab="export"))
+
+
 SETTINGS_SECTIONS = {
     "general": {
-        "fields": ["system_name", "organization_name", "support_email", "default_country_code", "page_size", "footer_text"],
+        "fields": ["system_name", "organization_name", "support_email", "default_country_code", "page_size", "footer_text",
+                   "require_2fa_admins", "session_idle_minutes"],
         "toggles": [],
         "secrets": [],
     },
     "appearance": {
         "fields": ["ui_theme", "accent_color"],
-        "toggles": ["national_theme_enabled", "national_chip_enabled", "odoo_enabled"],
+        "toggles": ["national_theme_enabled", "national_chip_enabled", "odoo_enabled", "show_hijri_dates"],
         "secrets": [],
     },
     "reminders": {
-        "fields": ["reminder_days", "support_reminder_days"],
-        "toggles": ["whatsapp_enabled", "email_enabled"],
+        "fields": ["reminder_days", "support_reminder_days",
+                   "sla_response_critical", "sla_response_high", "sla_response_medium", "sla_response_low",
+                   "sla_resolve_critical", "sla_resolve_high", "sla_resolve_medium", "sla_resolve_low",
+                   "sla_alert_email", "support_reminder_stages", "survey_valid_days"],
+        "toggles": ["whatsapp_enabled", "email_enabled", "sla_alerts_enabled",
+                    "support_auto_reminders_enabled", "support_reminder_email", "support_reminder_whatsapp",
+                    "support_reminder_notify_team", "csat_auto_send"],
         "secrets": [],
     },
     "auto_reminders": {
@@ -99,18 +124,20 @@ SETTINGS_SECTIONS = {
         "secrets": ["smtp_password", "smtp_oauth_client_secret", "whatsapp_access_token"],
     },
     "odoo_leads": {
-        "fields": ["odoo_leads_url", "odoo_leads_db", "odoo_leads_username", "odoo_leads_sync_interval_minutes", "odoo_leads_default_owner"],
-        "toggles": ["odoo_leads_enabled"],
+        "fields": ["odoo_leads_url", "odoo_leads_db", "odoo_leads_username", "odoo_leads_sync_interval_minutes", "odoo_leads_default_owner",
+                   "odoo_sales_tax_id"],
+        "toggles": ["odoo_leads_enabled", "odoo_invoices_sync_enabled"],
         "secrets": ["odoo_leads_api_key"],
     },
     "webhook": {
         "fields": [],
-        "toggles": ["webhook_api_enabled"],
+        "toggles": ["webhook_api_enabled", "webhook_require_signature"],
         "secrets": [],
     },
     "export": {
-        "fields": [],
-        "toggles": ["excel_export_enabled", "pdf_export_enabled"],
+        "fields": ["scheduled_report_frequency", "scheduled_report_weekday", "scheduled_report_hour",
+                   "scheduled_report_recipients"],
+        "toggles": ["excel_export_enabled", "pdf_export_enabled", "scheduled_report_enabled"],
         "secrets": [],
     },
     "quotes": {
@@ -121,13 +148,14 @@ SETTINGS_SECTIONS = {
             "quote_vat_rate", "quote_validity_days", "quote_public_base_url", "quote_terms",
             "quote_email_cc", "quote_email_signature",
             "quote_social_linkedin", "quote_social_facebook", "quote_social_twitter",
+            "invoice_amounts_include_vat", "auto_renewal_quotes_enabled", "auto_renewal_quotes_days",
         ],
         "toggles": [],
         "secrets": [],
     },
     "modules": {
         "fields": [],
-        "toggles": ["support_module_enabled"],
+        "toggles": ["support_module_enabled", "portal_enabled"],
         "secrets": [],
     },
 }
@@ -135,9 +163,14 @@ SETTINGS_SECTIONS = {
 
 SETTINGS_NUMERIC_RANGES = {
     "reminder_days": (1, 365), "support_reminder_days": (1, 365), "page_size": (10, 100),
-    "auto_reminder_days": (0, 365), "auto_reminder_hour": (0, 23), "smtp_port": (1, 65535),
+    "auto_reminder_hour": (0, 23), "smtp_port": (1, 65535),
     "odoo_leads_sync_interval_minutes": (5, 1440),
-    "quote_vat_rate": (0, 100), "quote_validity_days": (1, 365),
+    "quote_vat_rate": (0, 100), "quote_validity_days": (1, 365), "auto_renewal_quotes_days": (1, 180),
+    "session_idle_minutes": (0, 1440),
+    "survey_valid_days": (1, 365),
+    "scheduled_report_weekday": (0, 6), "scheduled_report_hour": (0, 23),
+    **{f"sla_{metric}_{level}": (1, 2160) for metric in ("response", "resolve")
+       for level in ("critical", "high", "medium", "low")},
 }
 
 
@@ -212,7 +245,11 @@ def settings():
 
         for key in section_cfg["fields"]:
             value = request.form.get(key, "").strip()
-            if key in SETTINGS_NUMERIC_RANGES:
+            if key in ("auto_reminder_days", "support_reminder_stages"):
+                # مراحل التذكير: "30,14,7,1" — رقم واحد يبقى مقبولًا كما كان
+                stages = parse_reminder_stages(value, default=())
+                value = ",".join(str(d) for d in stages) or DEFAULT_SETTINGS[key]
+            elif key in SETTINGS_NUMERIC_RANGES:
                 min_value, max_value = SETTINGS_NUMERIC_RANGES[key]
                 try:
                     value = str(max(min_value, min(max_value, int(value or DEFAULT_SETTINGS[key]))))
@@ -221,6 +258,8 @@ def settings():
             elif key == "ui_theme" and value not in {"saudi_beige","emerald_clean","executive_blue","midnight","national_95","stc_digital","ds_pro_2026"}:
                 value = DEFAULT_SETTINGS[key]
             elif key == "accent_color" and value not in {"green","gold","blue","teal","purple"}:
+                value = DEFAULT_SETTINGS[key]
+            elif key == "scheduled_report_frequency" and value not in {"weekly", "monthly"}:
                 value = DEFAULT_SETTINGS[key]
             save_setting(key, value)
         # Secret values are only replaced when the admin enters a new value.

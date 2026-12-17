@@ -2,7 +2,7 @@
 import os
 from pathlib import Path
 
-APP_VERSION = "7.10.0"
+APP_VERSION = "7.11.0"
 # جذر المشروع (المجلد الذي فيه app.py) — كل المسارات (data, templates, static) نسبةً له
 BASE_DIR = Path(__file__).resolve().parent.parent
 APP_PORT = int(os.getenv("APP_PORT", "5088"))

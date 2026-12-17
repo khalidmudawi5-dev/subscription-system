@@ -1,16 +1,18 @@
 """الجلسة والمستخدم الحالي، حماية CSRF، ترويسات الأمان، سجل الأخطاء والأمان، وسجل التدقيق."""
 import hashlib
 import secrets
+import time
 import traceback
 from datetime import datetime
 from functools import wraps
 
-from flask import abort, g, redirect, request, session, url_for
+from flask import abort, flash, g, redirect, request, session, url_for
 from werkzeug.exceptions import HTTPException, InternalServerError
 
 from db import execute, fetchone
 from ds.config import ERROR_LOG_PATH, SECURITY_LOG_PATH
 from ds.rbac import ROLE_RANK, has_permission
+from ds.settings_store import get_setting
 from ds.web import app
 
 
@@ -92,7 +94,7 @@ def current_user():
 CSRF_EXEMPT_PATHS = {"/api/v1/rasd-tawajud/subscriptions"}
 
 
-CSRF_EXEMPT_PREFIXES = ("/q/",)
+CSRF_EXEMPT_PREFIXES = ("/q/", "/s/")  # البوابة (/portal) محمية بـ CSRF مثل باقي النظام
 
 
 CSRF_UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
@@ -121,6 +123,35 @@ def _csrf_protect():
         abort(400, description="انتهت صلاحية الصفحة أو الطلب غير صالح. أعد تحميل الصفحة وحاول مرة أخرى.")
 
 
+# ---------------------------------------------------------------------------
+# الخروج التلقائي بعد مدة خمول (الإعداد session_idle_minutes، 0 = بدون حد).
+# آخر نشاط يُحفظ في الجلسة نفسها، ويُحدَّث مرة كل دقيقة على الأكثر حتى لا يتغير الكوكي مع كل طلب.
+# ---------------------------------------------------------------------------
+SESSION_TOUCH_SECONDS = 60
+
+
+def _session_idle_timeout():
+    if request.endpoint == "static" or not session.get("user_id"):
+        return None
+    try:
+        idle_minutes = max(0, int(get_setting("session_idle_minutes") or 0))
+    except (TypeError, ValueError):
+        idle_minutes = 0
+    now = time.time()
+    last_seen = session.get("last_seen")
+    if idle_minutes and last_seen and now - float(last_seen) > idle_minutes * 60:
+        email = (g.get("_current_user") or (None, {}))[1] or {}
+        security_log("SESSION_IDLE_TIMEOUT", email.get("email", ""), f"idle_minutes={idle_minutes}")
+        session.clear()
+        if request.headers.get("X-Requested-With") == "XMLHttpRequest" or request.accept_mimetypes.best == "application/json":
+            return ("انتهت الجلسة بسبب عدم النشاط. سجّل الدخول من جديد.", 401)
+        flash(f"تم تسجيل خروجك تلقائيًا بعد {idle_minutes} دقيقة بدون نشاط.", "error")
+        return redirect(url_for("login", next=request.full_path if request.method == "GET" else None))
+    if not last_seen or now - float(last_seen) > SESSION_TOUCH_SECONDS:
+        session["last_seen"] = now
+    return None
+
+
 def users_exist():
     if g.get("_users_exist"):
         return True
@@ -138,8 +169,14 @@ def login_required(fn):
             return redirect(url_for("setup"))
         if not current_user():
             return redirect(url_for("login", next=request.path))
+        if session.get("must_enroll_2fa") and request.endpoint not in TWO_FA_ENROLL_ENDPOINTS:
+            # مدير نظام والتحقق الثنائي إلزامي ولم يفعّله بعد: لا يصل لأي صفحة غير صفحة التفعيل
+            return redirect(url_for("account_security"))
         return fn(*args, **kwargs)
     return wrapped
+
+
+TWO_FA_ENROLL_ENDPOINTS = {"account_security", "logout"}
 
 
 def require_role(min_role):

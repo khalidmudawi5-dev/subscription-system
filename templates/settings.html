@@ -66,6 +66,8 @@
               <div class="field"><label>بريد الدعم</label><input type="email" name="support_email" value="{{ settings.support_email }}" placeholder="support@example.com"></div>
               <div class="field"><label>رمز الدولة الافتراضي للواتساب</label><input name="default_country_code" value="{{ settings.default_country_code }}" placeholder="966"></div>
               <div class="field"><label>عدد العملاء في الصفحة</label><input type="number" min="10" max="100" name="page_size" value="{{ settings.page_size }}"></div>
+              <div class="field"><label>التحقق الثنائي (2FA) لمدراء النظام</label><select name="require_2fa_admins"><option value="0" {% if settings.require_2fa_admins != '1' %}selected{% endif %}>اختياري</option><option value="1" {% if settings.require_2fa_admins == '1' %}selected{% endif %}>إلزامي</option></select><div class="cell-sub">كل مستخدم يفعّله من قائمة الحساب ← الأمان والتحقق الثنائي.</div></div>
+              <div class="field"><label>خروج تلقائي بعد خمول (دقيقة)</label><input type="number" min="0" max="1440" name="session_idle_minutes" value="{{ settings.session_idle_minutes }}"><div class="cell-sub">0 = بدون خروج تلقائي. مثال: 30 لنصف ساعة.</div></div>
             </div>
             <div class="field" style="margin-top:10px"><label>نص سفلي / ملاحظة عامة</label><textarea name="footer_text" placeholder="اختياري">{{ settings.footer_text }}</textarea></div>
           </div>
@@ -113,6 +115,7 @@
             </div>
             <div class="toggle-row"><div class="toggle-copy"><b>هوية اليوم الوطني</b><span>تفعيل الشريط الموسمي أعلى النظام وصفحة الدخول.</span></div><label class="toggle"><input type="checkbox" name="national_theme_enabled" value="1" {% if settings.national_theme_enabled=='1' %}checked{% endif %}><span class="toggle-slider"></span></label></div>
             <div class="toggle-row"><div class="toggle-copy"><b>رسالة اليوم الوطني</b><span>إظهار الشارة الترحيبية أعلى الصفحات.</span></div><label class="toggle"><input type="checkbox" name="national_chip_enabled" value="1" {% if settings.national_chip_enabled=='1' %}checked{% endif %}><span class="toggle-slider"></span></label></div>
+            <div class="toggle-row"><div class="toggle-copy"><b>التاريخ الهجري بجانب الميلادي</b><span>يظهر التاريخ بتقويم أم القرى تحت تواريخ الاشتراكات والعروض والعقود.</span></div><label class="toggle"><input type="checkbox" name="show_hijri_dates" value="1" {% if settings.show_hijri_dates=='1' %}checked{% endif %}><span class="toggle-slider"></span></label></div>
             <div class="toggle-row"><div class="toggle-copy"><b>قائمة عملاء أودو</b><span>إظهار قسم مستقل لعملاء Odoo في القائمة الجانبية.</span></div><label class="toggle"><input type="checkbox" name="odoo_enabled" value="1" {% if settings.odoo_enabled=='1' %}checked{% endif %}><span class="toggle-slider"></span></label></div>
           </div>
         </div>
@@ -161,6 +164,37 @@
             <div class="toggle-row"><div class="toggle-copy"><b>تذكيرات البريد الإلكتروني</b><span>إظهار خيار الإيميل في زر التذكير.</span></div><label class="toggle"><input type="checkbox" name="email_enabled" value="1" {% if settings.email_enabled=='1' %}checked{% endif %}><span class="toggle-slider"></span></label></div>
           </div>
         </div>
+        <div class="setting-card">
+          <div class="setting-head"><h3>SLA تذاكر الدعم</h3><p>الوقت المستهدف (بالساعات) لأول رد على العميل ولحل الطلب، حسب الأولوية. يُحسب موعد كل طلب عند فتحه.</p></div>
+          <div class="setting-body">
+            <div class="table-wrap"><table class="table"><thead><tr><th>الأولوية</th><th>أول رد (ساعة)</th><th>الحل (ساعة)</th></tr></thead><tbody>
+              {% for key, label in [('critical','حرج'),('high','عالي'),('medium','متوسط'),('low','منخفض')] %}
+              <tr><td>{{ label }}</td>
+                <td><input type="number" min="1" max="2160" name="sla_response_{{ key }}" value="{{ settings['sla_response_' ~ key] }}" style="max-width:120px"></td>
+                <td><input type="number" min="1" max="2160" name="sla_resolve_{{ key }}" value="{{ settings['sla_resolve_' ~ key] }}" style="max-width:120px"></td></tr>
+              {% endfor %}
+            </tbody></table></div>
+            <div class="toggle-row"><div class="toggle-copy"><b>تنبيه بالبريد عند تجاوز SLA</b><span>كل 15 دقيقة: رسالة واحدة تجمع الطلبات المفتوحة التي تجاوزت وقت الرد أو الحل (مرة واحدة لكل طلب). يستخدم إعدادات البريد (SMTP).</span></div><label class="toggle"><input type="checkbox" name="sla_alerts_enabled" value="1" {% if settings.sla_alerts_enabled=='1' %}checked{% endif %}><span class="toggle-slider"></span></label></div>
+            <div class="field"><label>بريد استلام التنبيه</label><input name="sla_alert_email" value="{{ settings.sla_alert_email }}" placeholder="{{ settings.support_email or 'support@example.com' }}" dir="ltr"><div class="cell-sub">أكثر من بريد بفاصلة. إذا تُرك فارغًا يُستخدم بريد الدعم في الإعدادات العامة.</div></div>
+          </div>
+        </div>
+        <div class="setting-card">
+          <div class="setting-head"><h3>تذكير العملاء بانتهاء الدعم الفني</h3><p>رسالة للعميل قبل نهاية فترة الدعم المسجلة في صفحة الدعم الفني، في نفس ساعة تذكير الاشتراكات. تُرسل مرة واحدة لكل مرحلة.</p></div>
+          <div class="setting-body">
+            <div class="toggle-row"><div class="toggle-copy"><b>تفعيل التذكير التلقائي</b><span>يتطلب تفعيل وحدة الدعم الفني وإعداد البريد أو واتساب.</span></div><label class="toggle"><input type="checkbox" name="support_auto_reminders_enabled" value="1" {% if settings.support_auto_reminders_enabled=='1' %}checked{% endif %}><span class="toggle-slider"></span></label></div>
+            <div class="field"><label>مراحل التذكير (أيام قبل النهاية)</label><input name="support_reminder_stages" value="{{ settings.support_reminder_stages }}" placeholder="30,7" dir="ltr"><div class="cell-sub">مثال: 30,7,1 — بحد أقصى 6 مراحل.</div></div>
+            <div class="toggle-row"><div class="toggle-copy"><b>بريد العميل</b><span>رسالة نصية بنفس هوية رسائل النظام.</span></div><label class="toggle"><input type="checkbox" name="support_reminder_email" value="1" {% if settings.support_reminder_email=='1' %}checked{% endif %}><span class="toggle-slider"></span></label></div>
+            <div class="toggle-row"><div class="toggle-copy"><b>واتساب العميل</b><span>يستخدم قالب واتساب المعتمد للتذكير (الشركة، «الدعم الفني»، تاريخ النهاية).</span></div><label class="toggle"><input type="checkbox" name="support_reminder_whatsapp" value="1" {% if settings.support_reminder_whatsapp=='1' %}checked{% endif %}><span class="toggle-slider"></span></label></div>
+            <div class="toggle-row"><div class="toggle-copy"><b>ملخص لفريق الدعم</b><span>رسالة واحدة لبريد الدعم (الإعدادات العامة) بالعملاء الذين أُرسل لهم التذكير.</span></div><label class="toggle"><input type="checkbox" name="support_reminder_notify_team" value="1" {% if settings.support_reminder_notify_team=='1' %}checked{% endif %}><span class="toggle-slider"></span></label></div>
+          </div>
+        </div>
+        <div class="setting-card">
+          <div class="setting-head"><h3>رضا العملاء (CSAT / NPS)</h3><p>رابط استبيان قصير يفتحه العميل بدون تسجيل دخول. النتائج في صفحة «رضا العملاء».</p></div>
+          <div class="setting-body">
+            <div class="toggle-row"><div class="toggle-copy"><b>إرسال استبيان CSAT تلقائيًا عند إغلاق طلب الدعم</b><span>يُرسل لبريد العميل. يمكن دائمًا الإرسال يدويًا من زر «استبيان رضا» بجانب الطلب المغلق.</span></div><label class="toggle"><input type="checkbox" name="csat_auto_send" value="1" {% if settings.csat_auto_send=='1' %}checked{% endif %}><span class="toggle-slider"></span></label></div>
+            <div class="field"><label>صلاحية رابط الاستبيان (يوم)</label><input type="number" min="1" max="365" name="survey_valid_days" value="{{ settings.survey_valid_days }}"></div>
+          </div>
+        </div>
         <div class="settings-actions"><button class="btn btn-primary" type="submit">حفظ هذا القسم</button></div>
       </form>
     </section>
@@ -173,7 +207,7 @@
           <div class="setting-body">
             <div class="toggle-row"><div class="toggle-copy"><b>التذكير التلقائي</b><span>يفحص DS الاشتراكات تلقائيًا أثناء تشغيل النظام ويرسل مرة واحدة فقط لكل قناة ونهاية اشتراك.</span></div><label class="toggle"><input type="checkbox" name="auto_reminders_enabled" value="1" {% if settings.auto_reminders_enabled=='1' %}checked{% endif %}><span class="toggle-slider"></span></label></div>
             <div class="setting-row" style="margin-top:10px">
-              <div class="field"><label>الإرسال قبل الانتهاء بـ</label><input type="number" min="0" max="365" name="auto_reminder_days" value="{{ settings.auto_reminder_days }}"><div class="cell-sub">ضع 1 ليتم الإرسال عندما يتبقى يوم واحد.</div></div>
+              <div class="field"><label>مراحل التذكير (أيام قبل الانتهاء)</label><input name="auto_reminder_days" dir="ltr" inputmode="numeric" value="{{ settings.auto_reminder_days }}" placeholder="30,14,7,1"><div class="cell-sub">افصل بين المراحل بفاصلة، مثل 30,14,7,1 — كل مرحلة تُرسل مرة واحدة لكل اشتراك. ضع 0 للتذكير يوم الانتهاء.</div></div>
               <div class="field"><label>ساعة بدء الإرسال</label><input type="number" min="0" max="23" name="auto_reminder_hour" value="{{ settings.auto_reminder_hour }}"><div class="cell-sub">مثال: 9 = التاسعة صباحًا بتوقيت جهاز السيرفر.</div></div>
             </div>
             <div class="toggle-row"><div class="toggle-copy"><b>واتساب تلقائي</b><span>يتطلب WhatsApp Business API وTemplate معتمد.</span></div><label class="toggle"><input type="checkbox" name="auto_whatsapp_enabled" value="1" {% if settings.auto_whatsapp_enabled=='1' %}checked{% endif %}><span class="toggle-slider"></span></label></div>
@@ -246,6 +280,8 @@
               <div class="field"><label>فترة المزامنة (بالدقائق)</label><input type="number" min="5" max="1440" name="odoo_leads_sync_interval_minutes" value="{{ settings.odoo_leads_sync_interval_minutes }}"></div>
               <div class="field"><label>المسؤول الافتراضي للفرص الواردة</label><select name="odoo_leads_default_owner"><option value="">بدون مسؤول افتراضي</option>{% for owner_name in owner_options_all %}<option value="{{ owner_name }}" {% if settings.odoo_leads_default_owner==owner_name %}selected{% endif %}>{{ owner_name }}</option>{% endfor %}</select></div>
             </div>
+            <div class="toggle-row" style="margin-top:10px"><div class="toggle-copy"><b>إرسال الفواتير لمحاسبة Odoo تلقائيًا</b><span>كل 30 دقيقة تُرسل فواتير DS الجديدة إلى Odoo كفاتورة عميل (مسودة) مع إنشاء العميل إن لم يوجد. يمكن أيضًا الإرسال يدويًا من صفحة الفاتورة.</span></div><label class="toggle"><input type="checkbox" name="odoo_invoices_sync_enabled" value="1" {% if settings.odoo_invoices_sync_enabled=='1' %}checked{% endif %}><span class="toggle-slider"></span></label></div>
+            <div class="setting-row"><div class="field"><label>رقم ضريبة المبيعات في Odoo (account.tax id)</label><input name="odoo_sales_tax_id" dir="ltr" value="{{ settings.odoo_sales_tax_id }}" placeholder="مثال: 1 — ضريبة 15% مبيعات"><div class="cell-sub">من Odoo: المحاسبة ← الإعدادات ← الضرائب، افتح الضريبة وخذ الرقم من الرابط (id=).</div></div></div>
             <div class="maintenance-note">يستخدم DS واجهة Odoo الخارجية الرسمية (XML-RPC External API) لسحب الفرص (crm.lead) من نوع Lead/Opportunity فقط. API Key يُنشأ من إعدادات المستخدم في Odoo (My Profile → Account Security → API Keys).</div>
             <div class="maintenance-actions">
               <button class="btn btn-light" type="submit" formaction="{{ url_for('run_odoo_leads_sync_now') }}" formmethod="post">مزامنة الفرص الآن</button>
@@ -263,6 +299,7 @@
           <div class="setting-head"><h3>تكامل رصد التواجد — API الاشتراكات والفوترة</h3><p>يستقبل DS اشتراكات موقع رصد التواجد (جديدة وتجديدات) تلقائيًا مع إصدار فاتورة لكل عملية دفع.</p></div>
           <div class="setting-body">
             <div class="toggle-row"><div class="toggle-copy"><b>تفعيل استقبال الاشتراكات عبر API</b><span>عند التفعيل يقبل DS طلبات الاشتراك/التجديد الواردة من موقع رصد التواجد وينشئ العميل والفاتورة تلقائيًا.</span></div><label class="toggle"><input type="checkbox" name="webhook_api_enabled" value="1" {% if settings.webhook_api_enabled=='1' %}checked{% endif %}><span class="toggle-slider"></span></label></div>
+            <div class="toggle-row"><div class="toggle-copy"><b>إلزام توقيع HMAC لكل طلب</b><span>يرفض أي طلب بدون توقيع صحيح — يحمي من تعديل البيانات ومن إعادة إرسال طلب قديم. فعّله بعد ما يضيف موقع رصد التواجد التوقيع.</span></div><label class="toggle"><input type="checkbox" name="webhook_require_signature" value="1" {% if settings.webhook_require_signature=='1' %}checked{% endif %}><span class="toggle-slider"></span></label></div>
             <div class="setting-row" style="margin-top:10px">
               <div class="field">
                 <label>مفتاح API (X-API-Key)</label>
@@ -279,6 +316,8 @@
               نقطة الاتصال (Endpoint): <code dir="ltr">POST /api/v1/rasd-tawajud/subscriptions</code> مع ترويسة <code dir="ltr">X-API-Key</code>.
               بيانات JSON المطلوبة: <code dir="ltr">company_name, email, mobile, start_date, end_date, employee_count, amount, currency, payment_reference</code>.
               إذا كان للعميل اشتراك سابق بنفس النظام يتم تحديثه (تجديد) بدل رفضه كتكرار، ويُنشأ سجل فاتورة في كل مرة.
+              <br><b>التوقيع:</b> ترويسة <code dir="ltr">X-DS-Timestamp</code> (Unix seconds) و <code dir="ltr">X-DS-Signature</code> =
+              <code dir="ltr">hex(HMAC_SHA256(API_KEY, timestamp + "." + raw_body))</code> — صالح 5 دقائق.
             </div>
           </div>
         </div>
@@ -296,8 +335,21 @@
             <div class="toggle-row"><div class="toggle-copy"><b>تصدير PDF</b><span>السماح بإنشاء تقرير PDF من الفلاتر الحالية.</span></div><label class="toggle"><input type="checkbox" name="pdf_export_enabled" value="1" {% if settings.pdf_export_enabled=='1' %}checked{% endif %}><span class="toggle-slider"></span></label></div>
           </div>
         </div>
+        <div class="setting-card">
+          <div class="setting-head"><h3>التقرير الدوري بالبريد</h3><p>ملخص للإدارة يصل تلقائيًا: الاشتراكات التي تنتهي قريبًا، الإيراد والمحصّل، الفرص وعروض الأسعار، الدعم و SLA، ورضا العملاء.</p></div>
+          <div class="setting-body">
+            <div class="toggle-row"><div class="toggle-copy"><b>تفعيل التقرير الدوري</b><span>يُرسل مرة واحدة لكل فترة عبر إعدادات البريد (SMTP).</span></div><label class="toggle"><input type="checkbox" name="scheduled_report_enabled" value="1" {% if settings.scheduled_report_enabled=='1' %}checked{% endif %}><span class="toggle-slider"></span></label></div>
+            <div class="setting-row">
+              <div class="field"><label>التكرار</label><select name="scheduled_report_frequency"><option value="weekly" {% if settings.scheduled_report_frequency!='monthly' %}selected{% endif %}>أسبوعي (آخر 7 أيام)</option><option value="monthly" {% if settings.scheduled_report_frequency=='monthly' %}selected{% endif %}>شهري (الشهر الماضي، يوم 1)</option></select></div>
+              <div class="field"><label>يوم الإرسال (للأسبوعي)</label><select name="scheduled_report_weekday">{% for v, label in [(6,'الأحد'),(0,'الاثنين'),(1,'الثلاثاء'),(2,'الأربعاء'),(3,'الخميس'),(4,'الجمعة'),(5,'السبت')] %}<option value="{{ v }}" {% if settings.scheduled_report_weekday|string == v|string %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+              <div class="field"><label>الساعة</label><input type="number" min="0" max="23" name="scheduled_report_hour" value="{{ settings.scheduled_report_hour }}"><div class="cell-sub">0–23 بتوقيت الجهاز</div></div>
+            </div>
+            <div class="field"><label>المستلمون</label><input name="scheduled_report_recipients" value="{{ settings.scheduled_report_recipients }}" dir="ltr" placeholder="ceo@company.com, sales@company.com"><div class="cell-sub">أكثر من بريد بفاصلة.</div></div>
+          </div>
+        </div>
         <div class="settings-actions"><button class="btn btn-primary" type="submit">حفظ هذا القسم</button></div>
       </form>
+      <form method="post" action="{{ url_for('send_scheduled_report_now') }}" class="settings-actions" style="margin-top:8px" data-confirm="إرسال التقرير الدوري الآن للمستلمين المحفوظين؟" data-confirm-label="إرسال" data-confirm-tone="primary"><button class="btn btn-light" type="submit">إرسال التقرير الآن (تجربة)</button></form>
     </section>
 
     <section class="settings-panel" data-panel="quotes">
@@ -335,6 +387,9 @@
               <div class="field"><label>اسم الباقة الافتراضي</label><input name="quote_default_package" value="{{ settings.quote_default_package }}"></div>
               <div class="field"><label>سعر الموظف الافتراضي (ر.س)</label><input name="quote_default_price" dir="ltr" value="{{ settings.quote_default_price }}"></div>
               <div class="field"><label>نسبة الضريبة %</label><input type="number" min="0" max="100" name="quote_vat_rate" value="{{ settings.quote_vat_rate }}"></div>
+              <div class="field"><label>مبالغ الفواتير المستلمة</label><select name="invoice_amounts_include_vat"><option value="1" {% if settings.invoice_amounts_include_vat != '0' %}selected{% endif %}>شاملة الضريبة</option><option value="0" {% if settings.invoice_amounts_include_vat == '0' %}selected{% endif %}>غير شاملة (تُضاف الضريبة)</option></select></div>
+              <div class="field"><label>عروض التجديد التلقائية</label><select name="auto_renewal_quotes_enabled"><option value="0" {% if settings.auto_renewal_quotes_enabled != '1' %}selected{% endif %}>متوقفة</option><option value="1" {% if settings.auto_renewal_quotes_enabled == '1' %}selected{% endif %}>مفعّلة (تُنشأ مسودة تلقائيًا)</option></select></div>
+              <div class="field"><label>إنشاء عرض التجديد قبل الانتهاء بـ (يوم)</label><input type="number" min="1" max="180" name="auto_renewal_quotes_days" value="{{ settings.auto_renewal_quotes_days }}"></div>
               <div class="field"><label>مدة صلاحية العرض (يوم)</label><input type="number" min="1" max="365" name="quote_validity_days" value="{{ settings.quote_validity_days }}"></div>
               <div class="field"><label>الرابط العام للنظام (لروابط العملاء)</label><input name="quote_public_base_url" dir="ltr" value="{{ settings.quote_public_base_url }}" placeholder="اتركه فارغًا — يُستخدم رابط Cloudflare تلقائيًا"></div>
             </div>
@@ -363,6 +418,7 @@
           <div class="setting-head"><h3>الوحدات المفعّلة</h3><p>تحكم في إظهار أو إخفاء وحدات كاملة من النظام دون حذف بياناتها.</p></div>
           <div class="setting-body">
             <div class="toggle-row"><div class="toggle-copy"><b>وحدة الدعم الفني</b><span>عند التعطيل تختفي صفحة الدعم الفني وكل عناصرها من القوائم والتفاصيل، وتبقى بياناتها المسجّلة محفوظة ويمكن إظهارها مجددًا بتفعيل هذا الخيار.</span></div><label class="toggle"><input type="checkbox" name="support_module_enabled" value="1" {% if settings.support_module_enabled=='1' %}checked{% endif %}><span class="toggle-slider"></span></label></div>
+            <div class="toggle-row"><div class="toggle-copy"><b>بوابة العملاء</b><span>صفحة للعميل على الرابط <bdi dir="ltr">/portal</bdi>: يدخل برابط لمرة واحدة يصل لبريده المسجّل (بريد العميل أو جهة اتصال)، ويرى اشتراكاته وفواتيره الضريبية وعروض الأسعار المرسلة، ويفتح طلبات دعم ويتابعها. يحتاج إعداد البريد (SMTP) والرابط العام للنظام.</span></div><label class="toggle"><input type="checkbox" name="portal_enabled" value="1" {% if settings.portal_enabled=='1' %}checked{% endif %}><span class="toggle-slider"></span></label></div>
           </div>
         </div>
         <div class="settings-actions"><button class="btn btn-primary" type="submit">حفظ هذا القسم</button></div>

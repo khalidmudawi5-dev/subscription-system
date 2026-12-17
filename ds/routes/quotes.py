@@ -13,7 +13,9 @@ from urllib.parse import quote
 from flask import Response, abort, flash, jsonify, redirect, render_template, request, send_file, url_for
 
 from db import connect, execute, fetchall, fetchone
+import invoice_service as isvc
 import quote_service as qsvc
+import renewal_service as rsvc
 from ds.common import (
     _PUBLIC_BASE_CACHE, _add_lead_note, _cloudflared_url, _log_communication,
     _report_browser_executable, _tailscale_info,
@@ -46,7 +48,7 @@ QUOTE_COLUMNS = """
     q.ManualTotal AS manual_total, q.Subtotal AS subtotal, q.VatAmount AS vat_amount, q.Total AS total,
     q.QuoteDate AS quote_date, q.ValidUntil AS valid_until, q.Notes AS notes, q.Status AS status,
     q.PublicToken AS public_token, q.LastSentAt AS last_sent_at, q.LastSentChannel AS last_sent_channel,
-    q.CreatedAt AS created_at, u.Name AS created_by_name
+    q.CreatedAt AS created_at, u.Name AS created_by_name, q.RenewalOfSubscriptionId AS renewal_of_subscription_id
 """
 
 
@@ -295,8 +297,8 @@ def _quote_form_context(quote, values):
     return {
         "quote": quote, "v": values,
         "quote_statuses": qsvc.QUOTE_STATUSES, "status_info": qsvc.QUOTE_STATUS_INFO, "billing_cycles": qsvc.BILLING_CYCLES,
-        "today_iso": date.today().isoformat(),
-        "sub_end_preview": _quote_subscription_end(quote, date.today()).isoformat() if quote else "",
+        "today_iso": _convert_default_start(quote).isoformat(),
+        "sub_end_preview": _quote_subscription_end(quote, _convert_default_start(quote)).isoformat() if quote else "",
         "whatsapp_api_ready": qsvc.whatsapp_api_configured(),
         "email_ready": bool(get_setting("smtp_host") and (get_setting("smtp_sender_email") or get_setting("smtp_username"))),
         "respond_link": _quote_public_url(quote) if quote else "",
@@ -844,6 +846,51 @@ def _quote_subscription_end(r, start):
     return _add_months(start, months) - timedelta(days=1)
 
 
+def _convert_default_start(quote):
+    """بداية الاشتراك المقترحة عند التحويل: في التجديد = اليوم التالي لنهاية الاشتراك الحالي
+    (إذا لم يمضِ على انتهائه أكثر من 30 يوم) حتى لا تضيع أيام على العميل؛ وإلا اليوم."""
+    today = date.today()
+    if not quote or not quote.get("client_id"):
+        return today
+    sub_id = quote.get("renewal_of_subscription_id")
+    if sub_id:
+        sub = fetchone("SELECT EndDate AS end_date FROM dbo.Subscriptions WHERE Id=?", (sub_id,))
+    else:
+        sub = fetchone("SELECT TOP 1 EndDate AS end_date FROM dbo.Subscriptions WHERE ClientId=? AND Product=? ORDER BY Id DESC",
+                       (quote["client_id"], quote.get("product") or "رصد التواجد"))
+    end = safe_date((sub or {}).get("end_date"))
+    if end and end >= today - timedelta(days=30):
+        return end + timedelta(days=1)
+    return today
+
+
+def _quote_subscription_price(r):
+    """سعر الاشتراك قبل الضريبة لكل دورة فوترة (لحساب MRR) من مبالغ العرض."""
+    periods = max(int(r.get("period_count") or 1), 1)
+    subtotal = qsvc.to_decimal(r.get("subtotal"))
+    cycle = "monthly" if (r.get("billing_cycle") or "annual") == "monthly" else "annual"
+    return float((subtotal / periods).quantize(qsvc.TWO_PLACES)), cycle
+
+
+@app.post("/subscriptions/<int:sub_id>/renewal-quote")
+@login_required
+@require_permission("quotes.create")
+def subscription_renewal_quote(sub_id):
+    """زر «عرض تجديد»: ينشئ (أو يفتح الموجود) عرض تجديد مسودة مبني على الاشتراك وآخر عرض للعميل."""
+    user = current_user()
+    existing = rsvc.open_renewal_quote_id(sub_id)
+    quote_id = existing or rsvc.create_renewal_quote(sub_id, user["id"] if user else None, system_settings())
+    if not quote_id:
+        flash("عروض التجديد متاحة لاشتراكات رصد التواجد فقط.", "error")
+        return redirect(request.referrer or url_for("subscriptions"))
+    if not existing:
+        audit("إنشاء عرض تجديد", "quotes", quote_id, f"اشتراك #{sub_id}")
+        flash("تم تجهيز عرض التجديد من بيانات الاشتراك. راجع السعر ثم أرسله للعميل.", "success")
+    else:
+        flash("يوجد عرض تجديد مفتوح لهذا الاشتراك — فتحناه لك.", "success")
+    return redirect(url_for("quote_edit", quote_id=quote_id))
+
+
 @app.post("/quotes/<int:quote_id>/convert")
 @login_required
 @require_permission("quotes.edit")
@@ -887,16 +934,33 @@ def quote_convert(quote_id):
                         (int(row.get("employee_count") or 0), client_id, int(row.get("employee_count") or 0)))
         cur.execute("SELECT TOP 1 Id FROM dbo.Subscriptions WHERE ClientId=? AND Product=? ORDER BY Id DESC", (client_id, product))
         existing = cur.fetchone()
+        price, cycle = _quote_subscription_price(row)
         if existing:
             # عميل رصد له اشتراك واحد لكل نظام — نجدد نفس الاشتراك بدل إضافة مكرر
             sub_id = int(existing[0])
             renewed = True
-            cur.execute("""UPDATE dbo.Subscriptions SET PlanName=?,SubscriptionType=N'مدفوع',SourceStatus=N'فعال',StartDate=?,EndDate=?
-                           WHERE Id=?""", (plan, start, end, sub_id))
+            cur.execute("""UPDATE dbo.Subscriptions SET PlanName=?,SubscriptionType=N'مدفوع',SourceStatus=N'فعال',StartDate=?,EndDate=?,
+                                  Price=?,BillingCycle=?
+                           WHERE Id=?""", (plan, start, end, price, cycle, sub_id))
         else:
-            cur.execute("""INSERT INTO dbo.Subscriptions(ClientId,Product,PlanName,SubscriptionType,SourceStatus,StartDate,EndDate)
-                           OUTPUT INSERTED.Id VALUES(?,?,?,N'مدفوع',N'فعال',?,?)""", (client_id, product, plan, start, end))
+            cur.execute("""INSERT INTO dbo.Subscriptions(ClientId,Product,PlanName,SubscriptionType,SourceStatus,StartDate,EndDate,Price,BillingCycle)
+                           OUTPUT INSERTED.Id VALUES(?,?,?,N'مدفوع',N'فعال',?,?,?,?)""",
+                        (client_id, product, plan, start, end, price, cycle))
             sub_id = int(cur.fetchone()[0])
+        invoice_number = None
+        if request.form.get("create_invoice") == "1" and qsvc.to_decimal(row.get("total")) > 0:
+            # فاتورة ضريبية بمبالغ العرض نفسها (العرض يُحوَّل بعد السداد)
+            cur.execute("SELECT VatNumber FROM dbo.Clients WHERE Id=?", (client_id,))
+            vat_row = cur.fetchone()
+            invoice_number = "INV-" + datetime.now().strftime("%Y%m%d%H%M%S") + "-" + secrets.token_hex(3).upper()
+            cur.execute("""
+                INSERT INTO dbo.Invoices(ClientId,SubscriptionId,InvoiceNumber,Amount,Currency,PaymentReference,Source,IssuedAt,
+                                         SubtotalAmount,VatRate,VatAmount,InvoiceType,Description)
+                VALUES(?,?,?,?,N'SAR',?,N'عرض سعر',SYSDATETIME(),?,?,?,?,?)
+            """, (client_id, sub_id, invoice_number, float(qsvc.to_decimal(row.get("total"))), row.get("number"),
+                  float(qsvc.to_decimal(row.get("subtotal"))), float(qsvc.to_decimal(row.get("vat_rate"), "15")),
+                  float(qsvc.to_decimal(row.get("vat_amount"))), isvc.invoice_type_for(vat_row[0] if vat_row else ""),
+                  f"اشتراك {product} من \u2066{start.isoformat()}\u2069 إلى \u2066{end.isoformat()}\u2069"))
         cur.execute("""UPDATE dbo.Quotations SET Status=N'تم الاشتراك', ClientId=?, ConvertedSubscriptionId=?, ConvertedAt=SYSDATETIME(),
                        SubscriptionStart=?, SubscriptionEnd=?, UpdatedAt=SYSDATETIME() WHERE Id=?""",
                     (client_id, sub_id, start, end, quote_id))
@@ -905,12 +969,15 @@ def quote_convert(quote_id):
                            WHERE Id=?""", (client_id, lead["id"]))
         con.commit()
     summary = f"تحويل عرض السعر إلى اشتراك {product} ({'تجديد' if renewed else 'جديد'}) من {start} إلى {end}"
+    if invoice_number:
+        summary += f" — فاتورة {invoice_number}"
     try:
         execute("INSERT INTO dbo.ClientNotes(ClientId,UserId,Body) VALUES(?,?,?)", (client_id, user["id"] if user else None, summary))
     except Exception:
         pass
     audit("تحويل عرض سعر لاشتراك", "quotes", quote_id, summary)
-    flash(("تم تجديد اشتراك العميل" if renewed else "تم إنشاء اشتراك العميل") + f" حتى {qsvc.arabic_date(end)} ✔", "success")
+    flash(("تم تجديد اشتراك العميل" if renewed else "تم إنشاء اشتراك العميل") + f" حتى {qsvc.arabic_date(end)} ✔"
+          + (f" وإصدار الفاتورة {invoice_number}" if invoice_number else ""), "success")
     return redirect(url_for("client_details", client_id=client_id))
 
 

@@ -13,4 +13,13 @@
 <div class="card"><div class="label">فترات الدعم</div><div class="value">{{counts.support_contracts}}</div></div>
 <div class="card"><div class="label">طلبات الدعم</div><div class="value">{{counts.support_tickets}}</div></div>
 </div>
+<section class="panel">
+  <div class="panel-header"><div><h2>تغييرات قاعدة البيانات (Migrations)</h2><p>تُطبّق تلقائيًا عند تشغيل النظام، مرة واحدة لكل تغيير.</p></div>
+    {% if migrations.pending %}<span class="badge warning">{{ migrations.pending|length }} بانتظار التطبيق</span>{% else %}<span class="badge active">محدّثة</span>{% endif %}</div>
+  <div class="table-wrap"><table class="table"><thead><tr><th>المعرّف</th><th>الوصف</th><th>تاريخ التطبيق</th></tr></thead><tbody>
+  {% for m in migrations.applied %}<tr><td dir="ltr" style="text-align:right">{{ m.id }}</td><td>{{ m.description }}</td><td>{{ m.applied_at|ar_date }}</td></tr>{% endfor %}
+  {% for m in migrations.pending %}<tr><td dir="ltr" style="text-align:right">{{ m.id }}</td><td>{{ m.description }}</td><td><span class="badge warning">لم يُطبّق — أعد تشغيل النظام</span></td></tr>{% endfor %}
+  {% if not migrations.applied and not migrations.pending %}<tr><td colspan="3"><div class="empty-state">لا توجد تغييرات مسجلة.</div></td></tr>{% endif %}
+  </tbody></table></div>
+</section>
 {% endblock %}

@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>{{ spec.label }} — {{ co.name or s.company_name }}</title>
+<style>
+@font-face{font-family:'DSQ';font-weight:400;src:url('{{ url_for("static", filename="quote/ibm-plex-sans-arabic-arabic-400-normal.woff2") }}') format('woff2');unicode-range:U+0600-06FF,U+0750-077F,U+FB50-FDFF,U+FE70-FEFF}
+@font-face{font-family:'DSQ';font-weight:700;src:url('{{ url_for("static", filename="quote/ibm-plex-sans-arabic-arabic-700-normal.woff2") }}') format('woff2');unicode-range:U+0600-06FF,U+0750-077F,U+FB50-FDFF,U+FE70-FEFF}
+@font-face{font-family:'DSQ';font-weight:400;src:url('{{ url_for("static", filename="quote/ibm-plex-sans-arabic-latin-400-normal.woff2") }}') format('woff2');unicode-range:U+0000-00FF,U+2000-206F}
+@font-face{font-family:'DSQ';font-weight:700;src:url('{{ url_for("static", filename="quote/ibm-plex-sans-arabic-latin-700-normal.woff2") }}') format('woff2');unicode-range:U+0000-00FF,U+2000-206F}
+:root{--navy:#0a2a66;--blue:#1a5fd0;--sky:#eaf1fc;--ink:#1b2638;--muted:#66758c;--line:#e2e8f2;--soft:#f5f8fd;--ok:#1f8a4c;--ok-soft:#e7f6ec;--bad:#c8434a;--bad-soft:#fdecec;--gold:#f2b21b}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font-family:'DSQ','Segoe UI',Tahoma,Arial,sans-serif;background:var(--soft);color:var(--ink);font-size:15px;line-height:1.7}
+.wrap{max-width:620px;margin:0 auto;padding:16px 16px 40px}
+.hero{background:linear-gradient(150deg,var(--navy),var(--blue));color:#fff;border-radius:20px;padding:22px 20px 24px}
+.logo{background:#fff;border-radius:12px;padding:8px 12px;display:inline-block}
+.logo img{height:34px;display:block}
+.hero small{display:block;margin-top:16px;color:#cddcf7;font-size:13px}
+.hero h1{margin:2px 0 0;font-size:22px;line-height:1.5}
+.card{background:#fff;border:1px solid var(--line);border-radius:18px;padding:18px;margin-top:14px;box-shadow:0 8px 24px rgba(10,42,102,.06)}
+.card h2{margin:0 0 6px;font-size:17px;color:var(--navy)}
+.card p{margin:0 0 12px;color:var(--muted);font-size:14px}
+.scale{display:grid;gap:8px}
+.scale.n5{grid-template-columns:repeat(5,1fr)}
+.scale.n11{grid-template-columns:repeat(11,1fr)}
+.scale label{position:relative}
+.scale input{position:absolute;opacity:0;inset:0;cursor:pointer}
+.scale span{display:grid;place-items:center;height:48px;border:1.5px solid var(--line);border-radius:12px;font-weight:700;font-size:17px;background:#fff;transition:.12s}
+.scale.n5 span{height:58px;font-size:24px}
+.scale input:checked+span{background:var(--navy);border-color:var(--navy);color:#fff;transform:translateY(-2px)}
+.scale input:focus-visible+span{outline:3px solid var(--gold)}
+.ends{display:flex;justify-content:space-between;color:var(--muted);font-size:12px;margin-top:6px}
+textarea{width:100%;font:inherit;font-size:15px;border:1.5px solid var(--line);border-radius:10px;padding:10px 12px;min-height:90px;resize:vertical;margin-top:4px}
+label.f{display:block;font-size:13px;font-weight:700;margin:14px 0 2px}
+.btn{width:100%;margin-top:14px;border-radius:12px;padding:13px 16px;font:inherit;font-weight:700;font-size:16px;border:0;background:var(--ok);color:#fff;cursor:pointer}
+.hp{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);opacity:0;pointer-events:none}
+.msg{border-radius:16px;padding:22px;text-align:center;margin-top:14px}
+.msg .ic{width:56px;height:56px;border-radius:50%;display:grid;place-items:center;margin:0 auto 8px;font-size:28px;color:#fff}
+.msg.ok{background:var(--ok-soft);border:1.5px solid var(--ok)}.msg.ok .ic{background:var(--ok)}
+.msg.info{background:var(--sky);border:1.5px solid var(--blue)}.msg.info .ic{background:var(--blue)}
+.msg h3{margin:0 0 4px;font-size:19px}.msg p{margin:0;color:var(--muted);font-size:14px}
+.flash{margin-top:14px;border-radius:12px;padding:10px 14px;background:var(--bad-soft);color:var(--bad);font-weight:700;font-size:14px}
+.foot{text-align:center;color:var(--muted);font-size:12.5px;margin-top:20px}
+@media(max-width:480px){.scale.n11{grid-template-columns:repeat(6,1fr)}.scale.n11 span{height:44px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hero">
+    <div class="logo"><img src="{{ url_for('static', filename='quote/company_logo.png') }}" alt="{{ co.name }}"></div>
+    <small>{{ s.company_name }}</small>
+    <h1>{% if s.kind == 'csat' %}كيف كانت تجربتك مع الدعم الفني؟{% else %}هل توصي بخدماتنا؟{% endif %}</h1>
+  </div>
+
+  {% with messages = get_flashed_messages(with_categories=true) %}{% for cat, m in messages %}<div class="flash">{{ m }}</div>{% endfor %}{% endwith %}
+
+  {% if done or state == 'answered' %}
+    <div class="msg ok"><div class="ic">✓</div><h3>شكرًا لكم!</h3><p>وصلنا تقييمكم، ورأيكم يساعدنا على تحسين خدماتنا.</p></div>
+  {% elif state == 'expired' %}
+    <div class="msg info"><div class="ic">i</div><h3>انتهت صلاحية هذا الرابط</h3><p>يسعدنا سماع رأيكم دائمًا عبر قنوات التواصل المعتادة.</p></div>
+  {% else %}
+  <form class="card" method="post">
+    {% if s.kind == 'csat' %}
+      <h2>قيّم تجربتك من 1 إلى 5</h2>
+      <p>{% if s.ticket_subject %}بخصوص طلب الدعم: «{{ s.ticket_subject }}»{% else %}بخصوص طلب الدعم الأخير{% endif %}</p>
+    {% else %}
+      <h2>من 0 إلى 10، ما مدى احتمال أن توصي بنا لشركة أخرى؟</h2>
+      <p>0 = غير محتمل إطلاقًا، 10 = محتمل جدًا</p>
+    {% endif %}
+    <div class="scale n{{ scale|length }}" role="radiogroup">
+      {% for n in scale %}<label><input type="radio" name="score" value="{{ n }}" required aria-label="{{ n }}"><span>{% if s.kind == 'csat' %}{{ ['😞','🙁','😐','🙂','😍'][n-1] }}{% else %}{{ n }}{% endif %}</span></label>{% endfor %}
+    </div>
+    <div class="ends">{% if s.kind == 'csat' %}<span>غير راضٍ</span><span>راضٍ جدًا</span>{% else %}<span>غير محتمل</span><span>محتمل جدًا</span>{% endif %}</div>
+    <label class="f" for="comment">ملاحظات (اختياري)</label>
+    <textarea id="comment" name="comment" maxlength="1000" placeholder="ما الذي أعجبك؟ وما الذي يمكن أن نحسّنه؟"></textarea>
+    <input class="hp" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+    <button class="btn" type="submit">إرسال التقييم</button>
+  </form>
+  {% endif %}
+  <div class="foot">{{ co.name }}</div>
+</div>
+</body>
+</html>

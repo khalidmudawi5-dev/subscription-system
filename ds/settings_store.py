@@ -4,6 +4,7 @@ import random
 from flask import g
 
 from db import execute, fetchall
+from ds import secret_box
 
 
 def support_module_enabled():
@@ -24,6 +25,8 @@ DEFAULT_SETTINGS = {
     "pdf_export_enabled": "1",
     "national_theme_enabled": "1",
     "national_chip_enabled": "1",
+    # عرض التاريخ الهجري (أم القرى) تحت التواريخ الميلادية في الصفحات
+    "show_hijri_dates": "1",
     "odoo_enabled": "1",
     "support_email": "",
     "default_country_code": "966",
@@ -59,6 +62,9 @@ DEFAULT_SETTINGS = {
     "odoo_leads_api_key": "",
     "odoo_leads_sync_interval_minutes": "30",
     "odoo_leads_default_owner": "",
+    # إرسال الفواتير لمحاسبة Odoo (نفس بيانات الاتصال أعلاه)
+    "odoo_invoices_sync_enabled": "0",
+    "odoo_sales_tax_id": "",
     "whatsapp_phone_number_id": "",
     "whatsapp_access_token": "",
     "whatsapp_template_name": "",
@@ -67,6 +73,8 @@ DEFAULT_SETTINGS = {
     "whatsapp_graph_version": "v23.0",
     "webhook_api_enabled": "0",
     "webhook_api_key": "",
+    # توقيع HMAC إلزامي لطلبات الـ Webhook (X-DS-Timestamp + X-DS-Signature)
+    "webhook_require_signature": "0",
     "support_module_enabled": "0",
     # عروض الأسعار — بيانات الشركة والحساب البنكي والقيم الافتراضية (قابلة للتعديل من الإعدادات)
     "quote_company_name": "شركة عالم النظم والبرامج",
@@ -83,6 +91,38 @@ DEFAULT_SETTINGS = {
     "quote_default_package": "الباقة المخصصة",
     "quote_default_price": "100",
     "quote_vat_rate": "15",
+    # الفواتير: هل مبلغ الدفع الوارد من رصد التواجد شامل الضريبة؟ (1 = نعم، تُستخرج الضريبة منه)
+    "invoice_amounts_include_vat": "1",
+    # الأمان: إلزام حسابات مدير النظام بالتحقق الثنائي (2FA)
+    "require_2fa_admins": "0",
+    # خروج تلقائي بعد عدد دقائق بدون نشاط (0 = بدون حد). الافتراضي 8 ساعات = يوم عمل.
+    "session_idle_minutes": "480",
+    # مسار التجديد: إنشاء عرض تجديد (مسودة) تلقائيًا قبل انتهاء اشتراك رصد التواجد بعدد الأيام المحدد
+    "auto_renewal_quotes_enabled": "0",
+    "auto_renewal_quotes_days": "30",
+    # SLA تذاكر الدعم: أهداف أول رد والحل بالساعات لكل أولوية، وتنبيه بالبريد عند التجاوز
+    "sla_response_critical": "1", "sla_response_high": "4", "sla_response_medium": "8", "sla_response_low": "24",
+    "sla_resolve_critical": "8", "sla_resolve_high": "24", "sla_resolve_medium": "72", "sla_resolve_low": "168",
+    "sla_alerts_enabled": "0",
+    "sla_alert_email": "",
+    # تذكير العملاء بقرب انتهاء الدعم الفني (مراحل بالأيام، القنوات، ونسخة ملخصة لفريق الدعم)
+    "support_auto_reminders_enabled": "0",
+    "support_reminder_stages": "30,7",
+    "support_reminder_email": "1",
+    "support_reminder_whatsapp": "0",
+    "support_reminder_notify_team": "1",
+    # رضا العملاء: إرسال استبيان CSAT تلقائيًا عند إغلاق طلب الدعم، ومدة صلاحية رابط الاستبيان
+    "csat_auto_send": "0",
+    # بوابة العملاء (/portal): دخول العميل برابط لمرة واحدة على بريده المسجّل
+    "portal_enabled": "0",
+    # التقرير الدوري بالبريد للإدارة (أسبوعي: يوم الأسبوع 0=الاثنين ... 6=الأحد، أو شهري: يوم 1)
+    "scheduled_report_enabled": "0",
+    "scheduled_report_frequency": "weekly",
+    "scheduled_report_weekday": "6",
+    "scheduled_report_hour": "8",
+    "scheduled_report_recipients": "",
+    "scheduled_report_last_key": "",
+    "survey_valid_days": "30",
     "quote_validity_days": "30",
     "quote_public_base_url": "",
     # رسالة البريد: عناوين تُضاف نسخة (CC) لكل عرض سعر، وتوقيع أسفل القالب (كل سطر = سطر)
@@ -105,6 +145,7 @@ def system_settings():
                 values[row["setting_key"]] = row["setting_value"] if row["setting_value"] is not None else ""
     except Exception:
         pass
+    secret_box.decrypt_settings(values)
     g._system_settings = values
     return values
 
@@ -231,6 +272,6 @@ def save_setting(key, value):
         ON target.SettingKey=source.SettingKey
         WHEN MATCHED THEN UPDATE SET SettingValue=source.SettingValue,UpdatedAt=SYSDATETIME()
         WHEN NOT MATCHED THEN INSERT(SettingKey,SettingValue) VALUES(source.SettingKey,source.SettingValue);
-    """, (key, value))
+    """, (key, secret_box.protect(key, value)))
     if hasattr(g, "_system_settings"):
         delattr(g, "_system_settings")

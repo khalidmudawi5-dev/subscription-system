@@ -6,9 +6,15 @@ from pathlib import Path
 
 from waitress import serve
 from app import app
-from db import initialize_all, DB_NAME, SQL_SERVER
+from db import initialize_all, DB_NAME, SQL_SERVER, execute, fetchall
+from ds.secret_box import migrate_plaintext_secrets
 from notification_service import scheduler_loop
 from odoo_leads_sync import scheduler_loop as odoo_leads_scheduler_loop
+from renewal_service import scheduler_loop as renewal_scheduler_loop
+from odoo_invoice_sync import scheduler_loop as odoo_invoice_scheduler_loop
+from sla_service import scheduler_loop as sla_scheduler_loop
+from support_reminder_service import scheduler_loop as support_reminder_scheduler_loop
+from report_service import scheduler_loop as report_scheduler_loop
 
 # خلف بوابة (APP_BEHIND_PROXY=1) يستمع النظام على 127.0.0.1 فقط افتراضيًا: لو فُتح المنفذ
 # للخارج يقدر أي أحد يتجاوز البوابة ويزوّر ترويسة X-Forwarded-For.
@@ -38,6 +44,9 @@ def _background_bootstrap():
     try:
         initialize_all()
         _log("Database initialization completed successfully.")
+        encrypted = migrate_plaintext_secrets(fetchall, execute)
+        if encrypted:
+            _log(f"Encrypted {encrypted} stored secret setting(s).")
     except Exception as exc:
         _log(f"Database initialization warning: {type(exc).__name__}: {exc}")
         try:
@@ -61,6 +70,46 @@ def _odoo_leads_bootstrap():
         _log(f"Odoo leads scheduler stopped unexpectedly: {type(exc).__name__}: {exc}")
 
 
+def _renewal_bootstrap():
+    _log("Renewal quotes scheduler started.")
+    try:
+        renewal_scheduler_loop()
+    except Exception as exc:
+        _log(f"Renewal quotes scheduler stopped unexpectedly: {type(exc).__name__}: {exc}")
+
+
+def _odoo_invoices_bootstrap():
+    _log("Odoo invoices sync scheduler started.")
+    try:
+        odoo_invoice_scheduler_loop()
+    except Exception as exc:
+        _log(f"Odoo invoices scheduler stopped unexpectedly: {type(exc).__name__}: {exc}")
+
+
+def _sla_bootstrap():
+    _log("Support SLA alerts scheduler started.")
+    try:
+        sla_scheduler_loop()
+    except Exception as exc:
+        _log(f"SLA alerts scheduler stopped unexpectedly: {type(exc).__name__}: {exc}")
+
+
+def _support_reminders_bootstrap():
+    _log("Support contract reminders scheduler started.")
+    try:
+        support_reminder_scheduler_loop()
+    except Exception as exc:
+        _log(f"Support reminders scheduler stopped unexpectedly: {type(exc).__name__}: {exc}")
+
+
+def _report_bootstrap():
+    _log("Scheduled e-mail report scheduler started.")
+    try:
+        report_scheduler_loop()
+    except Exception as exc:
+        _log(f"Scheduled report scheduler stopped unexpectedly: {type(exc).__name__}: {exc}")
+
+
 if __name__ == "__main__":
     print("=" * 58, flush=True)
     print(" DS Subscriptions - Production Server", flush=True)
@@ -73,6 +122,11 @@ if __name__ == "__main__":
     _log("Starting HTTP listener immediately; database checks will continue in background.")
     threading.Thread(target=_background_bootstrap, name="DS-Bootstrap", daemon=True).start()
     threading.Thread(target=_odoo_leads_bootstrap, name="DS-OdooLeadsSync", daemon=True).start()
+    threading.Thread(target=_renewal_bootstrap, name="DS-RenewalQuotes", daemon=True).start()
+    threading.Thread(target=_odoo_invoices_bootstrap, name="DS-OdooInvoicesSync", daemon=True).start()
+    threading.Thread(target=_sla_bootstrap, name="DS-SlaAlerts", daemon=True).start()
+    threading.Thread(target=_support_reminders_bootstrap, name="DS-SupportReminders", daemon=True).start()
+    threading.Thread(target=_report_bootstrap, name="DS-ScheduledReport", daemon=True).start()
     try:
         serve(
             app,

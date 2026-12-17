@@ -1279,6 +1279,8 @@ def assign_missing_account_owners():
 def initialize_all():
     create_database_if_needed()
     init_schema()
+    from migrations import apply_migrations  # تغييرات قاعدة البيانات المرقّمة (من v7.11 فصاعدًا)
+    apply_migrations()
     seed_clients_if_needed()
     seed_requirements_if_needed()
     assign_missing_account_owners()

@@ -14,11 +14,14 @@
     <div class="panel"><div class="panel-header"><div><h2>الحسابات</h2></div></div><div class="table-wrap"><table class="table"><thead><tr><th>الاسم</th><th>البريد</th><th>الدور</th><th>الحالة</th><th>آخر دخول</th><th>إجراءات</th></tr></thead><tbody>
     {% for u in users %}<tr>
       <td>{{u.name}}</td><td>{{u.email}}</td><td>{{role_labels.get(u.role, u.role)}}{% if overrides_count.get(u.id) %} <span class="cell-sub">(+{{ overrides_count[u.id] }} استثناء)</span>{% endif %}</td>
-      <td><span class="badge {{'active' if u.active else 'expired'}}">{{'مفعل' if u.active else 'موقوف'}}</span></td>
+      <td><span class="badge {{'active' if u.active else 'expired'}}">{{'مفعل' if u.active else 'موقوف'}}</span>{% if u.totp_enabled %} <span class="badge pending" title="التحقق الثنائي مفعّل">2FA</span>{% endif %}</td>
       <td>{{ u.last_login|ar_date }}</td>
       <td><div class="actions">
         <form method="post" action="{{url_for('user_toggle',user_id=u.id)}}" class="ajax-form no-page-loader" data-confirm data-confirm-label="{{ 'إيقاف الحساب' if u.active else 'تفعيل الحساب' }}"><button class="btn btn-soft btn-sm">{{'إيقاف' if u.active else 'تفعيل'}}</button></form>
         <button type="button" class="btn btn-dark btn-sm edit-user-btn" data-id="{{u.id}}" data-name="{{u.name}}" data-email="{{u.email}}" data-role="{{u.role}}">تعديل</button>
+        {% if u.totp_enabled %}
+        <form method="post" action="{{url_for('user_reset_2fa',user_id=u.id)}}" data-confirm="إلغاء التحقق الثنائي لهذا المستخدم (مثلًا فقد جواله)؟" data-confirm-label="إلغاء 2FA"><button class="btn btn-light btn-sm">إلغاء 2FA</button></form>
+        {% endif %}
         {% if can('users.manage_permissions') %}
         <button type="button" class="btn btn-soft btn-sm perm-user-btn" data-id="{{u.id}}" data-name="{{u.name}}">الصلاحيات الإضافية</button>
         {% endif %}

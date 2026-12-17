@@ -5,7 +5,8 @@ from pathlib import Path
 
 from flask import Response, flash, redirect, render_template, url_for
 
-from db import fetchone
+from db import fetchall, fetchone
+from migrations import applied_migrations
 from ds.common import _maintenance_status
 from ds.config import APP_PORT, BASE_DIR
 from ds.security import audit, current_user, login_required, require_permission
@@ -98,4 +99,4 @@ def database_info():
         "support_contracts": fetchone("SELECT COUNT(*) AS c FROM dbo.SupportContracts")["c"],
         "support_tickets": fetchone("SELECT COUNT(*) AS c FROM dbo.SupportTickets")["c"],
     }
-    return render_template("database_info.html", counts=counts)
+    return render_template("database_info.html", counts=counts, migrations=applied_migrations(fetchall))

@@ -11,6 +11,7 @@ from __future__ import annotations
 import time
 import xmlrpc.client
 
+from ds import secret_box
 from db import fetchall, fetchone, execute
 
 DEFAULTS = {
@@ -33,7 +34,7 @@ def _settings():
                 values[row["k"]] = row["v"] if row["v"] is not None else ""
     except Exception:
         pass
-    return values
+    return secret_box.decrypt_settings(values)
 
 
 def _bool(value):

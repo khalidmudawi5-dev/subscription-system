@@ -15,6 +15,10 @@
   <a class="card gold" href="{{ url_for('subscriptions', state='active') }}"><div class="label">الاشتراكات النشطة</div><div class="value">{{ active }}</div><div class="hint">سارية حاليًا</div></a>
   <a class="card" href="{{ url_for('subscriptions', state='expiring') }}"><div class="label">تنتهي خلال {{ reminder_days }} يوم</div><div class="value">{{ expiring }}</div><div class="hint">تحتاج متابعة</div></a>
   <a class="card red" href="{{ url_for('subscriptions', state='expired') }}"><div class="label">الاشتراكات المنتهية</div><div class="value">{{ expired }}</div><div class="hint">بانتظار التجديد</div></a>
+  {% if revenue %}
+  <a class="card" href="{{ url_for('revenue') }}"><div class="label">الإيراد الشهري المتكرر</div><div class="value" style="font-size:24px;direction:ltr;unicode-bidi:isolate">{{ revenue.mrr_label }}</div><div class="hint">ر.س قبل الضريبة (MRR)</div></a>
+  <a class="card gold" href="{{ url_for('revenue') }}"><div class="label">تجديدات خلال 30 يوم</div><div class="value" style="font-size:24px;direction:ltr;unicode-bidi:isolate">{{ revenue.at_risk_labels[30] }}</div><div class="hint">ر.س قيمة الاشتراكات المنتهية قريبًا</div></a>
+  {% endif %}
   {% if leads_open is not none %}
   <a class="card" href="{{ url_for('leads') }}"><div class="label">الفرص المفتوحة</div><div class="value">{{ leads_open }}</div><div class="hint">قبل التحويل لعميل</div></a>
   {% endif %}
@@ -22,7 +26,7 @@
   <a class="card" href="{{ url_for('odoo_clients') }}"><div class="label">عملاء أودو</div><div class="value">{{ odoo_clients_count }}</div><div class="hint">عملاء ومشاريع Odoo</div></a>
   {% endif %}
   {% if support_enabled %}
-  <a class="card" href="{{ url_for('support') }}"><div class="label">طلبات دعم مفتوحة</div><div class="value">{{ open_tickets }}</div><div class="hint">قيد المتابعة</div></a>
+  <a class="card{% if sla_breached %} red{% endif %}" href="{{ url_for('support') }}"><div class="label">طلبات دعم مفتوحة</div><div class="value">{{ open_tickets }}</div><div class="hint">{% if sla_breached %}{{ sla_breached }} تجاوزت وقت SLA{% else %}قيد المتابعة{% endif %}</div></a>
   {% endif %}
 </div>
 

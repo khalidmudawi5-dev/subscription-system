@@ -6,6 +6,7 @@ from urllib.parse import quote
 from flask import jsonify, render_template, url_for
 
 from db import fetchall, fetchone
+from ds import revenue as rev
 from ds.rbac import has_permission
 from ds.security import current_user, login_required
 from ds.settings_store import get_bool_setting, get_int_setting, support_module_enabled
@@ -36,6 +37,16 @@ def dashboard():
         WHERE ISNULL(SourceStatus,N'') IN (N'منتهي',N'محذوف') OR (EndDate IS NOT NULL AND EndDate<?)
     """, (today,))["c"]
     open_tickets = fetchone("SELECT COUNT(*) AS c FROM dbo.SupportTickets WHERE Status=N'مفتوح'")["c"]
+    sla_breached = 0
+    if open_tickets:
+        try:
+            sla_breached = (fetchone("""
+                SELECT COUNT(*) AS c FROM dbo.SupportTickets
+                WHERE Status=N'مفتوح' AND ((FirstResponseAt IS NULL AND ResponseDueAt < SYSDATETIME())
+                                          OR ResolveDueAt < SYSDATETIME())
+            """) or {}).get("c") or 0
+        except Exception:
+            traceback.print_exc()  # مؤشر إضافي: تعطله لا يوقف لوحة التحكم
 
     # Subscription distribution for the dashboard donut chart (display-only, no new query logic —
     # reuses the same active/expiring/expired counts already computed above).
@@ -60,6 +71,12 @@ def dashboard():
     odoo_clients_count = None
     if perms["odoo"]:
         odoo_clients_count = fetchone("SELECT COUNT(*) AS c FROM dbo.Clients WHERE CustomerType=N'ODOO'")["c"]
+    revenue = None
+    if has_permission(user, "reports.view"):
+        try:
+            revenue = rev.revenue_summary(today)
+        except Exception:
+            traceback.print_exc()  # مؤشرات الإيراد إضافية: تعطلها لا يوقف لوحة التحكم
     support_due = fetchall("""
         SELECT TOP 10 sc.Id AS id,sc.ClientId AS client_id,sc.StartDate AS start_date,
                sc.EndDate AS end_date,sc.Status AS status,sc.Owner AS owner,sc.Notes AS notes,
@@ -72,13 +89,13 @@ def dashboard():
     return render_template(
         "dashboard.html",
         total_clients=total_clients,total_subs=total_subs,active=active,
-        expiring=expiring,expired=expired,open_tickets=open_tickets,
+        expiring=expiring,expired=expired,open_tickets=open_tickets,sla_breached=sla_breached,
         chart_total=chart_total,active_pct=active_pct,expiring_pct=expiring_pct,
         expired_pct=expired_pct,chart_stop1=chart_stop1,chart_stop2=chart_stop2,
         support_due=support_due,
         reminder_days=reminder_days,support_reminder_days=support_days,
         leads_open=leads_open, odoo_clients_count=odoo_clients_count,
-        dash=perms,
+        dash=perms, revenue=revenue,
     )
 
 

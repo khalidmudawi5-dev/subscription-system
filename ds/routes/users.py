@@ -34,7 +34,8 @@ def get_user_permission_overrides(user_id):
 def _users_accounts_context():
     rows = fetchall("""
         SELECT Id AS id,Name AS name,Email AS email,Role AS role,IsActive AS active,
-               CreatedAt AS created_at,CONVERT(varchar(16), LastLogin, 120) AS last_login
+               CreatedAt AS created_at,CONVERT(varchar(16), LastLogin, 120) AS last_login,
+               TotpEnabled AS totp_enabled
         FROM dbo.Users ORDER BY CreatedAt DESC
     """)
     overrides_count = {}

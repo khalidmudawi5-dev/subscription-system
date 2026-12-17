@@ -1,0 +1,51 @@
+{% extends "base.html" %}{% block title %}الأمان والتحقق الثنائي{% endblock %}{% block content %}
+<style>
+.tfa-grid{display:grid;grid-template-columns:auto 1fr;gap:22px;align-items:start}
+@media(max-width:760px){.tfa-grid{grid-template-columns:1fr}}
+.tfa-qr{width:210px;height:210px;border:1px solid var(--line);border-radius:14px;background:#fff;padding:6px}
+.tfa-key{font-family:Consolas,monospace;direction:ltr;unicode-bidi:isolate;background:var(--surface-soft);border:1px dashed var(--line);border-radius:10px;padding:8px 12px;font-size:14px;letter-spacing:1px;display:inline-block}
+.tfa-steps{margin:0;padding-inline-start:18px;line-height:2;font-size:12.5px}
+.tfa-code{max-width:220px;letter-spacing:4px;font-size:18px;text-align:center}
+</style>
+<div class="topbar"><div><h1>الأمان والتحقق الثنائي</h1><p>طبقة حماية إضافية: بعد كلمة المرور يُطلب رمز من تطبيق المصادقة على جوالك.</p></div></div>
+
+{% if must_enroll %}
+<div style="margin-bottom:14px;padding:10px 14px;border-radius:12px;background:var(--danger-soft);color:#a93b41;font-weight:700;font-size:12.5px">التحقق الثنائي إلزامي لحسابات مدير النظام. فعّله للمتابعة إلى النظام.</div>
+{% endif %}
+
+<section class="panel"><div class="panel-body">
+{% if enabled %}
+  <h2>التحقق الثنائي <span class="badge active">مفعّل</span></h2>
+  <p class="cell-sub" style="margin:6px 0 14px">عند كل تسجيل دخول يُطلب الرمز من تطبيق المصادقة.</p>
+  <form method="post" class="grid4" data-confirm="إيقاف التحقق الثنائي لحسابك؟" data-confirm-label="إيقاف">
+    <input type="hidden" name="action" value="disable">
+    <div class="field"><label>كلمة المرور الحالية</label><input type="password" name="password" required autocomplete="current-password"></div>
+    <div class="field"><label>رمز التطبيق الحالي</label><input name="code" inputmode="numeric" maxlength="7" required dir="ltr"></div>
+    <div class="field" style="align-self:end"><button class="btn btn-danger">إيقاف التحقق الثنائي</button></div>
+  </form>
+{% elif pending %}
+  <h2>تفعيل التحقق الثنائي</h2>
+  <div class="tfa-grid" style="margin-top:12px">
+    <div>{% if qr_uri %}<img class="tfa-qr" src="{{ qr_uri }}" alt="QR للتطبيق">{% endif %}</div>
+    <div>
+      <ol class="tfa-steps">
+        <li>ثبّت تطبيق <b>Google Authenticator</b> أو <b>Microsoft Authenticator</b> على جوالك.</li>
+        <li>اضغط «إضافة حساب» ثم امسح رمز QR الظاهر.</li>
+        <li>لو ما تقدر تمسح الرمز، أدخل هذا المفتاح يدويًا: <span class="tfa-key">{{ pending_pretty }}</span></li>
+        <li>أدخل الرمز المكوّن من 6 أرقام الظاهر في التطبيق ثم اضغط «تأكيد التفعيل».</li>
+      </ol>
+      <form method="post" style="display:flex;gap:8px;align-items:end;margin-top:12px;flex-wrap:wrap">
+        <input type="hidden" name="action" value="confirm">
+        <div class="field"><label>الرمز من التطبيق</label><input class="tfa-code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required autofocus dir="ltr"></div>
+        <button class="btn btn-primary">تأكيد التفعيل</button>
+      </form>
+      <form method="post" style="margin-top:8px"><input type="hidden" name="action" value="cancel"><button class="btn btn-light btn-sm">إلغاء</button></form>
+    </div>
+  </div>
+{% else %}
+  <h2>التحقق الثنائي <span class="badge expired">غير مفعّل</span></h2>
+  <p class="cell-sub" style="margin:6px 0 14px">ننصح بتفعيله خاصة لمدراء النظام، لأن النظام متاح عبر الإنترنت. لو تسرّبت كلمة المرور، ما يقدر أحد يدخل بدون جوالك.</p>
+  <form method="post"><input type="hidden" name="action" value="start"><button class="btn btn-primary">تفعيل التحقق الثنائي</button></form>
+{% endif %}
+</div></section>
+{% endblock %}
