@@ -58,8 +58,8 @@
     </section>
 
     <section class="panel">
-      <div class="panel-header"><div><h2>الفواتير</h2><p>الفواتير الصادرة يدويًا وتلقائيًا عبر تكامل رصد التواجد.</p></div><span class="badge active">{{ invoices|length }}</span></div>
-      <div class="table-wrap"><table class="table"><thead><tr><th>رقم الفاتورة</th><th>الاشتراك</th><th>المبلغ</th><th>المصدر</th><th>مرجع الدفع</th><th>تاريخ الإصدار</th></tr></thead><tbody>
+      <div class="panel-header"><div><h2>الفواتير</h2><p>الفواتير الصادرة يدويًا وتلقائيًا عبر تكامل رصد التواجد، مع فاتورة ضريبية فيها QR Code حسب متطلبات هيئة الزكاة.</p></div><span class="badge active">{{ invoices|length }}</span></div>
+      <div class="table-wrap"><table class="table"><thead><tr><th>رقم الفاتورة</th><th>الاشتراك</th><th>المبلغ</th><th>المصدر</th><th>مرجع الدفع</th><th>تاريخ الإصدار</th><th></th></tr></thead><tbody>
       {% for inv in invoices %}<tr>
         <td class="cell-main">{{ inv.invoice_number }}</td>
         <td>{% for s in subscriptions %}{% if s.id == inv.subscription_id %}{{ s.product }}{% endif %}{% endfor %}</td>
@@ -67,7 +67,8 @@
         <td>{{ inv.source }}</td>
         <td>{{ inv.payment_reference or '—' }}</td>
         <td class="nowrap">{{ (inv.issued_at or inv.created_at)|ar_date }}</td>
-      </tr>{% else %}<tr><td colspan="6"><div class="empty-state">لا توجد فواتير مسجلة لهذا العميل بعد.</div></td></tr>{% endfor %}
+        <td class="nowrap"><a class="btn btn-soft btn-sm" href="{{ url_for('invoice_print', invoice_id=inv.id) }}" target="_blank" rel="noopener">الفاتورة الضريبية</a></td>
+      </tr>{% else %}<tr><td colspan="7"><div class="empty-state">لا توجد فواتير مسجلة لهذا العميل بعد.</div></td></tr>{% endfor %}
       </tbody></table></div>
     </section>
   </div>

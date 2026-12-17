@@ -83,6 +83,8 @@ DEFAULT_SETTINGS = {
     "quote_default_package": "الباقة المخصصة",
     "quote_default_price": "100",
     "quote_vat_rate": "15",
+    # الفواتير: هل مبلغ الدفع الوارد من رصد التواجد شامل الضريبة؟ (1 = نعم، تُستخرج الضريبة منه)
+    "invoice_amounts_include_vat": "1",
     "quote_validity_days": "30",
     "quote_public_base_url": "",
     # رسالة البريد: عناوين تُضاف نسخة (CC) لكل عرض سعر، وتوقيع أسفل القالب (كل سطر = سطر)

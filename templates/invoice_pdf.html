@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>{{ inv.title_ar }} — {{ inv.number }}</title>
+<style>
+{{ assets.font_css|safe }}
+@page{size:A4;margin:0}
+:root{--navy:#0b2a63;--blue:#1b5fd0;--gold:#f5b821;--ink:#14213d;--muted:#5b6782;--line:#e2e8f4;--soft:#f3f6fc;
+  --font:'DSQuote',"Segoe UI",Tahoma,Arial,sans-serif}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:var(--font);color:var(--ink);font-size:9.6pt;line-height:1.6;background:{{ '#fff' if for_pdf else '#eef2f8' }};
+  -webkit-print-color-adjust:exact;print-color-adjust:exact}
+.num{font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:isolate;display:inline-block}
+td.num{display:table-cell;text-align:right}
+.nowrap{white-space:nowrap}
+.page{width:210mm;min-height:297mm;margin:{{ '0' if for_pdf else '8mm auto' }};background:#fff;padding:12mm 14mm 16mm;position:relative;
+  {% if not for_pdf %}box-shadow:0 2mm 8mm rgba(11,42,99,.12);{% endif %}}
+.brandbar{position:absolute;bottom:0;left:0;right:0;height:2.2mm;display:grid;grid-template-columns:repeat(4,1fr)}
+.brandbar i:nth-child(1){background:#2a64c8}.brandbar i:nth-child(2){background:#7fa8e0}.brandbar i:nth-child(3){background:var(--gold)}.brandbar i:nth-child(4){background:#7cc142}
+.head{display:flex;justify-content:space-between;align-items:flex-start;gap:8mm;border-bottom:2px solid var(--navy);padding-bottom:5mm}
+.head img.logo{height:13mm}
+.title h1{font-size:19pt;color:var(--navy);line-height:1.3}
+.title .en{color:var(--muted);font-size:10pt;direction:ltr;text-align:right}
+.meta{display:grid;grid-template-columns:repeat(3,1fr);gap:3mm;margin-top:5mm}
+.meta div{background:var(--soft);border-radius:2mm;padding:2.5mm 3.5mm}
+.meta span{display:block;color:var(--muted);font-size:8pt}
+.meta b{font-size:10pt}
+.parties{display:grid;grid-template-columns:1fr 1fr;gap:5mm;margin-top:5mm}
+.party{border:1px solid var(--line);border-radius:2.5mm;padding:3.5mm 4.5mm}
+.party h3{font-size:10.5pt;color:var(--blue);margin-bottom:1.5mm}
+.party table{width:100%;border-collapse:collapse}
+.party td{padding:.6mm 0;vertical-align:top}
+.party td:first-child{color:var(--muted);width:30mm;font-size:8.6pt}
+table.lines{width:100%;border-collapse:collapse;margin-top:6mm}
+table.lines th{background:var(--navy);color:#fff;font-weight:600;font-size:8.8pt;padding:2.4mm 3mm;text-align:right}
+table.lines td{border-bottom:1px solid var(--line);padding:3mm}
+.bottom{display:grid;grid-template-columns:1fr 88mm;gap:8mm;margin-top:6mm;align-items:start}
+.qr{display:flex;gap:4mm;align-items:center}
+.qr img{width:34mm;height:34mm;border:1px solid var(--line);border-radius:2mm}
+.qr p{color:var(--muted);font-size:8pt;max-width:55mm}
+.totals{width:100%;border-collapse:collapse}
+.totals td{padding:2mm 3mm;border-bottom:1px solid var(--line)}
+.totals td:last-child{text-align:left;white-space:nowrap}
+.totals tr.grand td{background:var(--navy);color:#fff;font-weight:700;font-size:11pt;border:0}
+.note{margin-top:8mm;color:var(--muted);font-size:8.4pt;border-top:1px dashed var(--line);padding-top:3mm}
+.warn{background:#fff6e0;border:1px solid #f1d27a;color:#7c6318;border-radius:2mm;padding:2.5mm 4mm;margin-bottom:4mm;font-size:9pt}
+.toolbar{width:210mm;margin:6mm auto 0;display:flex;gap:3mm;justify-content:flex-start}
+.toolbar a,.toolbar button{font-family:var(--font);font-size:10pt;padding:2mm 5mm;border-radius:2mm;border:1px solid var(--line);background:#fff;color:var(--ink);text-decoration:none;cursor:pointer}
+.toolbar .primary{background:var(--navy);color:#fff;border-color:var(--navy)}
+@media print{.toolbar{display:none}body{background:#fff}.page{margin:0;box-shadow:none}}
+</style>
+</head>
+<body>
+{% if not for_pdf %}
+<div class="toolbar">
+  <a class="primary" href="{{ url_for('invoice_pdf', invoice_id=inv.id, download=1) }}">تحميل PDF</a>
+  <button type="button" onclick="window.print()">طباعة</button>
+  <a href="{{ url_for('client_details', client_id=inv.client_id) }}">رجوع لملف العميل</a>
+</div>
+{% endif %}
+<div class="page">
+  {% if inv.seller_missing_vat and not for_pdf %}
+  <div class="warn">اسم المنشأة أو رقمها الضريبي غير مُعبّأ في الإعدادات (بيانات عروض الأسعار)، والـ QR Code يحتاجهما ليكون صالحًا.</div>
+  {% endif %}
+  <div class="head">
+    <div class="title">
+      <h1>{{ inv.title_ar }}</h1>
+      <div class="en">{{ inv.title_en }}</div>
+    </div>
+    {% if assets.logo_uri %}<img class="logo" src="{{ assets.logo_uri }}" alt="">{% endif %}
+  </div>
+
+  <div class="meta">
+    <div><span>رقم الفاتورة · Invoice No.</span><b class="num">{{ inv.number }}</b></div>
+    <div><span>تاريخ الإصدار · Issue Date</span><b class="num">{{ inv.issued_date }} {{ inv.issued_time }}</b></div>
+    <div><span>مرجع الدفع · Payment Ref.</span><b class="num">{{ inv.payment_reference or '—' }}</b></div>
+  </div>
+
+  <div class="parties">
+    <div class="party">
+      <h3>البائع · Seller</h3>
+      <table>
+        <tr><td>الاسم</td><td><b>{{ inv.seller.name }}</b></td></tr>
+        <tr><td>الرقم الضريبي</td><td class="num">{{ inv.seller.vat or '—' }}</td></tr>
+        {% if inv.seller.cr %}<tr><td>السجل التجاري</td><td class="num">{{ inv.seller.cr }}</td></tr>{% endif %}
+        {% if inv.seller.address %}<tr><td>العنوان</td><td>{{ inv.seller.address }}</td></tr>{% endif %}
+        {% if inv.seller.phone %}<tr><td>الهاتف</td><td class="num">{{ inv.seller.phone }}</td></tr>{% endif %}
+      </table>
+    </div>
+    <div class="party">
+      <h3>المشتري · Buyer</h3>
+      <table>
+        <tr><td>الاسم</td><td><b>{{ inv.buyer.name }}</b>{% if inv.buyer.name_en %}<br><span class="num">{{ inv.buyer.name_en }}</span>{% endif %}</td></tr>
+        {% if inv.buyer.vat %}<tr><td>الرقم الضريبي</td><td class="num">{{ inv.buyer.vat }}</td></tr>{% endif %}
+        {% if inv.buyer.cr %}<tr><td>السجل التجاري</td><td class="num">{{ inv.buyer.cr }}</td></tr>{% endif %}
+        {% if inv.buyer.email %}<tr><td>البريد</td><td class="num">{{ inv.buyer.email }}</td></tr>{% endif %}
+        {% if inv.buyer.mobile %}<tr><td>الجوال</td><td class="num">{{ inv.buyer.mobile }}</td></tr>{% endif %}
+      </table>
+    </div>
+  </div>
+
+  <table class="lines">
+    <thead><tr><th style="width:8mm">#</th><th>الوصف · Description</th><th style="width:16mm">الكمية</th><th style="width:30mm">السعر قبل الضريبة</th><th style="width:20mm">الضريبة</th><th style="width:30mm">الإجمالي</th></tr></thead>
+    <tbody>
+      <tr>
+        <td class="num">1</td>
+        <td>{{ inv.description_html }}</td>
+        <td class="num">1</td>
+        <td class="num">{{ inv.subtotal }}</td>
+        <td class="num">{{ inv.vat_rate }}%</td>
+        <td class="num">{{ inv.total }}</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="bottom">
+    <div class="qr">
+      {% if inv.qr_uri %}<img src="{{ inv.qr_uri }}" alt="ZATCA QR">{% endif %}
+      <p>رمز الاستجابة السريعة حسب متطلبات هيئة الزكاة والضريبة والجمارك للفوترة الإلكترونية (المرحلة الأولى).<br>ZATCA e-invoicing QR (Phase 1).</p>
+    </div>
+    <table class="totals">
+      <tr><td>الإجمالي قبل الضريبة · Subtotal</td><td class="num">{{ inv.subtotal }} {{ inv.currency }}</td></tr>
+      <tr><td>ضريبة القيمة المضافة {{ inv.vat_rate }}% · VAT</td><td class="num">{{ inv.vat }} {{ inv.currency }}</td></tr>
+      <tr class="grand"><td>الإجمالي شامل الضريبة · Total</td><td class="num">{{ inv.total }} {{ inv.currency }}</td></tr>
+    </table>
+  </div>
+
+  <div class="note">
+    {% if inv.seller.website or inv.seller.email %}<span class="num">{{ inv.seller.website }}</span>{% if inv.seller.website and inv.seller.email %} · {% endif %}<span class="num">{{ inv.seller.email }}</span>{% endif %}
+  </div>
+  <div class="brandbar"><i></i><i></i><i></i><i></i></div>
+</div>
+</body>
+</html>

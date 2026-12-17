@@ -121,6 +121,7 @@ SETTINGS_SECTIONS = {
             "quote_vat_rate", "quote_validity_days", "quote_public_base_url", "quote_terms",
             "quote_email_cc", "quote_email_signature",
             "quote_social_linkedin", "quote_social_facebook", "quote_social_twitter",
+            "invoice_amounts_include_vat",
         ],
         "toggles": [],
         "secrets": [],

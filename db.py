@@ -336,6 +336,19 @@ END;
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name='IX_Invoices_PaymentReference' AND object_id=OBJECT_ID('dbo.Invoices'))
     CREATE INDEX IX_Invoices_PaymentReference ON dbo.Invoices(PaymentReference) WHERE PaymentReference IS NOT NULL;
 
+-- الفوترة الإلكترونية (ZATCA المرحلة الأولى): تفصيل الضريبة ونوع الفاتورة.
+-- أعمدة اختيارية: الفواتير القديمة تبقى كما هي وتُحسب ضريبتها عند العرض من الإعدادات.
+IF COL_LENGTH('dbo.Invoices','SubtotalAmount') IS NULL
+    ALTER TABLE dbo.Invoices ADD SubtotalAmount DECIMAL(12,2) NULL;
+IF COL_LENGTH('dbo.Invoices','VatRate') IS NULL
+    ALTER TABLE dbo.Invoices ADD VatRate DECIMAL(5,2) NULL;
+IF COL_LENGTH('dbo.Invoices','VatAmount') IS NULL
+    ALTER TABLE dbo.Invoices ADD VatAmount DECIMAL(12,2) NULL;
+IF COL_LENGTH('dbo.Invoices','InvoiceType') IS NULL
+    ALTER TABLE dbo.Invoices ADD InvoiceType NVARCHAR(20) NULL;
+IF COL_LENGTH('dbo.Invoices','Description') IS NULL
+    ALTER TABLE dbo.Invoices ADD Description NVARCHAR(400) NULL;
+
 IF OBJECT_ID('dbo.Leads','U') IS NULL
 BEGIN
     CREATE TABLE dbo.Leads(

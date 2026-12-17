@@ -5,6 +5,7 @@ from datetime import datetime
 
 from flask import jsonify, request
 
+import invoice_service as isvc
 from db import connect
 from ds.security import audit
 from ds.settings_store import get_setting
@@ -172,11 +173,22 @@ def webhook_rasd_tawajud_subscription():
             subscription_id = int(cur.fetchone()[0])
 
         invoice_number = _new_invoice_number()
+        # تفصيل الضريبة يُحفظ مع الفاتورة نفسها (ZATCA): لا يتغير لاحقًا لو تغيّرت الإعدادات.
+        vat_rate = isvc._dec(get_setting("quote_vat_rate"), "15")
+        subtotal, vat_amount, total = isvc.split_vat(
+            amount, vat_rate, amount_includes_vat=get_setting("invoice_amounts_include_vat") != "0"
+        )
+        cur.execute("SELECT VatNumber FROM dbo.Clients WHERE Id=?", (client_id,))
+        client_vat_row = cur.fetchone()
+        invoice_type = isvc.invoice_type_for(vat_number or (client_vat_row[0] if client_vat_row else ""))
+        description = f"اشتراك {product} من \u2066{start_date.isoformat()}\u2069 إلى \u2066{end_date.isoformat()}\u2069"
         cur.execute("""
-            INSERT INTO dbo.Invoices(ClientId,SubscriptionId,InvoiceNumber,Amount,Currency,PaymentReference,Source,IssuedAt)
+            INSERT INTO dbo.Invoices(ClientId,SubscriptionId,InvoiceNumber,Amount,Currency,PaymentReference,Source,IssuedAt,
+                                     SubtotalAmount,VatRate,VatAmount,InvoiceType,Description)
             OUTPUT INSERTED.Id
-            VALUES(?,?,?,?,?,?,N'رصد التواجد',SYSDATETIME())
-        """, (client_id, subscription_id, invoice_number, amount, currency, payment_reference))
+            VALUES(?,?,?,?,?,?,N'رصد التواجد',SYSDATETIME(),?,?,?,?,?)
+        """, (client_id, subscription_id, invoice_number, float(total), currency, payment_reference,
+              float(subtotal), float(vat_rate), float(vat_amount), invoice_type, description))
         invoice_id = int(cur.fetchone()[0])
         con.commit()
 
