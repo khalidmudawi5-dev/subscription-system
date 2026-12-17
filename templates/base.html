@@ -185,6 +185,18 @@ svg{display:block}
 .main{min-width:0;padding:20px 22px 26px;position:relative}
 .top-strip{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}
 .welcome h1{font-size:23px;margin:0;font-weight:800}.welcome p{margin:3px 0 0;color:var(--muted);font-size:11px}
+.gs-box{position:relative;flex:0 1 340px;margin-inline-start:auto}
+.gs-box svg{position:absolute;inset-inline-start:11px;top:50%;width:16px;height:16px;transform:translateY(-50%);stroke:var(--muted);stroke-width:2;fill:none;stroke-linecap:round;pointer-events:none}
+.gs-box input{width:100%;height:38px;box-sizing:border-box;padding:8px 14px!important;padding-inline-start:34px!important;border:1px solid var(--line)!important;border-radius:999px!important;background:#fff!important;font:inherit;font-size:12px}
+.gs-drop{position:absolute;top:calc(100% + 6px);inset-inline:0;z-index:60;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 16px 40px rgba(0,0,0,.12);max-height:420px;overflow:auto;padding:4px 0}
+.gs-drop h6{margin:6px 12px 2px;font-size:10px;color:var(--muted);font-weight:800}
+.gs-drop a{display:block;padding:7px 12px;color:inherit;text-decoration:none}
+.gs-drop a:hover,.gs-drop a.on{background:#f1f6f3}
+.gs-drop b{display:block;font-size:12px}.gs-drop span{display:block;font-size:10px;color:var(--muted)}
+.gs-drop .gs-all{border-top:1px solid var(--line-soft);font-weight:700;font-size:11px;color:var(--green-700,#0f6b3f)}
+.gs-drop .gs-none{padding:10px 12px;font-size:11px;color:var(--muted)}
+.hijri-date{display:block;font-size:.82em;font-weight:500;color:var(--muted);line-height:1.4}
+@media(max-width:680px){.gs-box{flex:1 1 auto;width:100%;margin:0}}
 .user-menu{position:relative;order:99}
 .user-menu summary{display:flex;align-items:center;gap:10px;cursor:pointer;list-style:none;padding:6px 10px 6px 8px;border-radius:10px;background:#fff;border:1px solid var(--line);box-shadow:var(--shadow)}
 .user-menu summary::-webkit-details-marker{display:none}
@@ -559,6 +571,11 @@ body.theme-ds_pro_2026 .login-submit{background:linear-gradient(135deg,#2f5fdb,#
       <a class="btn btn-light btn-sm" href="{{ url_for('dashboard') }}" data-back-btn>رجوع</a>
       {% endif %}
       <div class="welcome"><h1>أهلًا بك، {{ me.name.split(' ')[0] }}</h1><p>لوحة العمل اليومية لمتابعة العملاء والاشتراكات والدعم الفني.</p></div>
+      <form class="gs-box" method="get" action="{{ url_for('global_search') }}" role="search" data-suggest="{{ url_for('global_search_suggest') }}">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input type="search" name="q" value="{{ request.args.get('q','') if request.endpoint=='global_search' else '' }}" placeholder="بحث في النظام…" title="اختصار: / أو Ctrl+K" autocomplete="off" aria-label="بحث عام">
+        <div class="gs-drop" hidden></div>
+      </form>
       {% if system_settings.national_chip_enabled == '1' %}<div class="national-chip"><span class="national-dot">↑</span>بمناسبة اليوم الوطني — نتمنى لكم عامًا موفقًا</div>{% endif %}
       <details class="user-menu">
         <summary>
@@ -778,6 +795,7 @@ document.addEventListener('click', function(e){
   };
 })();
 </script>
+<script src="{{ url_for('static', filename='js/ds-global-search.js') }}?v={{ app_version }}" defer></script>
 <script src="{{ url_for('static', filename='js/ds-page-loader.js') }}?v={{ app_version }}" defer></script>
 <script src="{{ url_for('static', filename='js/ds-toast.js') }}?v={{ app_version }}" defer></script>
 <script src="{{ url_for('static', filename='js/ds-ajax-save.js') }}?v={{ app_version }}" defer></script>

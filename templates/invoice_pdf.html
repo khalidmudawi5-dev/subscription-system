@@ -77,7 +77,7 @@ table.lines td{border-bottom:1px solid var(--line);padding:3mm}
 
   <div class="meta">
     <div><span>رقم الفاتورة · Invoice No.</span><b class="num">{{ inv.number }}</b></div>
-    <div><span>تاريخ الإصدار · Issue Date</span><b class="num">{{ inv.issued_date }} {{ inv.issued_time }}</b></div>
+    <div><span>تاريخ الإصدار · Issue Date</span><b class="num">{{ inv.issued_date }} {{ inv.issued_time }}</b>{% if inv.issued_hijri %}<small style="display:block;font-size:10px;color:#667">{{ inv.issued_hijri }}</small>{% endif %}</div>
     <div><span>مرجع الدفع · Payment Ref.</span><b class="num">{{ inv.payment_reference or '—' }}</b></div>
   </div>
 

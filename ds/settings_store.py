@@ -25,6 +25,8 @@ DEFAULT_SETTINGS = {
     "pdf_export_enabled": "1",
     "national_theme_enabled": "1",
     "national_chip_enabled": "1",
+    # عرض التاريخ الهجري (أم القرى) تحت التواريخ الميلادية في الصفحات
+    "show_hijri_dates": "1",
     "odoo_enabled": "1",
     "support_email": "",
     "default_country_code": "966",

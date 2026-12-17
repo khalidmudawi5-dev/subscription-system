@@ -14,7 +14,7 @@ jobs:
           python-version: "3.12"
       - name: Install dependencies
         # pyodbc is not needed: tests replace the database layer with mocks
-        run: pip install Flask==3.1.0 openpyxl==3.1.5 waitress==3.0.2 pytest==8.3.4 pyflakes==3.2.0 segno==1.6.6 cryptography==51.0.1
+        run: pip install Flask==3.1.0 openpyxl==3.1.5 waitress==3.0.2 pytest==8.3.4 pyflakes==3.2.0 segno==1.6.6 cryptography==51.0.1 hijridate==2.6.0
       - name: Lint
         run: python -m pyflakes *.py ds/*.py ds/routes/*.py tests/*.py
       - name: Run tests

@@ -44,15 +44,31 @@ def display_state(source_status, end_date):
 _AR_MONTHS = ["يناير","فبراير","مارس","أبريل","مايو","يونيو","يوليو","أغسطس","سبتمبر","أكتوبر","نوفمبر","ديسمبر"]
 
 
+def _with_hijri(text, value):
+    """يضيف التاريخ الهجري (أم القرى) تحت الميلادي إن كان الإعداد مفعّلًا."""
+    if str(get_setting("show_hijri_dates", "1") or "1") != "1":
+        return text
+    from markupsafe import Markup, escape
+    from ds.hijri import hijri_text
+    hijri = hijri_text(value)
+    if not hijri:
+        return text
+    return Markup('{}<small class="hijri-date">{}</small>').format(escape(text), hijri)
+
+
 def ar_date_filter(value):
-    """يعرض أي تاريخ/وقت بأسماء الأشهر العربية بدل الأرقام (19 سبتمبر 2026 بدل 2026-09-19)."""
+    """يعرض أي تاريخ/وقت بأسماء الأشهر العربية بدل الأرقام (19 سبتمبر 2026 بدل 2026-09-19).
+
+    التواريخ بدون وقت (بداية/نهاية الاشتراك، صلاحية العرض...) يظهر تحتها التاريخ الهجري؛
+    أوقات الإنشاء والتعديل تبقى ميلادية فقط حتى لا تزدحم الجداول.
+    """
     if value in (None, ""):
         return "—"
     if isinstance(value, datetime):
         text = f"{value.day} {_AR_MONTHS[value.month - 1]} {value.year} - {value.strftime('%H:%M')}"
         return text
     if isinstance(value, date):
-        return f"{value.day} {_AR_MONTHS[value.month - 1]} {value.year}"
+        return _with_hijri(f"{value.day} {_AR_MONTHS[value.month - 1]} {value.year}", value)
     text = str(value).strip()
     m = re.match(r"^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?", text)
     if m:
@@ -60,8 +76,8 @@ def ar_date_filter(value):
         if 1 <= mo <= 12:
             formatted = f"{da} {_AR_MONTHS[mo - 1]} {y}"
             if m.group(4):
-                formatted += f" - {m.group(4)}:{m.group(5)}"
-            return formatted
+                return formatted + f" - {m.group(4)}:{m.group(5)}"
+            return _with_hijri(formatted, f"{y:04d}-{mo:02d}-{da:02d}")
     return text or "—"
 
 

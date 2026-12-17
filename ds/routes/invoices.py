@@ -9,6 +9,7 @@ import invoice_service as isvc
 import odoo_invoice_sync
 import quote_service as qsvc
 from db import fetchone
+from ds.hijri import hijri_text
 from ds.common import _report_browser_executable
 from ds.security import audit, login_required, require_permission
 from ds.settings_store import get_setting, system_settings
@@ -67,7 +68,7 @@ def invoice_view(row):
     return {
         "id": row["id"], "client_id": row["client_id"], "number": row["invoice_number"],
         "type": inv_type, "title_ar": title_ar, "title_en": title_en,
-        "issued_date": issued_at[:10], "issued_time": issued_at[11:16],
+        "issued_date": issued_at[:10], "issued_time": issued_at[11:16], "issued_hijri": hijri_text(issued_at[:10]),
         "currency": row.get("currency") or "SAR", "payment_reference": row.get("payment_reference") or "",
         "source": row.get("source") or "", "description": description,
         # التواريخ داخل الوصف معزولة (U+2066..U+2069) حتى لا ينقلب ترتيبها داخل النص العربي

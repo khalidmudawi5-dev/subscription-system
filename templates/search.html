@@ -1,0 +1,36 @@
+{% extends "base.html" %}{% block title %}البحث العام{% endblock %}{% block content %}
+<style>
+.gs-form{display:flex;gap:8px;margin-bottom:16px;max-width:720px}
+.gs-form input{flex:1}
+.gs-section .panel-header h2 small{font-size:11px;color:var(--muted);font-weight:700;margin-inline-start:6px}
+.gs-list{list-style:none;margin:0;padding:0}
+.gs-list li+li{border-top:1px solid var(--line-soft)}
+.gs-list a{display:block;padding:10px 15px;color:inherit;text-decoration:none}
+.gs-list a:hover{background:#f4f8f5}
+.gs-list b{display:block;font-size:13px}
+.gs-list span{display:block;font-size:11px;color:var(--muted);margin-top:2px}
+</style>
+<div class="topbar">
+  <div><h1>البحث العام</h1><p>ابحث باسم العميل، رقم السجل أو الضريبي، الجوال، البريد، رقم العرض أو الفاتورة، أو نص تذكرة أو متطلب.</p></div>
+</div>
+<form class="gs-form" method="get" action="{{ url_for('global_search') }}">
+  <input type="search" name="q" value="{{ q }}" placeholder="اكتب حرفين على الأقل…" autofocus>
+  <button class="btn" type="submit">بحث</button>
+</form>
+{% if q and q|length < min_length %}
+  <div class="empty-state">اكتب حرفين على الأقل.</div>
+{% elif q and not sections %}
+  <div class="empty-state">لا توجد نتائج لـ «{{ q }}».</div>
+{% elif q %}
+  <p class="muted" style="font-size:12px;margin:-6px 0 12px">{{ total }} نتيجة</p>
+  {% for s in sections %}
+  <section class="panel gs-section" id="gs-{{ s.key }}">
+    <div class="panel-header"><h2>{{ s.label }} <small>{{ s.results|length }}</small></h2>
+      {% if s.more_url %}<a class="btn btn-light btn-sm" href="{{ s.more_url }}">فتح القائمة كاملة</a>{% endif %}</div>
+    <ul class="gs-list">
+      {% for it in s.results %}<li><a href="{{ it.url }}"><b>{{ it.title }}</b>{% if it.subtitle %}<span>{{ it.subtitle }}</span>{% endif %}</a></li>{% endfor %}
+    </ul>
+  </section>
+  {% endfor %}
+{% endif %}
+{% endblock %}

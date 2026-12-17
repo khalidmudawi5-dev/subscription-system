@@ -80,7 +80,7 @@ SETTINGS_SECTIONS = {
     },
     "appearance": {
         "fields": ["ui_theme", "accent_color"],
-        "toggles": ["national_theme_enabled", "national_chip_enabled", "odoo_enabled"],
+        "toggles": ["national_theme_enabled", "national_chip_enabled", "odoo_enabled", "show_hijri_dates"],
         "secrets": [],
     },
     "reminders": {
