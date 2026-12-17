@@ -1,5 +1,6 @@
 """إعدادات النظام والمدن ومفتاح الـ Webhook."""
 import secrets
+from datetime import date
 from urllib.parse import quote
 
 from flask import Response, abort, flash, redirect, render_template, request, url_for
@@ -71,6 +72,23 @@ def run_odoo_leads_sync_now():
     return redirect(url_for("settings", tab="odoo_leads"))
 
 
+@app.post("/settings/send-report-now")
+@login_required
+@require_permission("settings.edit")
+def send_scheduled_report_now():
+    """إرسال التقرير الدوري الآن (للتجربة) للمستلمين المحددين، عن الفترة الحالية."""
+    import report_service
+    cfg = dict(system_settings())
+    frequency = "monthly" if cfg.get("scheduled_report_frequency") == "monthly" else "weekly"
+    try:
+        ok, msg = report_service.send(cfg, report_service.period_for(frequency, date.today()))
+    except Exception as exc:
+        ok, msg = False, f"تعذر إرسال التقرير: {type(exc).__name__}: {exc}"
+    audit("إرسال التقرير الدوري يدويًا", "settings", None, msg)
+    flash(msg, "success" if ok else "error")
+    return redirect(url_for("settings", tab="export"))
+
+
 SETTINGS_SECTIONS = {
     "general": {
         "fields": ["system_name", "organization_name", "support_email", "default_country_code", "page_size", "footer_text",
@@ -117,8 +135,9 @@ SETTINGS_SECTIONS = {
         "secrets": [],
     },
     "export": {
-        "fields": [],
-        "toggles": ["excel_export_enabled", "pdf_export_enabled"],
+        "fields": ["scheduled_report_frequency", "scheduled_report_weekday", "scheduled_report_hour",
+                   "scheduled_report_recipients"],
+        "toggles": ["excel_export_enabled", "pdf_export_enabled", "scheduled_report_enabled"],
         "secrets": [],
     },
     "quotes": {
@@ -149,6 +168,7 @@ SETTINGS_NUMERIC_RANGES = {
     "quote_vat_rate": (0, 100), "quote_validity_days": (1, 365), "auto_renewal_quotes_days": (1, 180),
     "session_idle_minutes": (0, 1440),
     "survey_valid_days": (1, 365),
+    "scheduled_report_weekday": (0, 6), "scheduled_report_hour": (0, 23),
     **{f"sla_{metric}_{level}": (1, 2160) for metric in ("response", "resolve")
        for level in ("critical", "high", "medium", "low")},
 }
@@ -238,6 +258,8 @@ def settings():
             elif key == "ui_theme" and value not in {"saudi_beige","emerald_clean","executive_blue","midnight","national_95","stc_digital","ds_pro_2026"}:
                 value = DEFAULT_SETTINGS[key]
             elif key == "accent_color" and value not in {"green","gold","blue","teal","purple"}:
+                value = DEFAULT_SETTINGS[key]
+            elif key == "scheduled_report_frequency" and value not in {"weekly", "monthly"}:
                 value = DEFAULT_SETTINGS[key]
             save_setting(key, value)
         # Secret values are only replaced when the admin enters a new value.

@@ -115,6 +115,13 @@ DEFAULT_SETTINGS = {
     "csat_auto_send": "0",
     # بوابة العملاء (/portal): دخول العميل برابط لمرة واحدة على بريده المسجّل
     "portal_enabled": "0",
+    # التقرير الدوري بالبريد للإدارة (أسبوعي: يوم الأسبوع 0=الاثنين ... 6=الأحد، أو شهري: يوم 1)
+    "scheduled_report_enabled": "0",
+    "scheduled_report_frequency": "weekly",
+    "scheduled_report_weekday": "6",
+    "scheduled_report_hour": "8",
+    "scheduled_report_recipients": "",
+    "scheduled_report_last_key": "",
     "survey_valid_days": "30",
     "quote_validity_days": "30",
     "quote_public_base_url": "",
