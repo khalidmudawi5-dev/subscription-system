@@ -48,6 +48,14 @@ IF COL_LENGTH('dbo.Users','TotpSecret') IS NULL
 IF COL_LENGTH('dbo.Users','TotpEnabled') IS NULL
     ALTER TABLE dbo.Users ADD TotpEnabled BIT NOT NULL CONSTRAINT DF_Users_TotpEnabled DEFAULT 0;
 """]),
+    ("0005_invoice_odoo_sync", "إرسال الفواتير لمحاسبة Odoo: رقم الفاتورة في Odoo وحالة الإرسال", ["""
+IF COL_LENGTH('dbo.Invoices','OdooMoveId') IS NULL
+    ALTER TABLE dbo.Invoices ADD OdooMoveId INT NULL;
+IF COL_LENGTH('dbo.Invoices','OdooSyncedAt') IS NULL
+    ALTER TABLE dbo.Invoices ADD OdooSyncedAt DATETIME2 NULL;
+IF COL_LENGTH('dbo.Invoices','OdooSyncError') IS NULL
+    ALTER TABLE dbo.Invoices ADD OdooSyncError NVARCHAR(500) NULL;
+"""]),
 ]
 
 _TRACKING_TABLE = """

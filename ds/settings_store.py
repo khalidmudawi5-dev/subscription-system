@@ -60,6 +60,9 @@ DEFAULT_SETTINGS = {
     "odoo_leads_api_key": "",
     "odoo_leads_sync_interval_minutes": "30",
     "odoo_leads_default_owner": "",
+    # إرسال الفواتير لمحاسبة Odoo (نفس بيانات الاتصال أعلاه)
+    "odoo_invoices_sync_enabled": "0",
+    "odoo_sales_tax_id": "",
     "whatsapp_phone_number_id": "",
     "whatsapp_access_token": "",
     "whatsapp_template_name": "",

@@ -6,10 +6,11 @@ from flask import Response, abort, flash, redirect, render_template, request, se
 from markupsafe import Markup, escape
 
 import invoice_service as isvc
+import odoo_invoice_sync
 import quote_service as qsvc
 from db import fetchone
 from ds.common import _report_browser_executable
-from ds.security import login_required, require_permission
+from ds.security import audit, login_required, require_permission
 from ds.settings_store import get_setting, system_settings
 from ds.web import app
 
@@ -32,6 +33,7 @@ def _invoice_row(invoice_id):
                CONVERT(varchar(19), COALESCE(i.IssuedAt, i.CreatedAt), 126) AS issued_at,
                i.SubtotalAmount AS subtotal_amount, i.VatRate AS vat_rate, i.VatAmount AS vat_amount,
                i.InvoiceType AS invoice_type, i.Description AS description,
+               i.OdooMoveId AS odoo_move_id, i.OdooSyncError AS odoo_sync_error,
                c.CompanyName AS buyer_name, c.CompanyNameEn AS buyer_name_en, c.VatNumber AS buyer_vat,
                c.CommercialRegistration AS buyer_cr, c.Email AS buyer_email, c.Mobile AS buyer_mobile,
                s.Product AS product, s.StartDate AS start_date, s.EndDate AS end_date
@@ -81,6 +83,7 @@ def invoice_view(row):
         "qr_payload": qr_payload,
         "qr_uri": isvc.qr_svg_data_uri(qr_payload),
         "seller_missing_vat": not seller["vat"] or not seller["name"],
+        "odoo_move_id": row.get("odoo_move_id"), "odoo_sync_error": row.get("odoo_sync_error") or "",
     }
 
 
@@ -118,3 +121,20 @@ def invoice_pdf(invoice_id):
     return send_file(io.BytesIO(pdf), mimetype="application/pdf",
                      as_attachment=request.args.get("download") == "1",
                      download_name=f"{inv['number']}.pdf")
+
+
+@app.post("/invoices/<int:invoice_id>/odoo")
+@login_required
+@require_permission("clients.edit")
+def invoice_push_odoo(invoice_id):
+    """إرسال الفاتورة يدويًا لمحاسبة Odoo (فاتورة عميل كمسودة)."""
+    row = _invoice_row(invoice_id)
+    if not row:
+        abort(404)
+    try:
+        move_id = odoo_invoice_sync.push_invoice(invoice_id, system_settings())
+        audit("إرسال فاتورة إلى Odoo", "invoice", invoice_id, f"Odoo account.move #{move_id}")
+        flash(f"تم إرسال الفاتورة إلى Odoo (رقمها هناك: {move_id}) كمسودة.", "success")
+    except Exception as exc:
+        flash(f"تعذر الإرسال إلى Odoo: {exc}", "error")
+    return redirect(url_for("invoice_print", invoice_id=invoice_id))

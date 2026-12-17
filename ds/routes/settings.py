@@ -101,8 +101,9 @@ SETTINGS_SECTIONS = {
         "secrets": ["smtp_password", "smtp_oauth_client_secret", "whatsapp_access_token"],
     },
     "odoo_leads": {
-        "fields": ["odoo_leads_url", "odoo_leads_db", "odoo_leads_username", "odoo_leads_sync_interval_minutes", "odoo_leads_default_owner"],
-        "toggles": ["odoo_leads_enabled"],
+        "fields": ["odoo_leads_url", "odoo_leads_db", "odoo_leads_username", "odoo_leads_sync_interval_minutes", "odoo_leads_default_owner",
+                   "odoo_sales_tax_id"],
+        "toggles": ["odoo_leads_enabled", "odoo_invoices_sync_enabled"],
         "secrets": ["odoo_leads_api_key"],
     },
     "webhook": {

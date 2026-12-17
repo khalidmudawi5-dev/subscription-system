@@ -11,6 +11,7 @@ from ds.secret_box import migrate_plaintext_secrets
 from notification_service import scheduler_loop
 from odoo_leads_sync import scheduler_loop as odoo_leads_scheduler_loop
 from renewal_service import scheduler_loop as renewal_scheduler_loop
+from odoo_invoice_sync import scheduler_loop as odoo_invoice_scheduler_loop
 
 # خلف بوابة (APP_BEHIND_PROXY=1) يستمع النظام على 127.0.0.1 فقط افتراضيًا: لو فُتح المنفذ
 # للخارج يقدر أي أحد يتجاوز البوابة ويزوّر ترويسة X-Forwarded-For.
@@ -74,6 +75,14 @@ def _renewal_bootstrap():
         _log(f"Renewal quotes scheduler stopped unexpectedly: {type(exc).__name__}: {exc}")
 
 
+def _odoo_invoices_bootstrap():
+    _log("Odoo invoices sync scheduler started.")
+    try:
+        odoo_invoice_scheduler_loop()
+    except Exception as exc:
+        _log(f"Odoo invoices scheduler stopped unexpectedly: {type(exc).__name__}: {exc}")
+
+
 if __name__ == "__main__":
     print("=" * 58, flush=True)
     print(" DS Subscriptions - Production Server", flush=True)
@@ -87,6 +96,7 @@ if __name__ == "__main__":
     threading.Thread(target=_background_bootstrap, name="DS-Bootstrap", daemon=True).start()
     threading.Thread(target=_odoo_leads_bootstrap, name="DS-OdooLeadsSync", daemon=True).start()
     threading.Thread(target=_renewal_bootstrap, name="DS-RenewalQuotes", daemon=True).start()
+    threading.Thread(target=_odoo_invoices_bootstrap, name="DS-OdooInvoicesSync", daemon=True).start()
     try:
         serve(
             app,
