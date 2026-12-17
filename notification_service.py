@@ -12,6 +12,7 @@ from urllib import request as urlrequest
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote as urlquote, urlencode
 
+from ds.reminders import parse_reminder_stages
 from db import fetchall, fetchone, execute
 
 DEFAULTS = {
@@ -259,6 +260,12 @@ def _date_text(value):
 
 def reminder_message(company, product, end_date, days_before=1):
     end_text = _date_text(end_date)
+    if days_before == 0:
+        return (
+            f"السلام عليكم، نود تذكيركم بأن اشتراككم في {product} "
+            f"ينتهي اليوم بتاريخ {end_text}. يسعدنا خدمتكم وتجديد الاشتراك "
+            "لتجنب توقف الخدمة.\nإدارة الحلول الرقمية ونجاح العملاء"
+        )
     if days_before == 1:
         return (
             f"السلام عليكم، نود تذكيركم بأن اشتراككم في {product} "
@@ -437,8 +444,21 @@ def run_auto_reminders(force=False):
     if not force and not _bool(cfg.get("auto_reminders_enabled")):
         return {"enabled": False, "checked": 0, "sent": 0, "failed": 0, "skipped": 0, "message": "التذكيرات التلقائية غير مفعلة."}
 
-    days_before = _int(cfg.get("auto_reminder_days"), 1, 0, 365)
+    stages = parse_reminder_stages(cfg.get("auto_reminder_days"))
+    summary = {"enabled": True, "checked": 0, "sent": 0, "failed": 0, "skipped": 0,
+               "stages": stages, "targets": []}
+    for days_before in stages:
+        _run_reminder_stage(cfg, days_before, summary)
+    # توافق مع الشاشات القديمة التي تعرض تاريخًا واحدًا
+    summary["target"] = summary["targets"][0] if summary["targets"] else ""
+    return summary
+
+
+def _run_reminder_stage(cfg, days_before, summary):
+    """يرسل تذكير مرحلة واحدة (مثل: قبل 7 أيام). مفتاح الإرسال يشمل عدد الأيام، فكل مرحلة
+    تُرسل مرة واحدة فقط لكل اشتراك ولكل تاريخ انتهاء."""
     target = date.today() + timedelta(days=days_before)
+    summary["targets"].append(target.isoformat())
     rows = fetchall(
         """
         SELECT s.Id AS subscription_id,s.ClientId AS client_id,s.Product AS product,
@@ -452,8 +472,7 @@ def run_auto_reminders(force=False):
         """,
         (target,),
     )
-
-    summary = {"enabled": True, "checked": len(rows), "sent": 0, "failed": 0, "skipped": 0, "target": target.isoformat()}
+    summary["checked"] += len(rows)
     for row in rows:
         successes = []
         channels = []
@@ -511,10 +530,8 @@ def run_auto_reminders(force=False):
         if successes:
             execute(
                 "UPDATE dbo.Subscriptions SET LastReminderAt=SYSDATETIME(),LastReminderChannel=? WHERE Id=?",
-                ("تلقائي: " + "، ".join(successes), row["subscription_id"]),
+                (f"تلقائي (قبل {days_before} يوم): " + "، ".join(successes), row["subscription_id"]),
             )
-
-    return summary
 
 
 def scheduler_loop():

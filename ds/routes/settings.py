@@ -9,6 +9,7 @@ from notification_service import run_auto_reminders
 from odoo_leads_sync import sync_once as sync_odoo_leads_once
 from ds.common import _maintenance_status, get_cities
 from ds.rbac import has_permission
+from ds.reminders import parse_reminder_stages
 from ds.security import audit, current_user, login_required, require_permission
 from ds.settings_store import (
     DEFAULT_SETTINGS, get_account_owner_options, get_account_owner_usage, get_setting, save_setting,
@@ -136,7 +137,7 @@ SETTINGS_SECTIONS = {
 
 SETTINGS_NUMERIC_RANGES = {
     "reminder_days": (1, 365), "support_reminder_days": (1, 365), "page_size": (10, 100),
-    "auto_reminder_days": (0, 365), "auto_reminder_hour": (0, 23), "smtp_port": (1, 65535),
+    "auto_reminder_hour": (0, 23), "smtp_port": (1, 65535),
     "odoo_leads_sync_interval_minutes": (5, 1440),
     "quote_vat_rate": (0, 100), "quote_validity_days": (1, 365), "auto_renewal_quotes_days": (1, 180),
 }
@@ -213,7 +214,11 @@ def settings():
 
         for key in section_cfg["fields"]:
             value = request.form.get(key, "").strip()
-            if key in SETTINGS_NUMERIC_RANGES:
+            if key == "auto_reminder_days":
+                # مراحل التذكير: "30,14,7,1" — رقم واحد يبقى مقبولًا كما كان
+                stages = parse_reminder_stages(value, default=())
+                value = ",".join(str(d) for d in stages) or DEFAULT_SETTINGS[key]
+            elif key in SETTINGS_NUMERIC_RANGES:
                 min_value, max_value = SETTINGS_NUMERIC_RANGES[key]
                 try:
                     value = str(max(min_value, min(max_value, int(value or DEFAULT_SETTINGS[key]))))

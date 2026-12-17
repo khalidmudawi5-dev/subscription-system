@@ -173,7 +173,7 @@
           <div class="setting-body">
             <div class="toggle-row"><div class="toggle-copy"><b>التذكير التلقائي</b><span>يفحص DS الاشتراكات تلقائيًا أثناء تشغيل النظام ويرسل مرة واحدة فقط لكل قناة ونهاية اشتراك.</span></div><label class="toggle"><input type="checkbox" name="auto_reminders_enabled" value="1" {% if settings.auto_reminders_enabled=='1' %}checked{% endif %}><span class="toggle-slider"></span></label></div>
             <div class="setting-row" style="margin-top:10px">
-              <div class="field"><label>الإرسال قبل الانتهاء بـ</label><input type="number" min="0" max="365" name="auto_reminder_days" value="{{ settings.auto_reminder_days }}"><div class="cell-sub">ضع 1 ليتم الإرسال عندما يتبقى يوم واحد.</div></div>
+              <div class="field"><label>مراحل التذكير (أيام قبل الانتهاء)</label><input name="auto_reminder_days" dir="ltr" inputmode="numeric" value="{{ settings.auto_reminder_days }}" placeholder="30,14,7,1"><div class="cell-sub">افصل بين المراحل بفاصلة، مثل 30,14,7,1 — كل مرحلة تُرسل مرة واحدة لكل اشتراك. ضع 0 للتذكير يوم الانتهاء.</div></div>
               <div class="field"><label>ساعة بدء الإرسال</label><input type="number" min="0" max="23" name="auto_reminder_hour" value="{{ settings.auto_reminder_hour }}"><div class="cell-sub">مثال: 9 = التاسعة صباحًا بتوقيت جهاز السيرفر.</div></div>
             </div>
             <div class="toggle-row"><div class="toggle-copy"><b>واتساب تلقائي</b><span>يتطلب WhatsApp Business API وTemplate معتمد.</span></div><label class="toggle"><input type="checkbox" name="auto_whatsapp_enabled" value="1" {% if settings.auto_whatsapp_enabled=='1' %}checked{% endif %}><span class="toggle-slider"></span></label></div>
