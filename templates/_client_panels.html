@@ -48,12 +48,13 @@
   <div class="settings-panel" data-panel="subscriptions">
     <section class="panel">
       <div class="panel-header"><div><h2>اشتراكات العميل</h2><p>الاشتراكات الحالية والسابقة بدون تنقل بين صفحات فرعية.</p></div><span class="badge active">{{ subscriptions|length }}</span></div>
-      <div class="table-wrap"><table class="table" style="min-width:950px"><thead><tr><th>النظام</th><th>الباقة</th><th>النوع</th><th>القيمة</th><th>البداية</th><th>النهاية</th><th>المتبقي</th><th>الحالة</th><th>آخر تذكير</th></tr></thead><tbody>
+      <div class="table-wrap"><table class="table" style="min-width:1040px"><thead><tr><th>النظام</th><th>الباقة</th><th>النوع</th><th>القيمة</th><th>البداية</th><th>النهاية</th><th>المتبقي</th><th>الحالة</th><th>آخر تذكير</th><th></th></tr></thead><tbody>
       {% for s in subscriptions %}<tr class="row-{{ s.state_class }}">
         <td class="cell-main">{{ s.product }}</td><td>{{ s.plan or '—' }}</td><td>{{ s.subscription_type or '—' }}</td><td class="nowrap">{% if s.price is not none %}{{ '{:,.2f}'.format(s.price) }} ر.س<div class="cell-sub">{{ s.cycle_label }} • قبل الضريبة</div>{% else %}—{% endif %}</td><td>{{ s.start_date|ar_date }}</td><td>{{ s.end_date|ar_date }}</td>
         <td>{% if s.days_left is none %}—{% elif s.days_left < 0 %}<span class="text-danger">منذ {{ -s.days_left }} يوم</span>{% else %}{{ s.days_left }} يوم{% endif %}</td>
         <td><span class="badge {{ s.state_class }}">{{ s.display_state }}</span></td><td>{% if s.last_reminder_at %}{{ s.last_reminder_at|ar_date }}{% if s.last_reminder_channel %} • {{ s.last_reminder_channel }}{% endif %}{% else %}لم يتم{% endif %}</td>
-      </tr>{% else %}<tr><td colspan="9"><div class="empty-state">لا توجد اشتراكات مسجلة.</div></td></tr>{% endfor %}
+        <td class="nowrap">{% if s.product == 'رصد التواجد' and can('quotes.create') and s.days_left is not none and s.days_left <= 90 %}<form method="post" action="{{ url_for('subscription_renewal_quote', sub_id=s.id) }}" style="display:inline"><button class="btn btn-gold btn-sm" type="submit">عرض تجديد</button></form>{% endif %}</td>
+      </tr>{% else %}<tr><td colspan="10"><div class="empty-state">لا توجد اشتراكات مسجلة.</div></td></tr>{% endfor %}
       </tbody></table></div>
     </section>
 

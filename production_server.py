@@ -9,6 +9,7 @@ from app import app
 from db import initialize_all, DB_NAME, SQL_SERVER
 from notification_service import scheduler_loop
 from odoo_leads_sync import scheduler_loop as odoo_leads_scheduler_loop
+from renewal_service import scheduler_loop as renewal_scheduler_loop
 
 # خلف بوابة (APP_BEHIND_PROXY=1) يستمع النظام على 127.0.0.1 فقط افتراضيًا: لو فُتح المنفذ
 # للخارج يقدر أي أحد يتجاوز البوابة ويزوّر ترويسة X-Forwarded-For.
@@ -61,6 +62,14 @@ def _odoo_leads_bootstrap():
         _log(f"Odoo leads scheduler stopped unexpectedly: {type(exc).__name__}: {exc}")
 
 
+def _renewal_bootstrap():
+    _log("Renewal quotes scheduler started.")
+    try:
+        renewal_scheduler_loop()
+    except Exception as exc:
+        _log(f"Renewal quotes scheduler stopped unexpectedly: {type(exc).__name__}: {exc}")
+
+
 if __name__ == "__main__":
     print("=" * 58, flush=True)
     print(" DS Subscriptions - Production Server", flush=True)
@@ -73,6 +82,7 @@ if __name__ == "__main__":
     _log("Starting HTTP listener immediately; database checks will continue in background.")
     threading.Thread(target=_background_bootstrap, name="DS-Bootstrap", daemon=True).start()
     threading.Thread(target=_odoo_leads_bootstrap, name="DS-OdooLeadsSync", daemon=True).start()
+    threading.Thread(target=_renewal_bootstrap, name="DS-RenewalQuotes", daemon=True).start()
     try:
         serve(
             app,

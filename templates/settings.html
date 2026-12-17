@@ -336,6 +336,8 @@
               <div class="field"><label>سعر الموظف الافتراضي (ر.س)</label><input name="quote_default_price" dir="ltr" value="{{ settings.quote_default_price }}"></div>
               <div class="field"><label>نسبة الضريبة %</label><input type="number" min="0" max="100" name="quote_vat_rate" value="{{ settings.quote_vat_rate }}"></div>
               <div class="field"><label>مبالغ الفواتير المستلمة</label><select name="invoice_amounts_include_vat"><option value="1" {% if settings.invoice_amounts_include_vat != '0' %}selected{% endif %}>شاملة الضريبة</option><option value="0" {% if settings.invoice_amounts_include_vat == '0' %}selected{% endif %}>غير شاملة (تُضاف الضريبة)</option></select></div>
+              <div class="field"><label>عروض التجديد التلقائية</label><select name="auto_renewal_quotes_enabled"><option value="0" {% if settings.auto_renewal_quotes_enabled != '1' %}selected{% endif %}>متوقفة</option><option value="1" {% if settings.auto_renewal_quotes_enabled == '1' %}selected{% endif %}>مفعّلة (تُنشأ مسودة تلقائيًا)</option></select></div>
+              <div class="field"><label>إنشاء عرض التجديد قبل الانتهاء بـ (يوم)</label><input type="number" min="1" max="180" name="auto_renewal_quotes_days" value="{{ settings.auto_renewal_quotes_days }}"></div>
               <div class="field"><label>مدة صلاحية العرض (يوم)</label><input type="number" min="1" max="365" name="quote_validity_days" value="{{ settings.quote_validity_days }}"></div>
               <div class="field"><label>الرابط العام للنظام (لروابط العملاء)</label><input name="quote_public_base_url" dir="ltr" value="{{ settings.quote_public_base_url }}" placeholder="اتركه فارغًا — يُستخدم رابط Cloudflare تلقائيًا"></div>
             </div>

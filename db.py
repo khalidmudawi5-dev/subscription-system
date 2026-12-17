@@ -774,6 +774,9 @@ IF COL_LENGTH('dbo.Quotations','ResponseIp') IS NULL
     ALTER TABLE dbo.Quotations ADD ResponseIp NVARCHAR(64) NULL;
 IF COL_LENGTH('dbo.Quotations','ResponseSeen') IS NULL
     ALTER TABLE dbo.Quotations ADD ResponseSeen BIT NOT NULL CONSTRAINT DF_Quotations_ResponseSeen DEFAULT 1;
+-- مسار التجديد: عرض السعر الذي أُنشئ لتجديد اشتراك محدد
+IF COL_LENGTH('dbo.Quotations','RenewalOfSubscriptionId') IS NULL
+    ALTER TABLE dbo.Quotations ADD RenewalOfSubscriptionId INT NULL;
 """
     with connect() as con:
         cur = con.cursor()
@@ -785,6 +788,14 @@ IF COL_LENGTH('dbo.Quotations','ResponseSeen') IS NULL
         cur.execute(
             "IF COL_LENGTH('dbo.RequirementLog','SystemName') IS NOT NULL "
             "UPDATE dbo.RequirementLog SET SystemName=N'رصد التواجد' WHERE SystemName IS NULL"
+        )
+        con.commit()
+        # فهرس على عمود أُضيف في الدفعة السابقة — دفعة منفصلة لنفس السبب
+        cur.execute(
+            "IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name='IX_Quotations_RenewalOf' "
+            "AND object_id=OBJECT_ID('dbo.Quotations')) "
+            "CREATE INDEX IX_Quotations_RenewalOf ON dbo.Quotations(RenewalOfSubscriptionId) "
+            "WHERE RenewalOfSubscriptionId IS NOT NULL"
         )
         con.commit()
 

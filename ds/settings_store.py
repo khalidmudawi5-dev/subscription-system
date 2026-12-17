@@ -85,6 +85,9 @@ DEFAULT_SETTINGS = {
     "quote_vat_rate": "15",
     # الفواتير: هل مبلغ الدفع الوارد من رصد التواجد شامل الضريبة؟ (1 = نعم، تُستخرج الضريبة منه)
     "invoice_amounts_include_vat": "1",
+    # مسار التجديد: إنشاء عرض تجديد (مسودة) تلقائيًا قبل انتهاء اشتراك رصد التواجد بعدد الأيام المحدد
+    "auto_renewal_quotes_enabled": "0",
+    "auto_renewal_quotes_days": "30",
     "quote_validity_days": "30",
     "quote_public_base_url": "",
     # رسالة البريد: عناوين تُضاف نسخة (CC) لكل عرض سعر، وتوقيع أسفل القالب (كل سطر = سطر)

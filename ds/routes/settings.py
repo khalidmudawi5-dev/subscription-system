@@ -121,7 +121,7 @@ SETTINGS_SECTIONS = {
             "quote_vat_rate", "quote_validity_days", "quote_public_base_url", "quote_terms",
             "quote_email_cc", "quote_email_signature",
             "quote_social_linkedin", "quote_social_facebook", "quote_social_twitter",
-            "invoice_amounts_include_vat",
+            "invoice_amounts_include_vat", "auto_renewal_quotes_enabled", "auto_renewal_quotes_days",
         ],
         "toggles": [],
         "secrets": [],
@@ -138,7 +138,7 @@ SETTINGS_NUMERIC_RANGES = {
     "reminder_days": (1, 365), "support_reminder_days": (1, 365), "page_size": (10, 100),
     "auto_reminder_days": (0, 365), "auto_reminder_hour": (0, 23), "smtp_port": (1, 65535),
     "odoo_leads_sync_interval_minutes": (5, 1440),
-    "quote_vat_rate": (0, 100), "quote_validity_days": (1, 365),
+    "quote_vat_rate": (0, 100), "quote_validity_days": (1, 365), "auto_renewal_quotes_days": (1, 180),
 }
 
 
