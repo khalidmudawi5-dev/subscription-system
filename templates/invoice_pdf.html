@@ -54,17 +54,23 @@ table.lines td{border-bottom:1px solid var(--line);padding:3mm}
 <body>
 {% if not for_pdf %}
 <div class="toolbar">
+  {% if portal %}
+  <a class="primary" href="{{ url_for('portal_invoice_pdf', invoice_id=inv.id, download=1) }}">تحميل PDF</a>
+  <button type="button" onclick="window.print()">طباعة</button>
+  <a href="{{ url_for('portal_home') }}">رجوع للبوابة</a>
+  {% else %}
   <a class="primary" href="{{ url_for('invoice_pdf', invoice_id=inv.id, download=1) }}">تحميل PDF</a>
   <button type="button" onclick="window.print()">طباعة</button>
   <a href="{{ url_for('client_details', client_id=inv.client_id) }}">رجوع لملف العميل</a>
   {% if inv.odoo_move_id %}<span style="align-self:center;font-size:9pt;color:#1f9d55">✔ مُرسلة إلى Odoo (#{{ inv.odoo_move_id }})</span>
   {% elif can('clients.edit') %}<form method="post" action="{{ url_for('invoice_push_odoo', invoice_id=inv.id) }}" style="display:inline"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit">إرسال إلى Odoo</button></form>{% endif %}
+  {% endif %}
 </div>
 {% with messages=get_flashed_messages(with_categories=true) %}{% for cat,msg in messages %}<div class="toolbar" style="font-size:10pt;color:{{ '#a93b41' if cat=='error' else '#1f9d55' }}">{{ msg }}</div>{% endfor %}{% endwith %}
-{% if inv.odoo_sync_error and not inv.odoo_move_id %}<div class="toolbar" style="font-size:9pt;color:#a93b41">آخر محاولة إرسال تلقائي فشلت: {{ inv.odoo_sync_error }}</div>{% endif %}
+{% if inv.odoo_sync_error and not inv.odoo_move_id and not portal %}<div class="toolbar" style="font-size:9pt;color:#a93b41">آخر محاولة إرسال تلقائي فشلت: {{ inv.odoo_sync_error }}</div>{% endif %}
 {% endif %}
 <div class="page">
-  {% if inv.seller_missing_vat and not for_pdf %}
+  {% if inv.seller_missing_vat and not for_pdf and not portal %}
   <div class="warn">اسم المنشأة أو رقمها الضريبي غير مُعبّأ في الإعدادات (بيانات عروض الأسعار)، والـ QR Code يحتاجهما ليكون صالحًا.</div>
   {% endif %}
   <div class="head">

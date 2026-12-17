@@ -1,0 +1,20 @@
+{% extends "portal_base.html" %}{% block title %}دخول بوابة العملاء{% endblock %}{% block wrapclass %}narrow{% endblock %}
+{% block body %}
+<div class="hero"><div><div class="logo"><img src="{{ url_for('static', filename='quote/company_logo.png') }}" alt="{{ co.name }}"></div>
+  <h1>بوابة العملاء</h1><small>اشتراكاتك وفواتيرك وطلبات الدعم في مكان واحد</small></div></div>
+{% with messages = get_flashed_messages(with_categories=true) %}{% for cat, m in messages %}<div class="flash {{ cat }}">{{ m }}</div>{% endfor %}{% endwith %}
+{% if sent %}
+<div class="card"><h2>تحقق من بريدك</h2><p class="muted" style="margin:0">{{ sent_message }}</p>
+  <p style="margin:12px 0 0"><a href="{{ url_for('portal_login') }}">إرسال رابط آخر</a></p></div>
+{% else %}
+<form class="card" method="post">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <h2>الدخول برابط على البريد</h2>
+  <p class="muted" style="margin:0 0 4px;font-size:14px">اكتب البريد المسجّل لدينا لمنشأتك، وسنرسل لك رابط دخول آمن صالح لمرة واحدة. لا تحتاج كلمة مرور.</p>
+  <label class="f" for="email">البريد الإلكتروني</label>
+  <input id="email" type="email" name="email" required autocomplete="email" dir="ltr" placeholder="name@company.com">
+  <input class="hp" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+  <button class="btn full" type="submit">أرسل رابط الدخول</button>
+</form>
+{% endif %}
+{% endblock %}

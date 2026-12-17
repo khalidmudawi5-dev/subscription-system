@@ -3,7 +3,8 @@ from flask import abort, flash, redirect, render_template, request, url_for
 
 from db import fetchone
 from ds import surveys
-from ds.routes.quotes import _public_base_url, _quote_company
+from ds.routes.auth import _trusted_base_url
+from ds.routes.quotes import _quote_company
 from ds.security import audit, current_user, login_required, require_permission
 from ds.web import app
 
@@ -11,7 +12,8 @@ REPORT_PERIODS = (30, 90, 365)
 
 
 def _link_for(token):
-    return _public_base_url() + url_for("survey_public", token=token)
+    # الرابط المعتمد (وليس ترويسة Host من الطلب) لأن الرابط يُرسل بالبريد للعميل
+    return _trusted_base_url() + url_for("survey_public", token=token)
 
 
 def send_ticket_csat(ticket_id):

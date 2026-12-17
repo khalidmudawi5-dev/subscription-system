@@ -123,6 +123,25 @@ BEGIN
     CREATE INDEX IX_CustomerSurveys_Ticket ON dbo.CustomerSurveys(TicketId) WHERE TicketId IS NOT NULL;
 END;
 """]),
+    ("0009_customer_portal", "بوابة العملاء: روابط دخول لمرة واحدة بالبريد، ومصدر طلب الدعم", ["""
+IF OBJECT_ID('dbo.PortalLoginTokens','U') IS NULL
+BEGIN
+    CREATE TABLE dbo.PortalLoginTokens(
+        Id INT IDENTITY(1,1) PRIMARY KEY,
+        ClientId INT NOT NULL,
+        Email NVARCHAR(320) NOT NULL,
+        TokenHash CHAR(64) NOT NULL,
+        ExpiresAt DATETIME2 NOT NULL,
+        UsedAt DATETIME2 NULL,
+        RequestIp NVARCHAR(64) NULL,
+        CreatedAt DATETIME2 NOT NULL CONSTRAINT DF_PortalLoginTokens_CreatedAt DEFAULT SYSDATETIME(),
+        CONSTRAINT UX_PortalLoginTokens_Hash UNIQUE(TokenHash),
+        CONSTRAINT FK_PortalLoginTokens_Clients FOREIGN KEY(ClientId) REFERENCES dbo.Clients(Id)
+    );
+END;
+IF COL_LENGTH('dbo.SupportTickets','Channel') IS NULL
+    ALTER TABLE dbo.SupportTickets ADD Channel NVARCHAR(40) NULL;
+"""]),
 ]
 
 _TRACKING_TABLE = """

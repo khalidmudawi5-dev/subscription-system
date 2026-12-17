@@ -88,8 +88,8 @@ def invoice_view(row):
     }
 
 
-def _render_invoice(inv, for_pdf):
-    return render_template("invoice_pdf.html", inv=inv, assets=qsvc.pdf_assets(), for_pdf=for_pdf)
+def _render_invoice(inv, for_pdf, portal=False):
+    return render_template("invoice_pdf.html", inv=inv, assets=qsvc.pdf_assets(), for_pdf=for_pdf, portal=portal)
 
 
 @app.get("/invoices/<int:invoice_id>")

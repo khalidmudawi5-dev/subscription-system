@@ -94,7 +94,7 @@ def current_user():
 CSRF_EXEMPT_PATHS = {"/api/v1/rasd-tawajud/subscriptions"}
 
 
-CSRF_EXEMPT_PREFIXES = ("/q/", "/s/")
+CSRF_EXEMPT_PREFIXES = ("/q/", "/s/")  # البوابة (/portal) محمية بـ CSRF مثل باقي النظام
 
 
 CSRF_UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}

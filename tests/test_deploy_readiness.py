@@ -57,6 +57,8 @@ class _Row(dict):
 
 # روابط GET بلا معاملات لا تُرجع صفحة HTML عادية (ملفات/فحوص) أو تحتاج بيانات حقيقية
 _SMOKE_SKIP = {"/logout", "/healthz", "/readyz", "/static/<path:filename>"}
+# صفحات تُفعَّل من الإعدادات: وهي مقفلة ترجع 404 (لها اختباراتها الخاصة وهي مفعّلة)
+_FEATURE_FLAGGED = {"/portal", "/portal/login"}
 
 
 def test_every_get_page_renders_for_admin(app_module):
@@ -78,7 +80,7 @@ def test_every_get_page_renders_for_admin(app_module):
             status = client.get(rule).status_code
         except Exception as exc:  # pragma: no cover - يظهر في رسالة الفشل
             status = f"{type(exc).__name__}: {exc}"
-        if status not in (200, 302):
+        if status not in (200, 302) and not (status == 404 and rule in _FEATURE_FLAGGED):
             failures[rule] = status
     assert not failures, f"صفحات فشلت: {failures}"
 

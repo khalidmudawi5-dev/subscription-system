@@ -136,7 +136,7 @@ SETTINGS_SECTIONS = {
     },
     "modules": {
         "fields": [],
-        "toggles": ["support_module_enabled"],
+        "toggles": ["support_module_enabled", "portal_enabled"],
         "secrets": [],
     },
 }
