@@ -774,6 +774,11 @@ IF COL_LENGTH('dbo.Quotations','ResponseIp') IS NULL
     ALTER TABLE dbo.Quotations ADD ResponseIp NVARCHAR(64) NULL;
 IF COL_LENGTH('dbo.Quotations','ResponseSeen') IS NULL
     ALTER TABLE dbo.Quotations ADD ResponseSeen BIT NOT NULL CONSTRAINT DF_Quotations_ResponseSeen DEFAULT 1;
+-- التحقق الثنائي (TOTP): المفتاح يُحفظ مشفّرًا (ds/secret_box.py)
+IF COL_LENGTH('dbo.Users','TotpSecret') IS NULL
+    ALTER TABLE dbo.Users ADD TotpSecret NVARCHAR(400) NULL;
+IF COL_LENGTH('dbo.Users','TotpEnabled') IS NULL
+    ALTER TABLE dbo.Users ADD TotpEnabled BIT NOT NULL CONSTRAINT DF_Users_TotpEnabled DEFAULT 0;
 -- مسار التجديد: عرض السعر الذي أُنشئ لتجديد اشتراك محدد
 IF COL_LENGTH('dbo.Quotations','RenewalOfSubscriptionId') IS NULL
     ALTER TABLE dbo.Quotations ADD RenewalOfSubscriptionId INT NULL;

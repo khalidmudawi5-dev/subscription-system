@@ -87,6 +87,8 @@ DEFAULT_SETTINGS = {
     # الفواتير: هل مبلغ الدفع الوارد من رصد التواجد شامل الضريبة؟ (1 = نعم، تُستخرج الضريبة منه)
     "invoice_amounts_include_vat": "1",
     # مسار التجديد: إنشاء عرض تجديد (مسودة) تلقائيًا قبل انتهاء اشتراك رصد التواجد بعدد الأيام المحدد
+    # الأمان: إلزام حسابات مدير النظام بالتحقق الثنائي (2FA)
+    "require_2fa_admins": "0",
     "auto_renewal_quotes_enabled": "0",
     "auto_renewal_quotes_days": "30",
     "quote_validity_days": "30",

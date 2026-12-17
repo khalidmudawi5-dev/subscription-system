@@ -566,6 +566,10 @@ body.theme-ds_pro_2026 .login-submit{background:linear-gradient(135deg,#2f5fdb,#
           <svg class="chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
         </summary>
         <div class="user-menu-panel">
+          <a href="{{ url_for('account_security') }}">
+            <svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+            الأمان والتحقق الثنائي
+          </a>
           <a href="{{ url_for('logout') }}">
             <svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>
             تسجيل الخروج

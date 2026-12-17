@@ -73,7 +73,8 @@ def run_odoo_leads_sync_now():
 
 SETTINGS_SECTIONS = {
     "general": {
-        "fields": ["system_name", "organization_name", "support_email", "default_country_code", "page_size", "footer_text"],
+        "fields": ["system_name", "organization_name", "support_email", "default_country_code", "page_size", "footer_text",
+                   "require_2fa_admins"],
         "toggles": [],
         "secrets": [],
     },

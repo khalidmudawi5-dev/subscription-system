@@ -138,8 +138,14 @@ def login_required(fn):
             return redirect(url_for("setup"))
         if not current_user():
             return redirect(url_for("login", next=request.path))
+        if session.get("must_enroll_2fa") and request.endpoint not in TWO_FA_ENROLL_ENDPOINTS:
+            # مدير نظام والتحقق الثنائي إلزامي ولم يفعّله بعد: لا يصل لأي صفحة غير صفحة التفعيل
+            return redirect(url_for("account_security"))
         return fn(*args, **kwargs)
     return wrapped
+
+
+TWO_FA_ENROLL_ENDPOINTS = {"account_security", "logout"}
 
 
 def require_role(min_role):

@@ -11,6 +11,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from db import execute, fetchone
 from notification_service import send_password_reset_email
 from ds.common import _PUBLIC_BASE_CACHE, _cloudflared_url, _tailscale_info
+from ds import secret_box, totp
 from ds.config import APP_PORT, SETUP_TOKEN
 from ds.security import _password_fingerprint, security_log, users_exist
 from ds.settings_store import get_setting
@@ -141,16 +142,79 @@ def login():
         """, (email,))
         if user and check_password_hash(user["password_hash"], password):
             _login_clear(email)
+            totp_enabled, _secret = _user_totp(user["id"])
+            if totp_enabled:
+                # كلمة المرور صحيحة لكن الدخول لا يكتمل قبل رمز التطبيق (الجلسة بدون user_id)
+                session.clear()
+                session["pending_2fa"] = {"uid": user["id"], "email": email, "at": time.time(),
+                                          "next": request.args.get("next") or ""}
+                security_log("LOGIN_2FA_REQUIRED", email)
+                return redirect(url_for("login_2fa"))
             security_log("LOGIN_OK", email)
-            session.clear()
-            session["user_id"] = user["id"]
-            session["pwf"] = _password_fingerprint(user["password_hash"])
-            execute("UPDATE dbo.Users SET LastLogin=SYSDATETIME() WHERE Id=?", (user["id"],))
-            return redirect(_safe_next(request.args.get("next")))
+            return _complete_login(user, request.args.get("next"), totp_enabled=False)
         _login_record_failure(email)
         security_log("LOGIN_FAILED", email)
         flash("البريد أو كلمة المرور غير صحيحة.", "error")
     return render_template("login.html")
+
+
+TWO_FA_PENDING_SECONDS = 300
+
+
+def _user_totp(user_id):
+    """(مفعّل؟، المفتاح) — يرجع (False, None) لو الأعمدة غير موجودة بعد أو حصل خطأ."""
+    try:
+        row = fetchone("SELECT TotpEnabled AS enabled, TotpSecret AS secret FROM dbo.Users WHERE Id=?", (user_id,))
+    except Exception:
+        return False, None
+    if not row or not row.get("enabled"):
+        return False, None
+    secret = secret_box.decrypt(row.get("secret") or "")
+    return (True, secret) if secret else (False, None)
+
+
+def _complete_login(user, next_target, totp_enabled):
+    session.clear()
+    session["user_id"] = user["id"]
+    session["pwf"] = _password_fingerprint(user["password_hash"])
+    execute("UPDATE dbo.Users SET LastLogin=SYSDATETIME() WHERE Id=?", (user["id"],))
+    if not totp_enabled and user.get("role") == "admin" and get_setting("require_2fa_admins") == "1":
+        session["must_enroll_2fa"] = True
+        flash("التحقق الثنائي إلزامي لحسابات مدير النظام. فعّله الآن للمتابعة.", "error")
+        return redirect(url_for("account_security"))
+    return redirect(_safe_next(next_target))
+
+
+@app.route("/login/2fa", methods=["GET", "POST"])
+def login_2fa():
+    pending = session.get("pending_2fa") or {}
+    if not pending or time.time() - float(pending.get("at") or 0) > TWO_FA_PENDING_SECONDS:
+        session.pop("pending_2fa", None)
+        if request.method == "POST" or pending:
+            flash("انتهت مهلة إدخال رمز التحقق. سجّل الدخول من جديد.", "error")
+        return redirect(url_for("login"))
+    email = pending.get("email") or ""
+    lock_key = "2fa:" + email
+    if request.method == "POST":
+        wait = _login_seconds_locked(lock_key)
+        if wait:
+            security_log("LOGIN_2FA_BLOCKED", email, f"wait_seconds={wait}")
+            flash(f"تم إيقاف المحاولة مؤقتاً بسبب رموز خاطئة متكررة. حاول بعد {max(1, wait // 60)} دقيقة.", "error")
+            return render_template("login_2fa.html"), 429
+        user = fetchone("""
+            SELECT Id AS id, Name AS name, Email AS email, PasswordHash AS password_hash,
+                   Role AS role, IsActive AS active
+            FROM dbo.Users WHERE Id=? AND IsActive=1
+        """, (pending.get("uid"),))
+        enabled, secret = _user_totp(pending.get("uid"))
+        if user and enabled and totp.verify(secret, request.form.get("code")):
+            _login_clear(lock_key)
+            security_log("LOGIN_OK", email, "2fa")
+            return _complete_login(user, pending.get("next"), totp_enabled=True)
+        _login_record_failure(lock_key)
+        security_log("LOGIN_2FA_FAILED", email)
+        flash("رمز التحقق غير صحيح.", "error")
+    return render_template("login_2fa.html")
 
 
 @app.get("/logout")
