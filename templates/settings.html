@@ -67,6 +67,7 @@
               <div class="field"><label>رمز الدولة الافتراضي للواتساب</label><input name="default_country_code" value="{{ settings.default_country_code }}" placeholder="966"></div>
               <div class="field"><label>عدد العملاء في الصفحة</label><input type="number" min="10" max="100" name="page_size" value="{{ settings.page_size }}"></div>
               <div class="field"><label>التحقق الثنائي (2FA) لمدراء النظام</label><select name="require_2fa_admins"><option value="0" {% if settings.require_2fa_admins != '1' %}selected{% endif %}>اختياري</option><option value="1" {% if settings.require_2fa_admins == '1' %}selected{% endif %}>إلزامي</option></select><div class="cell-sub">كل مستخدم يفعّله من قائمة الحساب ← الأمان والتحقق الثنائي.</div></div>
+              <div class="field"><label>خروج تلقائي بعد خمول (دقيقة)</label><input type="number" min="0" max="1440" name="session_idle_minutes" value="{{ settings.session_idle_minutes }}"><div class="cell-sub">0 = بدون خروج تلقائي. مثال: 30 لنصف ساعة.</div></div>
             </div>
             <div class="field" style="margin-top:10px"><label>نص سفلي / ملاحظة عامة</label><textarea name="footer_text" placeholder="اختياري">{{ settings.footer_text }}</textarea></div>
           </div>
@@ -264,6 +265,7 @@
           <div class="setting-head"><h3>تكامل رصد التواجد — API الاشتراكات والفوترة</h3><p>يستقبل DS اشتراكات موقع رصد التواجد (جديدة وتجديدات) تلقائيًا مع إصدار فاتورة لكل عملية دفع.</p></div>
           <div class="setting-body">
             <div class="toggle-row"><div class="toggle-copy"><b>تفعيل استقبال الاشتراكات عبر API</b><span>عند التفعيل يقبل DS طلبات الاشتراك/التجديد الواردة من موقع رصد التواجد وينشئ العميل والفاتورة تلقائيًا.</span></div><label class="toggle"><input type="checkbox" name="webhook_api_enabled" value="1" {% if settings.webhook_api_enabled=='1' %}checked{% endif %}><span class="toggle-slider"></span></label></div>
+            <div class="toggle-row"><div class="toggle-copy"><b>إلزام توقيع HMAC لكل طلب</b><span>يرفض أي طلب بدون توقيع صحيح — يحمي من تعديل البيانات ومن إعادة إرسال طلب قديم. فعّله بعد ما يضيف موقع رصد التواجد التوقيع.</span></div><label class="toggle"><input type="checkbox" name="webhook_require_signature" value="1" {% if settings.webhook_require_signature=='1' %}checked{% endif %}><span class="toggle-slider"></span></label></div>
             <div class="setting-row" style="margin-top:10px">
               <div class="field">
                 <label>مفتاح API (X-API-Key)</label>
@@ -280,6 +282,8 @@
               نقطة الاتصال (Endpoint): <code dir="ltr">POST /api/v1/rasd-tawajud/subscriptions</code> مع ترويسة <code dir="ltr">X-API-Key</code>.
               بيانات JSON المطلوبة: <code dir="ltr">company_name, email, mobile, start_date, end_date, employee_count, amount, currency, payment_reference</code>.
               إذا كان للعميل اشتراك سابق بنفس النظام يتم تحديثه (تجديد) بدل رفضه كتكرار، ويُنشأ سجل فاتورة في كل مرة.
+              <br><b>التوقيع:</b> ترويسة <code dir="ltr">X-DS-Timestamp</code> (Unix seconds) و <code dir="ltr">X-DS-Signature</code> =
+              <code dir="ltr">hex(HMAC_SHA256(API_KEY, timestamp + "." + raw_body))</code> — صالح 5 دقائق.
             </div>
           </div>
         </div>

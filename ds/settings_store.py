@@ -68,6 +68,8 @@ DEFAULT_SETTINGS = {
     "whatsapp_graph_version": "v23.0",
     "webhook_api_enabled": "0",
     "webhook_api_key": "",
+    # توقيع HMAC إلزامي لطلبات الـ Webhook (X-DS-Timestamp + X-DS-Signature)
+    "webhook_require_signature": "0",
     "support_module_enabled": "0",
     # عروض الأسعار — بيانات الشركة والحساب البنكي والقيم الافتراضية (قابلة للتعديل من الإعدادات)
     "quote_company_name": "شركة عالم النظم والبرامج",
@@ -89,6 +91,8 @@ DEFAULT_SETTINGS = {
     # مسار التجديد: إنشاء عرض تجديد (مسودة) تلقائيًا قبل انتهاء اشتراك رصد التواجد بعدد الأيام المحدد
     # الأمان: إلزام حسابات مدير النظام بالتحقق الثنائي (2FA)
     "require_2fa_admins": "0",
+    # خروج تلقائي بعد عدد دقائق بدون نشاط (0 = بدون حد). الافتراضي 8 ساعات = يوم عمل.
+    "session_idle_minutes": "480",
     "auto_renewal_quotes_enabled": "0",
     "auto_renewal_quotes_days": "30",
     "quote_validity_days": "30",

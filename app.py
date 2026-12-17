@@ -11,7 +11,9 @@ from flask import flash, redirect, render_template, request, url_for
 from db import DB_NAME, SQL_SERVER, initialize_all
 from ds.config import APP_PORT, APP_VERSION, LOCAL_DESKTOP
 from ds.rbac import MODULES, MODULE_ACTIONS, ROLE_LABELS, _ensure_rbac_seeded, has_permission
-from ds.security import _csrf_protect, _log_unhandled_error, _security_headers, current_user, inject_csrf
+from ds.security import (
+    _csrf_protect, _log_unhandled_error, _security_headers, _session_idle_timeout, current_user, inject_csrf,
+)
 from ds.settings_store import support_module_enabled, system_settings
 from ds.utils import ar_date_filter
 from ds.web import app
@@ -24,6 +26,7 @@ ROUTE_MODULES = _routes.ALL  # استيراد ds.routes يسجّل روابط ك
 app.register_error_handler(Exception, _log_unhandled_error)
 app.after_request(_security_headers)
 app.context_processor(inject_csrf)
+app.before_request(_session_idle_timeout)
 app.before_request(_csrf_protect)
 app.before_request(_ensure_rbac_seeded)
 app.add_template_filter(ar_date_filter, "ar_date")

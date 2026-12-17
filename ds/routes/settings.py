@@ -74,7 +74,7 @@ def run_odoo_leads_sync_now():
 SETTINGS_SECTIONS = {
     "general": {
         "fields": ["system_name", "organization_name", "support_email", "default_country_code", "page_size", "footer_text",
-                   "require_2fa_admins"],
+                   "require_2fa_admins", "session_idle_minutes"],
         "toggles": [],
         "secrets": [],
     },
@@ -107,7 +107,7 @@ SETTINGS_SECTIONS = {
     },
     "webhook": {
         "fields": [],
-        "toggles": ["webhook_api_enabled"],
+        "toggles": ["webhook_api_enabled", "webhook_require_signature"],
         "secrets": [],
     },
     "export": {
@@ -141,6 +141,7 @@ SETTINGS_NUMERIC_RANGES = {
     "auto_reminder_hour": (0, 23), "smtp_port": (1, 65535),
     "odoo_leads_sync_interval_minutes": (5, 1440),
     "quote_vat_rate": (0, 100), "quote_validity_days": (1, 365), "auto_renewal_quotes_days": (1, 180),
+    "session_idle_minutes": (0, 1440),
 }
 
 
