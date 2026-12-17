@@ -48,6 +48,9 @@ _TICKET_COLUMNS = """t.Id AS id,t.ClientId AS client_id,t.Subject AS subject,t.P
                CONVERT(varchar(16), t.OpenedAt, 120) AS opened_at,CONVERT(varchar(16), t.ClosedAt, 120) AS closed_at,
                t.OpenedAt AS opened_dt,t.ClosedAt AS closed_dt,t.FirstResponseAt AS first_response_at,
                t.ResponseDueAt AS response_due_at,t.ResolveDueAt AS resolve_due_at,
+               (SELECT TOP 1 cs.Score FROM dbo.CustomerSurveys cs WHERE cs.TicketId=t.Id AND cs.Kind=N'csat'
+                ORDER BY cs.Id DESC) AS csat_score,
+               (SELECT COUNT(*) FROM dbo.CustomerSurveys cs WHERE cs.TicketId=t.Id AND cs.Kind=N'csat') AS csat_sent,
                c.CompanyName AS company_name"""
 
 SLA_PERIODS = (7, 30, 90)
@@ -154,9 +157,18 @@ def ticket_close(ticket_id):
         SET Status=N'مغلق',ClosedAt=SYSDATETIME(),FirstResponseAt=COALESCE(FirstResponseAt,SYSDATETIME())
         WHERE Id=?
     """, (ticket_id,))
+    message, category = "تم إغلاق الطلب.", "success"
+    if get_setting("csat_auto_send", "0") == "1":
+        from ds.routes.surveys import send_ticket_csat
+        try:
+            ok, info = send_ticket_csat(ticket_id)
+        except Exception as exc:
+            ok, info = False, f"تعذر إرسال الاستبيان: {type(exc).__name__}: {exc}"
+        message += " " + (info if ok else f"({info})")
+        category = "success" if ok else "info"
     if request.headers.get("X-Requested-With") == "XMLHttpRequest":
-        return _support_fragment_response("تم إغلاق الطلب.", "success")
-    flash("تم إغلاق الطلب.", "success")
+        return _support_fragment_response(message, category)
+    flash(message, category)
     return redirect(url_for("support"))
 
 

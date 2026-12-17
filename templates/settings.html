@@ -188,6 +188,13 @@
             <div class="toggle-row"><div class="toggle-copy"><b>ملخص لفريق الدعم</b><span>رسالة واحدة لبريد الدعم (الإعدادات العامة) بالعملاء الذين أُرسل لهم التذكير.</span></div><label class="toggle"><input type="checkbox" name="support_reminder_notify_team" value="1" {% if settings.support_reminder_notify_team=='1' %}checked{% endif %}><span class="toggle-slider"></span></label></div>
           </div>
         </div>
+        <div class="setting-card">
+          <div class="setting-head"><h3>رضا العملاء (CSAT / NPS)</h3><p>رابط استبيان قصير يفتحه العميل بدون تسجيل دخول. النتائج في صفحة «رضا العملاء».</p></div>
+          <div class="setting-body">
+            <div class="toggle-row"><div class="toggle-copy"><b>إرسال استبيان CSAT تلقائيًا عند إغلاق طلب الدعم</b><span>يُرسل لبريد العميل. يمكن دائمًا الإرسال يدويًا من زر «استبيان رضا» بجانب الطلب المغلق.</span></div><label class="toggle"><input type="checkbox" name="csat_auto_send" value="1" {% if settings.csat_auto_send=='1' %}checked{% endif %}><span class="toggle-slider"></span></label></div>
+            <div class="field"><label>صلاحية رابط الاستبيان (يوم)</label><input type="number" min="1" max="365" name="survey_valid_days" value="{{ settings.survey_valid_days }}"></div>
+          </div>
+        </div>
         <div class="settings-actions"><button class="btn btn-primary" type="submit">حفظ هذا القسم</button></div>
       </form>
     </section>

@@ -99,6 +99,30 @@ BEGIN
     CREATE INDEX IX_SupportReminderLog_Contract ON dbo.SupportReminderLog(ContractId,CreatedAt DESC);
 END;
 """]),
+    ("0008_customer_surveys", "قياس رضا العملاء: استبيانات CSAT بعد الدعم و NPS", ["""
+IF OBJECT_ID('dbo.CustomerSurveys','U') IS NULL
+BEGIN
+    CREATE TABLE dbo.CustomerSurveys(
+        Id INT IDENTITY(1,1) PRIMARY KEY,
+        Token NVARCHAR(64) NOT NULL,
+        Kind NVARCHAR(10) NOT NULL,
+        ClientId INT NOT NULL,
+        TicketId INT NULL,
+        Recipient NVARCHAR(320) NULL,
+        Score INT NULL,
+        Comment NVARCHAR(1000) NULL,
+        SentAt DATETIME2 NULL,
+        RespondedAt DATETIME2 NULL,
+        CreatedBy INT NULL,
+        CreatedAt DATETIME2 NOT NULL CONSTRAINT DF_CustomerSurveys_CreatedAt DEFAULT SYSDATETIME(),
+        CONSTRAINT UX_CustomerSurveys_Token UNIQUE(Token),
+        CONSTRAINT FK_CustomerSurveys_Clients FOREIGN KEY(ClientId) REFERENCES dbo.Clients(Id),
+        CONSTRAINT FK_CustomerSurveys_Tickets FOREIGN KEY(TicketId) REFERENCES dbo.SupportTickets(Id)
+    );
+    CREATE INDEX IX_CustomerSurveys_SentAt ON dbo.CustomerSurveys(SentAt DESC) INCLUDE(Kind,Score);
+    CREATE INDEX IX_CustomerSurveys_Ticket ON dbo.CustomerSurveys(TicketId) WHERE TicketId IS NOT NULL;
+END;
+"""]),
 ]
 
 _TRACKING_TABLE = """

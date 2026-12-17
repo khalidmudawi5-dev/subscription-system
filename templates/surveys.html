@@ -1,0 +1,47 @@
+{% extends "base.html" %}{% block title %}رضا العملاء{% endblock %}{% block content %}
+<style>
+.sv-cards{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
+.sv-cards .value small{font-size:13px;color:var(--muted);font-weight:700}
+.sv-dist{display:grid;gap:6px;max-width:520px}
+.sv-dist div{display:grid;grid-template-columns:40px 1fr 40px;gap:8px;align-items:center;font-size:12px}
+.sv-dist i{display:block;height:10px;border-radius:6px;background:var(--green-600);min-width:2px}
+.sv-nps{display:flex;gap:8px;flex-wrap:wrap}
+.sv-nps span{padding:6px 10px;border-radius:10px;font-size:12px;font-weight:700}
+.sv-score{display:inline-grid;place-items:center;min-width:30px;height:26px;border-radius:8px;font-weight:800;font-size:12px}
+.sv-good{background:#e7f6ec;color:#1f7a45}.sv-mid{background:#fdf6e3;color:#8a6a10}.sv-bad{background:#fdecec;color:#b53a40}
+</style>
+<div class="topbar">
+  <div><h1>رضا العملاء</h1><p>CSAT بعد إغلاق طلبات الدعم، و NPS لاحتمال التوصية. الاستبيانات تُرسل من صفحة الدعم الفني وملف العميل.</p></div>
+  <div class="actions">{% for d in periods %}<a class="btn btn-sm {{ 'btn-primary' if d==days else 'btn-light' }}" href="{{ url_for('surveys_report', days=d) }}">{{ d }} يوم</a>{% endfor %}</div>
+</div>
+{% set c = summary.csat %}{% set n = summary.nps %}
+<div class="cards sv-cards">
+  <div class="card"><div class="label">متوسط CSAT</div><div class="value">{{ c.avg if c.avg is not none else '—' }}{% if c.avg is not none %}<small> من 5</small>{% endif %}</div><div class="hint">{{ c.answered }} تقييم من {{ c.sent }} استبيان</div></div>
+  <div class="card"><div class="label">نسبة الراضين (4 أو 5)</div><div class="value">{{ c.satisfied_pct if c.satisfied_pct is not none else '—' }}{% if c.satisfied_pct is not none %}<small>%</small>{% endif %}</div><div class="hint">معدل الاستجابة {{ c.response_rate if c.response_rate is not none else '—' }}%</div></div>
+  <div class="card gold"><div class="label">مؤشر NPS</div><div class="value" style="direction:ltr;unicode-bidi:isolate">{{ ('%+d'|format(n.score)) if n.score is not none else '—' }}</div><div class="hint">من −100 إلى +100 • {{ n.answered }} إجابة</div></div>
+  <div class="card"><div class="label">معدل استجابة NPS</div><div class="value">{{ n.response_rate if n.response_rate is not none else '—' }}{% if n.response_rate is not none %}<small>%</small>{% endif %}</div><div class="hint">{{ n.sent }} استبيان مرسل</div></div>
+</div>
+<div class="grid2">
+  <div class="panel"><div class="panel-header"><div><h2>توزيع تقييمات CSAT</h2><p>عدد التقييمات لكل درجة.</p></div></div><div class="panel-body">
+    {% set mx = [c.distribution.values()|max, 1]|max %}
+    <div class="sv-dist">{% for k in [5,4,3,2,1] %}<div><b>{{ k }} ★</b><i style="width:{{ (100 * c.distribution[k] / mx)|round|int }}%"></i><span>{{ c.distribution[k] }}</span></div>{% endfor %}</div>
+  </div></div>
+  <div class="panel"><div class="panel-header"><div><h2>تصنيف NPS</h2><p>مروّجون 9–10، محايدون 7–8، منتقدون 0–6.</p></div></div><div class="panel-body">
+    <div class="sv-nps"><span class="sv-good">مروّجون: {{ n.promoters }}</span><span class="sv-mid">محايدون: {{ n.passives }}</span><span class="sv-bad">منتقدون: {{ n.detractors }}</span></div>
+  </div></div>
+</div>
+<div class="panel">
+  <div class="panel-header"><div><h2>آخر الإجابات</h2><p>التقييمات المنخفضة تستحق تواصلًا سريعًا مع العميل.</p></div><span class="badge active">{{ responses|length }}</span></div>
+  <div class="table-wrap"><table class="table"><thead><tr><th>العميل</th><th>النوع</th><th>التقييم</th><th>الملاحظة</th><th>طلب الدعم</th><th>التاريخ</th></tr></thead><tbody>
+  {% for r in responses %}
+    {% set good = (r.kind=='csat' and r.score>=4) or (r.kind=='nps' and r.score>=9) %}
+    {% set bad = (r.kind=='csat' and r.score<=2) or (r.kind=='nps' and r.score<=6) %}
+    <tr><td class="cell-main"><a href="{{ url_for('client_details', client_id=r.client_id) }}">{{ r.company_name }}</a></td>
+      <td>{{ 'CSAT' if r.kind=='csat' else 'NPS' }}</td>
+      <td><span class="sv-score {{ 'sv-good' if good else ('sv-bad' if bad else 'sv-mid') }}">{{ r.score }}{{ '/5' if r.kind=='csat' else '/10' }}</span></td>
+      <td>{{ r.comment or '—' }}</td><td>{{ r.ticket_subject or '—' }}{% if r.ticket_owner %}<div class="cell-sub">{{ r.ticket_owner }}</div>{% endif %}</td>
+      <td class="nowrap">{{ r.responded_at|ar_date }}</td></tr>
+  {% else %}<tr><td colspan="6"><div class="empty-state">لا توجد إجابات خلال هذه الفترة.</div></td></tr>{% endfor %}
+  </tbody></table></div>
+</div>
+{% endblock %}

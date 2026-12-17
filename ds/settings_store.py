@@ -111,6 +111,9 @@ DEFAULT_SETTINGS = {
     "support_reminder_email": "1",
     "support_reminder_whatsapp": "0",
     "support_reminder_notify_team": "1",
+    # رضا العملاء: إرسال استبيان CSAT تلقائيًا عند إغلاق طلب الدعم، ومدة صلاحية رابط الاستبيان
+    "csat_auto_send": "0",
+    "survey_valid_days": "30",
     "quote_validity_days": "30",
     "quote_public_base_url": "",
     # رسالة البريد: عناوين تُضاف نسخة (CC) لكل عرض سعر، وتوقيع أسفل القالب (كل سطر = سطر)

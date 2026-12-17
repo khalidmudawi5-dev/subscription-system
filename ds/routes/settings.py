@@ -87,10 +87,10 @@ SETTINGS_SECTIONS = {
         "fields": ["reminder_days", "support_reminder_days",
                    "sla_response_critical", "sla_response_high", "sla_response_medium", "sla_response_low",
                    "sla_resolve_critical", "sla_resolve_high", "sla_resolve_medium", "sla_resolve_low",
-                   "sla_alert_email", "support_reminder_stages"],
+                   "sla_alert_email", "support_reminder_stages", "survey_valid_days"],
         "toggles": ["whatsapp_enabled", "email_enabled", "sla_alerts_enabled",
                     "support_auto_reminders_enabled", "support_reminder_email", "support_reminder_whatsapp",
-                    "support_reminder_notify_team"],
+                    "support_reminder_notify_team", "csat_auto_send"],
         "secrets": [],
     },
     "auto_reminders": {
@@ -148,6 +148,7 @@ SETTINGS_NUMERIC_RANGES = {
     "odoo_leads_sync_interval_minutes": (5, 1440),
     "quote_vat_rate": (0, 100), "quote_validity_days": (1, 365), "auto_renewal_quotes_days": (1, 180),
     "session_idle_minutes": (0, 1440),
+    "survey_valid_days": (1, 365),
     **{f"sla_{metric}_{level}": (1, 2160) for metric in ("response", "resolve")
        for level in ("critical", "high", "medium", "low")},
 }

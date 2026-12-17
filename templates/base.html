@@ -517,6 +517,10 @@ body.theme-ds_pro_2026 .login-submit{background:linear-gradient(135deg,#2f5fdb,#
         <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M12 2v20"/><path d="M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg></span>
         <span class="nav-label"><span class="nav-title">الإيرادات</span><span class="nav-desc">MRR والتجديدات والمحصّل</span></span>
       </a>
+      <a href="{{ url_for('surveys_report') }}" class="{% if request.path.startswith('/surveys') %}active{% endif %}">
+        <span class="nav-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><path d="M9 9h.01"/><path d="M15 9h.01"/></svg></span>
+        <span class="nav-label"><span class="nav-title">رضا العملاء</span><span class="nav-desc">CSAT و NPS</span></span>
+      </a>
       {% endif %}
       {% if can('users.view') %}
       <a href="{{ url_for('users') }}" class="{% if request.path.startswith('/users') %}active{% endif %}">
