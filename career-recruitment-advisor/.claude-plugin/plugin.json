@@ -1,0 +1,10 @@
+{
+  "name": "career-recruitment-advisor",
+  "displayName": "Career & Recruitment Advisor",
+  "version": "1.0.0",
+  "description": "A complete career and recruitment office for the Saudi market: LinkedIn audit, career and HR advice, recruiter-side evaluation and interview prep, tailored CVs and applications, verified vacancy and market research, application pipeline management, and product-management positioning, coordinated by a Career Command Center.",
+  "author": {
+    "name": "Khalid Mohammed Mudawi"
+  },
+  "keywords": ["career", "recruitment", "linkedin", "cv", "interview", "saudi-arabia", "erp", "odoo"]
+}
