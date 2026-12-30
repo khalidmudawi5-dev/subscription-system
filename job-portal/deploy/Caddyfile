@@ -1,0 +1,4 @@
+# HTTPS تلقائي. غيّر النطاق، واجعل PORTAL_HTTPS=1 و PORTAL_BEHIND_PROXY=1 في .env
+jobs.example.com {
+	reverse_proxy 127.0.0.1:8090
+}

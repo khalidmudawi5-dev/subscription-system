@@ -1,0 +1,4 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>{{ title }}</title><style>{{ fonts|safe }}
+@page { size: A4 landscape; margin: 12mm; } body { font: 9pt/1.6 Almarai, sans-serif; color: #15241d; margin: 0; } h1 { font-size: 16pt; color: #0e4d3a; margin: 0; } p { color: #54655c; margin: 0 0 4mm; }
+table { width: 100%; border-collapse: collapse; } thead { display: table-header-group; } th { background: #0e4d3a; color: #fff; text-align: right; } th, td { padding: 1.8mm; border-bottom: .3pt solid #d3ded8; vertical-align: top; overflow-wrap: anywhere; } tr { break-inside: avoid; }</style></head>
+<body><h1>{{ title }}</h1><p>{{ rows|length }} سجل، {{ stamp }}</p><table><thead><tr>{% for _k, n in columns %}<th>{{ n }}</th>{% endfor %}</tr></thead>{% for r in rows %}<tr>{% for k, _n in columns %}<td dir="auto">{{ (r[k] if r[k] is not none else '')|string|truncate(220) }}</td>{% endfor %}</tr>{% endfor %}</table></body></html>

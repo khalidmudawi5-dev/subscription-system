@@ -1,0 +1,33 @@
+# قبل التشغيل: cp .env.example .env && mkdir -p data
+x-app: &app
+  build: .
+  image: job-portal
+  restart: unless-stopped
+  user: "${PUID:-1000}:${PGID:-1000}"
+  volumes:
+    - ./data:/app/data
+    - ./.env:/app/.env
+  logging:
+    options: { max-size: 5m, max-file: "3" }
+
+services:
+  web:
+    <<: *app
+    environment: { PORTAL_HOST: 0.0.0.0, PORTAL_PORT: "8090" }
+    ports: ["127.0.0.1:8090:8090"]      # محلي فقط؛ للنشر استخدم HTTPS أمامه
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8090/health', timeout=5)"]
+      interval: 60s
+  worker:
+    <<: *app
+    command: python worker.py
+    stop_grace_period: 60s
+  # ترجمة مجانية محلية: docker compose --profile translate up -d
+  libretranslate:
+    image: libretranslate/libretranslate
+    profiles: [translate]
+    restart: unless-stopped
+    environment: { LT_LOAD_ONLY: "en,ar", LT_DISABLE_WEB_UI: "true" }
+    volumes: ["lt-models:/home/libretranslate/.local"]
+volumes:
+  lt-models:

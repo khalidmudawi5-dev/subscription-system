@@ -1,0 +1,24 @@
+name: job-portal
+
+on:
+  push:
+    paths: ["job-portal/**", ".github/workflows/job-portal.yml"]
+  pull_request:
+    paths: ["job-portal/**"]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: job-portal
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt -r requirements-dev.txt pyflakes==3.2.0
+      - run: python -m pyflakes *.py portal tests
+      - run: python -m pytest -q
+        env:
+          BROWSER_NO_SANDBOX: "1"

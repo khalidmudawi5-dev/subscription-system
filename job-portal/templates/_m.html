@@ -1,0 +1,11 @@
+{% macro csrf() %}<input type="hidden" name="csrf" value="{{ csrf_token() }}">{% endmacro %}
+{% macro call(score, verdict) %}<div class="call {{ 'no' if verdict != 'apply' else 'strong' if score >= 80 }}"><span>{{ 'قدم' if verdict == 'apply' else 'لا تقدم' }}</span><b>{{ score }}%</b></div>{% endmacro %}
+{% macro joblist(rows) %}<ul class="jobs">{% for j in rows %}<li>{{ call(j.score, j.verdict) }}
+<div class="body"><h3><a href="{{ url_for('job_view', job_id=j.id) }}"><bdi>{{ j.title }}</bdi></a></h3>
+<p><bdi>{{ j.company }}</bdi>، {{ j.city or 'السعودية' }}. <span class="muted small">{{ {'alert': 'وصل التنبيه', 'updated': 'حُدّث الإعلان'}.get(j.posted_basis, 'نُشرت') }} {{ j.posted_at|ago }}، عبر {{ j.source }}</span></p>
+<p class="why">{{ (j.analysis|fromjson).reason }}</p>
+{% if (j.analysis|fromjson).warning %}<p><span class="tag gold">{{ (j.analysis|fromjson).warning }}</span></p>{% endif %}</div>
+<div class="side-act"><a class="btn" href="{{ url_for('job_view', job_id=j.id) }}">افتح الوظيفة</a></div></li>{% endfor %}</ul>{% endmacro %}
+{% macro delete(kind, id, question, label='حذف') %}<form method="post" action="{{ url_for('delete', kind=kind, row_id=id) }}" data-confirm="{{ question }}">{{ csrf() }}<button class="danger">{{ label }}</button></form>{% endmacro %}
+{% macro area(name, label, value, rows=5, cls='') %}<label>{{ label }}<textarea name="{{ name }}" rows="{{ rows }}" class="{{ cls }}">{{ value }}</textarea></label>{% endmacro %}
+{% macro field(name, label, value='', type='text', cls='', extra='') %}<label>{{ label }}<input name="{{ name }}" type="{{ type }}" value="{{ value }}" class="{{ cls }}" {{ extra|safe }}></label>{% endmacro %}

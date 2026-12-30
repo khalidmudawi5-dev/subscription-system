@@ -1,0 +1,64 @@
+{
+  "profile": {
+    "name_ar": "خالد محمد مضوي عثمان",
+    "name_en": "Khalid Mohammed Mudawi Osman",
+    "short_name": "خالد عثمان",
+    "headline_ar": "مدير مشاريع ERP وتحول رقمي | PMP® & Odoo 18 Certified",
+    "headline_en": "ERP & Digital Transformation Project Manager | PMP® & Odoo 18 Certified",
+    "city_ar": "الرياض، السعودية",
+    "city_en": "Riyadh, Saudi Arabia",
+    "phones": ["0563034299", "0553690630"],
+    "email": "khalidmudawi5@gmail.com",
+    "linkedin": "",
+    "years": 10,
+    "summary_ar": "",
+    "summary_en": "",
+    "experience": [
+      {
+        "company": "World of systems and software",
+        "title_ar": "مدير مشاريع",
+        "title_en": "Project Manager",
+        "start": "",
+        "end": "",
+        "current": true,
+        "bullets_ar": [],
+        "bullets_en": []
+      }
+    ],
+    "education": [],
+    "languages": []
+  },
+  "facts": [
+    {"kind": "cert", "ar": "شهادة محترف إدارة المشاريع PMP®", "en": "Project Management Professional (PMP®)", "tags": ["pmp", "pm"], "confirmed": true, "origin": "أدخلها خالد"},
+    {"kind": "cert", "ar": "شهادة Odoo 18 Certified", "en": "Odoo 18 Certified", "tags": ["odoo", "erp"], "confirmed": true, "origin": "أدخلها خالد"},
+    {"kind": "experience", "ar": "إدارة مشاريع أنظمة ERP وOdoo ضمن خبرة تتجاوز 10 سنوات في السوق السعودي.", "en": "Manage ERP and Odoo projects, drawing on more than 10 years of experience in the Saudi market.", "tags": ["erp", "odoo", "pm"], "confirmed": true, "origin": "أدخلها خالد"},
+    {"kind": "experience", "ar": "العمل على مبادرات التحول الرقمي وربط احتياج الأعمال بالحلول التقنية.", "en": "Work on digital transformation initiatives, connecting business needs with technology solutions.", "tags": ["dx", "erp"], "confirmed": true, "origin": "أدخلها خالد"},
+    {"kind": "experience", "ar": "إدارة نجاح العملاء ومتابعة استفادتهم من الأنظمة.", "en": "Manage customer success and follow up on how clients benefit from their systems.", "tags": ["cs"], "confirmed": true, "origin": "أدخلها خالد"},
+    {"kind": "experience", "ar": "تقديم الدعم الفني لمستخدمي الأنظمة ومتابعة معالجة طلباتهم.", "en": "Provide technical support to system users and follow their requests through to resolution.", "tags": ["support", "delivery"], "confirmed": true, "origin": "أدخلها خالد"},
+    {"kind": "experience", "ar": "تشغيل المنتجات التقنية ومتابعة أعمالها اليومية.", "en": "Run product operations for technology products and oversee day-to-day activity.", "tags": ["product_ops", "delivery"], "confirmed": true, "origin": "أدخلها خالد"},
+    {"kind": "experience", "ar": "المشاركة في مبيعات الحلول التقنية وشرح قيمتها للعملاء.", "en": "Contribute to technology solution sales and explain solution value to clients.", "tags": ["sales", "cs"], "confirmed": true, "origin": "أدخلها خالد"},
+    {"kind": "achievement", "ar": "إدارة أربعة مشاريع ERP.", "en": "Managed four ERP projects.", "tags": ["erp", "odoo", "pm"], "confirmed": false, "origin": "ملف مهني سابق — راجعه"},
+    {"kind": "achievement", "ar": "العمل مع 25 غرفة تجارية سعودية ودعمها.", "en": "Worked with and supported 25 Saudi chambers of commerce.", "tags": ["cs", "support", "delivery", "stakeholders"], "confirmed": false, "origin": "ملف مهني سابق — راجعه"},
+    {"kind": "achievement", "ar": "إدارة العلاقة مع أكثر من 30 عميلًا.", "en": "Handled more than 30 customers.", "tags": ["cs", "sales", "stakeholders"], "confirmed": false, "origin": "ملف مهني سابق — راجعه"},
+    {"kind": "experience", "ar": "تشغيل منتج «رصد» للحضور والموارد البشرية: استفسارات العملاء والحملات والتجديدات ومعالجة مشكلات الحسابات والدفع.", "en": "Run operations for the Rasd attendance and HR product: customer inquiries, campaigns, renewals, and account and payment issues.", "tags": ["product_ops", "cs", "support", "hr"], "confirmed": false, "origin": "ملف مهني سابق — راجعه"},
+    {"kind": "experience", "ar": "جمع المتطلبات وتحليلها مع أصحاب المصلحة وتحسين إجراءات العمل.", "en": "Gather and analyse requirements with stakeholders and improve business processes.", "tags": ["requirements", "stakeholders", "pm", "dx"], "confirmed": false, "origin": "ملف مهني سابق — راجعه"},
+    {"kind": "experience", "ar": "متابعة نسخ SQL Server المتماثل والنسخ الاحتياطي اليومي لبيانات 25 غرفة إلى OCI وخوادم IIS.", "en": "Oversee SQL Server replication, daily backups for 25 chambers to OCI, and IIS servers.", "tags": ["sql", "support", "delivery", "cloud"], "confirmed": false, "origin": "ملف مهني سابق — راجعه"},
+    {"kind": "skill", "ar": "Microsoft Project", "en": "Microsoft Project", "tags": ["msproject", "pm", "pmo"], "confirmed": false, "origin": "ملف مهني سابق — راجعه"},
+    {"kind": "skill", "ar": "Power BI", "en": "Power BI", "tags": ["powerbi", "reporting"], "confirmed": false, "origin": "ملف مهني سابق — راجعه"},
+    {"kind": "skill", "ar": "Microsoft SQL Server", "en": "Microsoft SQL Server", "tags": ["sql"], "confirmed": false, "origin": "ملف مهني سابق — راجعه"},
+    {"kind": "training", "ar": "إكمال تدريب PMI-ACP (تدريب، وليس شهادة)", "en": "Completed PMI-ACP training (training only, not a certification)", "tags": ["agile"], "confirmed": false, "origin": "ملف مهني سابق — راجعه"},
+    {"kind": "training", "ar": "إكمال تدريب PL-300 لتحليل البيانات (تدريب، وليس شهادة)", "en": "Completed PL-300 data analysis training (training only, not a certification)", "tags": ["powerbi", "reporting"], "confirmed": false, "origin": "ملف مهني سابق — راجعه"}
+  ],
+  "sources": [
+    {"kind": "mail", "name": "تنبيهات البريد: LinkedIn وIndeed وBayt وTanqeeb وGulfTalent", "target": ""},
+    {"kind": "jsearch", "name": "JSearch (مجمّع Google for Jobs)", "target": ""},
+    {"kind": "jooble", "name": "Jooble", "target": ""},
+    {"kind": "workable", "name": "Lucidya", "target": "lucidya"}
+  ],
+  "settings": {
+    "queries": "ERP Project Manager\nOdoo Project Manager\nIT Project Manager\nDigital Transformation Manager\nCustomer Success Manager\nTechnical Support Manager\nService Delivery Manager\nPMO Manager\nمدير مشاريع تقنية المعلومات\nمدير التحول الرقمي",
+    "company_policy": "job",
+    "strong_score": "80",
+    "min_score": "45"
+  }
+}

@@ -1,0 +1,5 @@
+{% import '_m.html' as m with context %}<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>تسجيل الدخول | بوابة التوظيف</title><link rel="stylesheet" href="{{ url_for('static', filename='portal.css', v=version) }}"><link rel="icon" href="{{ url_for('static', filename='icon.svg') }}"></head>
+<body><div class="login"><aside><h1>بوابة التوظيف</h1><p>وظائف حديثة بروابط مؤكدة، وسيرة لكل وظيفة، وسجل واحد يمنع التقديم مرتين.</p></aside>
+{% if setup %}<div class="setup"><h2>حدد كلمة المرور أولًا</h2><p>افتح نافذة الأوامر في مجلد البوابة وشغّل:</p><p class="ltr"><code>python manage.py set-password</code></p><p>ثم أعد تشغيل البوابة وحدّث هذه الصفحة.</p></div>
+{% else %}<form method="post">{{ m.csrf() }}<h2>تسجيل الدخول</h2>{% for kind, text in get_flashed_messages(with_categories=true) %}<div class="flash {{ kind }}" role="alert">{{ text }}</div>{% endfor %}
+<label>كلمة المرور<input type="password" name="password" autocomplete="current-password" required autofocus></label><button class="main">دخول</button></form>{% endif %}</div></body></html>

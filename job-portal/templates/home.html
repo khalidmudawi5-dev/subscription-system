@@ -1,0 +1,14 @@
+{% extends 'base.html' %}{% block title %}الرئيسية{% endblock %}{% block main %}
+<div class="top"><div><h1>{{ 'لديك ' ~ plural(top|length, 'وظيفة واحدة', 'وظيفتان', 'وظائف', 'وظيفة') ~ ' للتقديم' if top else 'لا توجد وظيفة جاهزة للتقديم الآن' }}</h1>
+<p>{% if run %}آخر بحث {{ run.started_at|ago }}: {{ RUN_STATUS[run.status] }}، أُضيف {{ run.added }} من {{ run.found }}.{% else %}لم يبدأ البحث المجدول بعد.{% endif %}{% if next_run and worker_ok %} البحث القادم {{ next_run|local('%H:%M') }}.{% endif %}</p></div>
+<a class="btn main" href="{{ url_for('job_new') }}">أضف وظيفة</a></div>
+{% if todo.facts or todo.resume or todo.source or todo.history or not worker_ok %}<section class="panel"><h2>أكمل الإعداد</h2><ul>
+{% if not worker_ok %}<li>خدمة البحث متوقفة. شغّل <code>worker.py</code> حسب دليل التشغيل.</li>{% endif %}
+{% if todo.history %}<li><a href="{{ url_for('application_list') }}#import">استورد سجل تقديماتك السابق</a> حتى لا تظهر وظيفة قدمت عليها.</li>{% endif %}
+{% if todo.resume %}<li><a href="{{ url_for('cv_list') }}">ارفع سيرتك الأساسية</a> لاستخراج بياناتها.</li>{% endif %}
+{% if todo.facts %}<li><a href="{{ url_for('profile') }}#facts">راجع {{ plural(todo.facts, 'حقيقة واحدة', 'حقيقتين', 'حقائق', 'حقيقة') }} غير مؤكدة</a>. لا تدخل أي سيرة قبل تأكيدك.</li>{% endif %}
+{% if todo.source %}<li><a href="{{ url_for('source_page') }}">فعّل مصدر بحث</a>: تنبيهات البريد أو مفتاح API.</li>{% endif %}</ul></section>{% endif %}
+<nav class="stages" aria-label="مراحل التقديم"><a href="{{ url_for('job_list') }}"><b>{{ visible }}</b>وظائف جديدة</a>{% for k, n in [('applied','بانتظار الرد'),('replied','وصل رد'),('interview','مقابلات'),('offer','عروض')] %}<a href="{{ url_for('application_list', status=k) }}"><b>{{ counts.get(k, 0) }}</b>{{ n }}</a>{% endfor %}</nav>
+<div class="two"><section>{% if top %}{{ m.joblist(top) }}<p class="gap"><a href="{{ url_for('job_list') }}">كل الوظائف</a></p>{% else %}<div class="panel empty"><h2>القائمة فارغة</h2><p>تظهر هنا الوظائف المنشورة خلال 7 أيام، بعد تأكيد رابطها وعدم اشتراط الجنسية السعودية.{% if to_check %} روابط تنتظر تأكيدك: {{ to_check }}.{% endif %}</p>{% if to_check %}<a class="btn" href="{{ url_for('job_list', tab='check') }}">أكّد الروابط</a>{% endif %}</div>{% endif %}</section>
+<aside><section class="panel"><h2>المقابلات القادمة</h2>{% for x in meets %}<p><a href="{{ url_for('interview_view', meet_id=x.id) }}"><bdi>{{ x.company }}</bdi></a><br><span class="muted">{{ x.at|local }}</span></p>{% else %}<p class="muted">لا مقابلات مجدولة.</p>{% endfor %}</section>
+<section class="panel"><h2>متابعات مستحقة</h2>{% for x in steps %}<p><a href="{{ url_for('application_view', app_id=x.id) }}"><bdi>{{ x.company }}</bdi></a>: {{ x.next_step or 'راجع التقديم' }}<br><span class="muted">{{ x.next_at|day }}</span></p>{% else %}<p class="muted">لا متابعات مستحقة خلال يومين.</p>{% endfor %}</section></aside></div>{% endblock %}

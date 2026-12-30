@@ -1,0 +1,12 @@
+[Unit]
+Description=Job portal (web)
+After=network-online.target
+[Service]
+User=jobportal
+WorkingDirectory=/opt/job-portal
+ExecStart=/opt/job-portal/.venv/bin/python app.py
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+[Install]
+WantedBy=multi-user.target
